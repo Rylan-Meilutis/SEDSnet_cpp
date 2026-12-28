@@ -22,6 +22,9 @@ inline constexpr size_t MAX_PREPARED_TARGET_RECIPIENTS = UINT16_MAX;
 /// (`FrozenRecipient`).
 class FrozenRecipient {
 public:
+    /// Not upstream: `SharedSlice<T>` storage default-constructs its elements
+    /// before copying them in.
+    FrozenRecipient() = default;
     FrozenRecipient(SharedStr hostname, uint64_t wire_target_symbol, std::optional<uint32_t> assigned_address,
                     std::optional<uint64_t> birth_ms, std::optional<uint64_t> owner_hash)
         : hostname_(std::move(hostname)),
