@@ -209,7 +209,10 @@ TEST(RoutingDiscoveryRouteSelection, DiscoveryAdvertisementsAreRepublishedHopByH
     ASSERT_NE(aggregate, nullptr) << "bridge did not publish its aggregate topology";
     EXPECT_EQ(aggregate->sender(), "BRIDGE");
     bool has_remote = false;
-    for (const auto& b : discovery::decode_discovery_topology(*aggregate).value()) {
+    // Bind the decoded boards to a local: range-for over `temporary.value()` would
+    // iterate a reference into the destroyed Result (no lifetime extension).
+    const std::vector<TopologyBoardNode> boards = discovery::decode_discovery_topology(*aggregate).value();
+    for (const auto& b : boards) {
         has_remote = has_remote || b.sender_id == "REMOTE_A";
     }
     EXPECT_TRUE(has_remote);

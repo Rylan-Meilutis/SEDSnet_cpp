@@ -86,6 +86,13 @@ struct SimSchema {
 
 SimSchema sim_schema(const std::string& tag, ReliableMode mode) {
     ensure_common_test_schema();
+    // Upstream's cfg(test) registry seeds itself on the first schema query,
+    // which here comes after the common fixture is registered: the
+    // telemetry_config.test.json part then conflicts and is rejected whole,
+    // and only the link-local IPC overlay (SOFTWARE_BUS, IPC_MESSAGE) lands.
+    // Reproduce that so the discovery catalog, and with it every frame size
+    // and link timing in the simulation, matches upstream's run.
+    test::seed_test_schema();
     const DataEndpoint ep = config::register_endpoint("MP_SIM_EP_" + tag, false).value();
     const DataEndpoint reverse_ep = config::register_endpoint("MP_SIM_REV_EP_" + tag, false).value();
     const DataType reverse =

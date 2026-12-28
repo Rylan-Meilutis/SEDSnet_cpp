@@ -1,6 +1,7 @@
 // Port of upstream src/tests/replay_ownership_router.rs.
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <map>
 #include <tuple>
 
@@ -206,6 +207,22 @@ TEST(ReliableReplayOwnershipRouter, AcceptedOriginalContractSurvivesControlEvict
 TEST(ReliableReplayOwnershipRouter, ControlAdmissionReclaimsBestEffortBeforeAnAcceptedReliableOriginal) {
     (void)config::try_get_message_meta(DataType::TELEMETRY_ERROR);
     sedsnet::test::ensure_common_test_schema();
+    // Upstream's first schema query above runs the cfg(test)
+    // `seed_test_schema` (telemetry_config.test.json), which is what declares
+    // BAROMETER_DATA. The C++ library has no implicit test seeding, so register
+    // that one declared type the way upstream's
+    // router_runtime_memory_budget_caps_queued_state does when it is missing.
+    if (!DataType::try_named("BAROMETER_DATA")) {
+        auto fixture = config::schema_snapshot_from_json_str(test::read_file(test::root_path("telemetry_config.test.json")));
+        ASSERT_TRUE(fixture.is_ok());
+        auto barometer = std::find_if(fixture->types.begin(), fixture->types.end(),
+                                      [](const auto& ty) { return ty.name == "BAROMETER_DATA"; });
+        ASSERT_NE(barometer, fixture->types.end());
+        ASSERT_TRUE(config::register_data_type_with_description(barometer->name, barometer->description,
+                                                                barometer->element, barometer->endpoints,
+                                                                barometer->reliable, barometer->priority)
+                        .is_ok());
+    }
     for (bool packed : {false, true}) {
         auto node = Router::new_with_clock(RouterConfig::make({}), fixed_1000());
         node->clear_queues();

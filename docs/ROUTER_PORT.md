@@ -318,6 +318,16 @@ Test-only upstream files get no .cpp: `router/hop_timeout_causal_tests.rs`,
   `Router::test_hop_history_retired`, `ManagedTypes::clear` is the one
   exception kept) are not in the library; test porters add what they need
   under `tests/unit/`.
+- Upstream's cfg(test) schema registry seeds itself (`seed_test_schema`:
+  telemetry_config.test.json, then the IPC overlay) on the first schema
+  *query*. The C++ library has no implicit seeding, so a ported test that
+  relies on it calls `test::seed_test_schema()` at the point upstream's
+  first query happens, or registers just the test-schema type it needs
+  when that must not depend on what ran earlier in the process. Order
+  matters: after `ensure_common_test_schema()`
+  the test.json part conflicts and is rejected whole, leaving only the IPC
+  overlay (this is what the multipath simulations see upstream); before it,
+  the whole test schema lands.
 - Statics are C++17 inline variables in the headers (`ROUTER_INSTANCE_SEQ`,
   `BOOT_ENTROPY`, `TIMESYNC_NONCE`, `SERIAL`, thread-local `INTENT`);
   `EXEMPT_CACHE` (32 atomics initialised to `u32::MAX`) is declared
