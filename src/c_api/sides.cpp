@@ -1,10 +1,5 @@
 // Port of src/c_api/sides.rs: router side registration, side flags and route
-// policy.
-//
-// `seds_relay_set_latest_value_side` (also in upstream sides.rs, under
-// `latest-value-egress`) needs the relay handle and `Relay`, which are
-// ported separately; it is not defined here yet.
-// TODO(capi-merge): add seds_relay_set_latest_value_side once SedsRelay exists.
+// policy, plus the relay's latest-value egress setter.
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -17,6 +12,7 @@
 #include "../router.hpp"
 #include "c_api/router.hpp"
 #include "c_api/router_group_helpers.hpp"
+#include "c_api/relay_handle.hpp"
 #include "c_api/router_handle.hpp"
 
 using sedsnet::DataType;
@@ -334,9 +330,9 @@ extern "C" SedsResult seds_router_clear_route_priority(SedsRouter* r, int32_t sr
 }
 
 #if SEDSNET_FEATURE_LATEST_VALUE_EGRESS
-// The header declares this only for consumers built with
+// The header declares these only for consumers built with
 // SEDS_ENABLE_LATEST_VALUE_EGRESS (an interface definition the library's own
-// compile does not see), so declare it here with C linkage.
+// compile does not see), so declare them here with C linkage.
 extern "C" int32_t seds_router_set_latest_value_side(SedsRouter* r, int32_t side);
 
 /// Opt one packed egress into latest pending reports. -1 disables; IDs 0..126.
@@ -347,6 +343,20 @@ extern "C" int32_t seds_router_set_latest_value_side(SedsRouter* r, int32_t side
     std::optional<RouterSideId> s;
     if (side >= 0) {
         s = static_cast<RouterSideId>(side);
+    }
+    return ok_or_status(r->inner->set_latest_value_side(s));
+}
+
+extern "C" int32_t seds_relay_set_latest_value_side(SedsRelay* r, int32_t side);
+
+/// Opt one relay packed egress into latest pending reports. -1 disables; IDs 0..126.
+extern "C" int32_t seds_relay_set_latest_value_side(SedsRelay* r, int32_t side) {
+    if (r == nullptr || !(side >= -1 && side < 127)) {
+        return bad_arg();
+    }
+    std::optional<sedsnet::relay::RelaySideId> s;
+    if (side >= 0) {
+        s = static_cast<sedsnet::relay::RelaySideId>(side);
     }
     return ok_or_status(r->inner->set_latest_value_side(s));
 }
