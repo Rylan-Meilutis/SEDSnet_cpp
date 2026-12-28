@@ -150,6 +150,11 @@ struct SideTransportState {
 
     // ---- router/side_transport.rs ----
     std::optional<side_transport::SideChunkAssembly> take_chunk(uint32_t id, bool reclaimed);
+#if SEDSNET_TEST_HOOKS
+    /// `#[cfg(test)] refresh_rx_chunk_bytes`: seed fixtures that construct
+    /// raw maps directly.
+    void refresh_rx_chunk_bytes();
+#endif
     void refresh_transmit_header_templates();
     size_t tx_template_count() const;
     size_t rx_template_count() const;
