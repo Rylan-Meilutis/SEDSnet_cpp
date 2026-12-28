@@ -878,6 +878,11 @@ public:
     Result<RemoteSidePlan> remote_side_plan_with_selection(const RouterItem& data, std::optional<RouterSideId> exclude, bool select_routes) const;
     Result<std::pair<PlannedSides, lock::RouterMutex<RouterInner>::Guard>> remote_side_plan_locked(const RouterItem& data, std::optional<RouterSideId> exclude) const;
     Result<RemoteSidePlan> remote_side_plan_uncached(const RouterItem& data, std::optional<RouterSideId> exclude, bool select_routes, bool& pure) const;
+#if SEDSNET_TEST_HOOKS
+    /// `#[cfg(test)] verify_cached_route_plan`: recompute a cached plan the
+    /// full way and abort unless it matches.
+    void verify_cached_route_plan(const RouterItem& data, std::optional<RouterSideId> exclude, bool select_routes, std::optional<RouterSideId> cached) const;
+#endif
 
     // ---- router/route_selection.rs ----
     bool route_allowed_locked(const RouterInner& st, std::optional<RouterSideId> src, std::optional<DataType> ty, RouterSideId dst) const;
