@@ -711,6 +711,11 @@ public:
     void clear_p2p_stream_port(P2pPort port) const;
     Result<void> send_p2p_to_entry(AddressBookEntry dst, P2pPort dst_port, P2pPort src_port, std::span<const uint8_t> payload) const;
     Result<void> send_p2p_stream_to_entry(AddressBookEntry dst, P2pPort dst_port, P2pPort src_port, std::span<const uint8_t> section) const;
+#if SEDSNET_TEST_HOOKS
+    /// Send a raw stream section to a hostname (`#[cfg(test)]` upstream:
+    /// tests forge stream frames).
+    Result<void> send_p2p_stream_to_hostname(std::string_view hostname, P2pPort dst_port, P2pPort src_port, std::span<const uint8_t> section) const;
+#endif
     Result<void> send_p2p_message_to_entry(AddressBookEntry dst, P2pPort dst_port, P2pPort src_port, std::span<const uint8_t> payload, bool stream_section) const;
     Result<void> send_p2p_to_hostname(std::string_view hostname, P2pPort dst_port, P2pPort src_port, std::span<const uint8_t> payload) const;
     Result<void> send_p2p_to_address(NodeAddress address, P2pPort dst_port, P2pPort src_port, std::span<const uint8_t> payload) const;
@@ -726,6 +731,10 @@ public:
 
     // ---- router/p2p.rs ----
     static Result<SharedBytes> encode_p2p_message(std::string_view src_hostname, NodeAddress src_address, P2pPort src_port, P2pPort dst_port, std::span<const uint8_t> payload, bool stream_section);
+#if SEDSNET_TEST_HOOKS
+    /// A plain (non-stream) P2P message (`#[cfg(test)]` upstream).
+    static Result<SharedBytes> encode_p2p_payload(std::string_view src_hostname, NodeAddress src_address, P2pPort src_port, P2pPort dst_port, std::span<const uint8_t> payload);
+#endif
 #if (SEDSNET_TEST || SEDSNET_FEATURE_STD)
     static Result<SharedBytes> encode_p2p_stream_message(std::string_view src_hostname, NodeAddress src_address, P2pPort src_port, P2pPort dst_port, std::span<const uint8_t> section);
 #endif
