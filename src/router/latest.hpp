@@ -8,6 +8,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <utility>
 #include <variant>
 
@@ -15,6 +16,7 @@
 #include "packet.hpp"
 #include "router/common.hpp"
 #include "router/queue_items.hpp"
+#include "shared_bytes.hpp"
 #include "wire_format.hpp"
 
 namespace sedsnet::router {
@@ -48,6 +50,36 @@ std::optional<R> with_view(const RouterItem& data, F&& inspect);
 
 /// `same_endpoints`.
 bool same_endpoints(Endpoints a, Endpoints b);
+
+template <class R, class F>
+std::optional<R> with_view(const RouterItem& data, F&& inspect) {
+    if (const Packet* packet = data.as_packet()) {
+        if (packet->validate().is_err() || packet->wire_shape().has_value() || !packet->wire_target_senders().empty()) {
+            return std::nullopt;
+        }
+        return std::optional<R>(inspect(View{packet}));
+    }
+    auto inspected = shared_bytes::with_slice(*data.as_packed(), [&](std::span<const uint8_t> raw) -> std::optional<R> {
+        // Compressed/encrypted or contract-bearing owners may already have
+        // codec/receipt obligations; they are deliberately never replaceable.
+        // A contract carrying only the time epoch is checked by the peek.
+        if (raw.empty() || (raw[0] & 0x11) != 0) {
+            return std::nullopt;
+        }
+        auto frame = wire_format::peek_latest_plain_frame_info(raw);
+        if (frame.is_err()) {
+            return std::nullopt;
+        }
+        if (frame.value().envelope.is_reliable || frame.value().reliable.has_value()) {
+            return std::nullopt;
+        }
+        return std::optional<R>(inspect(View{std::move(frame).value()}));
+    });
+    if (inspected.is_err()) {
+        return std::nullopt;
+    }
+    return std::move(inspected).value();
+}
 
 }  // namespace sedsnet::router
 

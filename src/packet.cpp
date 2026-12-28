@@ -75,6 +75,17 @@ MessageElement Packet::effective_element() const {
 
 uint64_t Packet::packet_id() const { return hash_bytes_u64(packet_id_header(), payload()); }
 
+#if SEDSNET_FEATURE_LATEST_VALUE_EGRESS
+Result<uint64_t> Packet::scoped_packet_id() const {
+    const uint64_t header = packet_id_header();
+#if SEDSNET_FEATURE_COMPACT_PACKET_STORE
+    return payload_.with_slice([&](std::span<const uint8_t> bytes) { return hash_bytes_u64(header, bytes); });
+#else
+    return hash_bytes_u64(header, payload());
+#endif
+}
+#endif
+
 uint64_t Packet::packet_id_header() const {
     uint64_t h = 0x9E3779B97F4A7C15ull;
     auto hash_le = [&h](auto value) {

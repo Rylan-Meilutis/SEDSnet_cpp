@@ -365,7 +365,7 @@ public:
         for (auto ids : {front, back}) {
             size_t i = 0;
             for (; i + 4 <= ids.size(); i += 4) {
-                if ((ids[i] == id) | (ids[i + 1] == id) | (ids[i + 2] == id) | (ids[i + 3] == id)) return true;
+                if (int(ids[i] == id) | int(ids[i + 1] == id) | int(ids[i + 2] == id) | int(ids[i + 3] == id)) return true;
             }
             for (; i < ids.size(); ++i) {
                 if (ids[i] == id) return true;

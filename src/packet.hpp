@@ -127,6 +127,11 @@ public:
 
     /// `packet_id`.
     uint64_t packet_id() const;
+#if SEDSNET_FEATURE_LATEST_VALUE_EGRESS
+    /// `scoped_packet_id` (crate-visible upstream): `packet_id` read through
+    /// a payload pin that lasts only for the call.
+    Result<uint64_t> scoped_packet_id() const;
+#endif
     /// `validate`.
     Result<void> validate() const;
 
