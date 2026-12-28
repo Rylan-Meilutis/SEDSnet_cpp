@@ -27,7 +27,7 @@ from typing import Callable, Optional
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 DEFAULT_UPSTREAM = Path("/Users/rylan/Documents/GitKraken/SEDS/SEDSnet")
-UPSTREAM_COMMIT = "2294274"
+UPSTREAM_COMMIT = "6b8f12a"
 
 # Build variants. Each maps to Cargo features (Rust), CMake options (C++) and
 # the interface macros node.c is compiled with: the same macros the upstream

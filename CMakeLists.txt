@@ -6,7 +6,7 @@ project(sedsnet_cpp VERSION 11.0.0 LANGUAGES C CXX)
 # release named below. Option, target and variable names mirror the upstream
 # CMakeLists.txt so this tree is a drop-in replacement for it.
 set(SEDSNET_UPSTREAM_VERSION "11.0.0")
-set(SEDSNET_UPSTREAM_COMMIT "2294274")
+set(SEDSNET_UPSTREAM_COMMIT "6b8f12a")
 set(SEDSNET_CPP_VERSION "${PROJECT_VERSION}" CACHE STRING "SEDSnet C++ port version")
 
 if(NOT CMAKE_CXX_STANDARD)

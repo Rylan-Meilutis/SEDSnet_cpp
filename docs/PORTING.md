@@ -8,7 +8,7 @@ nodes interoperate on any link.
 ## The specification
 
 - Upstream source: `/Users/rylan/Documents/GitKraken/SEDS/SEDSnet` at commit
-  `2294274` (release 11.0.0). **Read-only**: never edit, build into, or commit
+  `6b8f12a` (release 11.0.0). **Read-only**: never edit, build into, or commit
   in that tree. To run upstream Rust code, copy what you need into a scratch
   directory.
 - Where this port and upstream disagree, upstream is right. Translate

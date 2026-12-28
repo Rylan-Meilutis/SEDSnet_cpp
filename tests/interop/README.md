@@ -37,7 +37,7 @@ python3 tests/interop/interop.py -s reliable_loss --seed 7 -v
 python3 tests/interop/interop.py --list
 ```
 
-The first run exports upstream commit `2294274` with `git archive` from the
+The first run exports upstream commit `6b8f12a` with `git archive` from the
 read-only checkout (`--upstream`, default
 `/Users/rylan/Documents/GitKraken/SEDS/SEDSnet`, or `$SEDSNET_UPSTREAM`) into
 the work directory (`--work-dir`, default `build/interop`) and builds it with
