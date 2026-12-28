@@ -96,6 +96,16 @@ inline constexpr size_t DISCOVERY_SENDER_STATE = P64 ? 192 : 128;
 inline constexpr size_t ADDRESS_BOOK_ENTRY = P64 ? 56 : 48;
 /// `size_of::<P2pStreamSession>()`.
 inline constexpr size_t P2P_STREAM_SESSION = P64 ? 40 : 28;
+/// `size_of::<PriorSessionLayout>()` (p2p_types.rs layout witness: equal to
+/// `P2P_STREAM_SESSION` on every target, as upstream asserts).
+inline constexpr size_t PRIOR_SESSION_LAYOUT = P64 ? 40 : 28;
+static_assert(PRIOR_SESSION_LAYOUT == P2P_STREAM_SESSION);
+/// `size_of::<ManagedItem>()` and `size_of::<PreparedManagedBatch>()`
+/// (prepared_managed.rs, `std` only). The 32-bit values were measured on
+/// arm-linux-androideabi (32-bit ARM with `std`); compact-packet-store does
+/// not change them there.
+inline constexpr size_t MANAGED_ITEM = P64 ? (CPS ? 280 : 272) : 184;
+inline constexpr size_t PREPARED_MANAGED_BATCH = P64 ? 184 : 104;
 /// `size_of::<FrozenRecipient>()`.
 inline constexpr size_t FROZEN_RECIPIENT = P64 ? 64 : 56;
 /// `size_of::<TypeRuntimeStatsInner>()`.
