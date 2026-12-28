@@ -41,7 +41,9 @@ bool apply_shared_topology_update(std::shared_ptr<const std::vector<TopologyBoar
     if (!update.incremental) {
         if (retained && *retained == update.boards) return false;
         if (!retained && update.boards.empty()) return false;
-        retained = std::make_shared<const std::vector<TopologyBoardNode>>(std::move(update.boards));
+        // A non-const vector: the router's peer records later mutate their
+        // sole-owned boards in place (`Arc::make_mut`).
+        retained = std::make_shared<std::vector<TopologyBoardNode>>(std::move(update.boards));
         return true;
     }
     // `Arc::make_mut`: clone the graph only while it is shared.
