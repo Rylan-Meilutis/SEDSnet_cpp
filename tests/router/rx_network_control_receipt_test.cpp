@@ -358,7 +358,7 @@ TEST(RxNetworkControlReceipt, ReadOnlyGetRequiresForwardAdmissionAndDoesNotInven
 TEST(RxNetworkControlReceiptDeathTest, BothControlClassesAreChargedAndExistingConfiguredLimitRefusesTheSecond) {
     GTEST_FLAG_SET(death_test_style, "threadsafe");
     EXPECT_EXIT(
-        {
+        ([&] {
             auto check = [](bool ok) {
                 if (!ok) std::exit(1);
             };
@@ -383,7 +383,7 @@ TEST(RxNetworkControlReceiptDeathTest, BothControlClassesAreChargedAndExistingCo
             check(n->state.lock()->reliable_rx.size() == 2);
             check(n->reserve_bound_control_mode(s, DataType::MANAGED_VARIABLE_VALUE, owner).is_err());
             std::exit(0);
-        },
+        })(),
         ::testing::ExitedWithCode(0), "");
 }
 

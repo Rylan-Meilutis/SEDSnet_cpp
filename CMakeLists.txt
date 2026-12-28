@@ -159,6 +159,16 @@ endif()
 if(SEDSNET_FORCE_RELEASE AND NOT MSVC)
   target_compile_options(sedsnet PRIVATE -O2)
 endif()
+# Upstream's static library carries its own runtime, so C-only consumers (for
+# example a project(... C) that links sedsnet) link it with the C linker. Name
+# the C++ runtime explicitly so those links still succeed.
+if(NOT MSVC)
+  if(APPLE OR CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND CMAKE_CXX_FLAGS MATCHES "-stdlib=libc\\+\\+")
+    target_link_libraries(sedsnet INTERFACE c++)
+  else()
+    target_link_libraries(sedsnet INTERFACE stdc++ m)
+  endif()
+endif()
 find_package(Threads)
 if(Threads_FOUND AND NOT SEDSNET_EMBEDDED_BUILD)
   target_link_libraries(sedsnet PUBLIC Threads::Threads)
@@ -243,6 +253,32 @@ if(SEDSNET_ENABLE_TESTS)
     target_link_libraries(sedsnet_unit_tests PRIVATE sedsnet GTest::gtest_main)
     gtest_discover_tests(sedsnet_unit_tests DISCOVERY_TIMEOUT 60)
   endif()
+
+  # Router and C API suites, ported from upstream's router and c_api tests.
+  # They use upstream's #[cfg(test)] hooks, so they link a second build of
+  # the library with SEDSNET_TEST_HOOKS=1; the shipped library never has them.
+  add_library(sedsnet_testhooks STATIC EXCLUDE_FROM_ALL ${SEDSNET_SOURCES})
+  target_include_directories(sedsnet_testhooks
+    PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/C-Headers" "${CMAKE_CURRENT_SOURCE_DIR}/src" "${ZSTD_INCLUDE_DIR}")
+  target_compile_definitions(sedsnet_testhooks PUBLIC ${_SEDSNET_FEATURES} SEDSNET_TEST_HOOKS=1
+    SEDSNET_UPSTREAM_VERSION_STR="${SEDSNET_UPSTREAM_VERSION}")
+  target_link_libraries(sedsnet_testhooks PUBLIC "${ZSTD_LIBRARY}")
+  if(Threads_FOUND AND NOT SEDSNET_EMBEDDED_BUILD)
+    target_link_libraries(sedsnet_testhooks PUBLIC Threads::Threads)
+  endif()
+  foreach(_suite router capi)
+    file(GLOB _suite_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/${_suite}/*.cpp")
+    if(_suite_sources)
+      add_executable(sedsnet_${_suite}_tests ${_suite_sources} "${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/test_support.cpp")
+      target_include_directories(sedsnet_${_suite}_tests PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/${_suite}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/unit")
+      target_compile_definitions(sedsnet_${_suite}_tests PRIVATE
+        SEDSNET_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"
+        SEDSNET_ROUTER_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/router/data")
+      target_link_libraries(sedsnet_${_suite}_tests PRIVATE sedsnet_testhooks GTest::gtest_main)
+      gtest_discover_tests(sedsnet_${_suite}_tests DISCOVERY_TIMEOUT 120 PROPERTIES TIMEOUT 300)
+    endif()
+  endforeach()
 endif()
 
 # ------------------------------------------------------------------
