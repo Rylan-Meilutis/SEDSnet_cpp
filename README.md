@@ -1,109 +1,92 @@
-# sedsprintf_cpp
+# SEDSnet C++
 
-C++ port of `sedsprintf_rs`, focused on the transport/runtime layers and the generated C ABI.
+A C++20 port of [SEDSnet](https://github.com/Rylan-Meilutis/SEDSnet), the Rust
+telemetry and routing library. It is a drop-in replacement for the Rust
+library:
 
-Version metadata is declared in `CMakeLists.txt` and `vcpkg.json`. The current
-C++ port version is `4.0.1`, matching the documented upstream parity point.
+- **Same C ABI.** `C-Headers/sedsnet.h` is the upstream header, unmodified,
+  and every function it declares is defined here with upstream's behaviour.
+  The C and C++ wrappers in `c-wrapper/` are upstream's too.
+- **Same wire.** Frames are byte-identical to upstream's, so C++ and Rust
+  nodes share any link: canonical frames, reliable headers and origins,
+  side transport and header templates, compact bundles, delta batches, packet
+  FEC, discovery, time sync, managed variables, P2P and end-to-end encryption.
+- **Same CMake interface.** Option, target and variable names match upstream's
+  `CMakeLists.txt` (`sedsnet`, `sedsnet::sedsnet`, `sedsnet::c_wrapper`,
+  `sedsnet::cpp_wrapper`, `SEDSNET_INCLUDE_DIR`, `SEDSNET_*` options and
+  feature switches).
 
-This repo provides:
-- schema-driven telemetry packet types and endpoint metadata
-- packet serialization / deserialization helpers
-- router and relay implementations with discovery and time sync support
-- C ABI plus RAII-style C++ wrappers
-- GoogleTest coverage for packet, router, relay, overlay, and C interop behavior
+Port version **11.0.0**, matching upstream release 11.0.0 (commit `6b8f12a`).
 
-The implementation can be seeded from optional runtime schema and IPC overlay schemas. A default build is generic and only includes built-in control types; this repository's tests opt into `tests/schemas/default_test_schema.json` as a fixture.
-Generated build artifacts live under `build/`.
+## Build and test
 
-## Features
-
-- Discovery:
-  learned reachable endpoints, transitive topology graphs, adaptive announce cadence, selective forwarding, topology export
-- Time sync:
-  announce/request/response packets, discovered source routing, local network-time setters
-- Reliable transport:
-  ACK/retransmit support with schema-driven reliable mode metadata
-- Runtime configuration:
-  schema registration/seeding, router/relay memory budgets, device identity, compression threshold, string/binary sizing, float string precision, handler retries, reliable retransmit timing, reliable cache limits, and router address mode are runtime APIs aligned with upstream v4.0.1. `MAX_STACK_PAYLOAD` remains a compile-time capacity because it changes inline payload layout.
-- Link-local overlays:
-  side-level isolation for software-bus / IPC-only traffic
-
-Built-in control surfaces mirrored from the Rust runtime:
-- data types:
-  `TIME_SYNC_ANNOUNCE`, `TIME_SYNC_REQUEST`, `TIME_SYNC_RESPONSE`, `DISCOVERY_ANNOUNCE`,
-  `DISCOVERY_TIMESYNC_SOURCES`, `DISCOVERY_TOPOLOGY`, `TELEMETRY_ERROR`
-- endpoints:
-  `TIME_SYNC`, `DISCOVERY`, `TELEMETRY_ERROR`
-- reliable modes:
-  `None`, `Ordered`, `Unordered` from schema/codegen metadata
-
-## Build
-
-Primary entrypoint:
+Requirements: CMake 3.22+, a C++20 compiler, zstd, and GoogleTest for the
+tests.
 
 ```sh
-python3 build.py test
+cmake -S . -B build -G Ninja
+cmake --build build
+ctest --test-dir build -j8
 ```
 
-That runs:
-- CMake configure with `compile_commands.json`
-- `clang-tidy`
-- project build
-- `ctest`
-- codegen verification
+The suites:
 
-## Use From CMake
+- `sedsnet_unit_tests`: every module below the router, with golden frames
+  generated from the Rust crate and the cross-binding wire vectors.
+- `sedsnet_router_tests`, `sedsnet_capi_tests` (host builds): upstream's router
+  and C API tests, ported to GoogleTest. The `RoutingMultipathSim*` simulations
+  take several minutes in Debug builds.
+- `c-system-test/` and `c-example-code/`: upstream's own C programs, unmodified.
+  Build them against this library the same way upstream does:
 
-Consumers can pull this repository directly at CMake configure time with
-`FetchContent`, avoiding a checked-in submodule:
+  ```sh
+  cmake -S c-system-test -B build/csys -G Ninja && cmake --build build/csys
+  ctest --test-dir build/csys
+  ```
+
+- `tests/interop/`: live Rust <-> C++ networks over lossy simulated links,
+  plus byte-for-byte comparison of every transmitted frame between an all-Rust
+  and an all-C++ run. Needs Cargo and an upstream checkout; see
+  `tests/interop/README.md`.
+
+  ```sh
+  python3 tests/interop/interop.py --matrix
+  ```
+
+Embedded builds use `-DSEDSNET_EMBEDDED_BUILD=ON` (detected automatically for
+arm-none-eabi toolchains). The library builds without exceptions or RTTI.
+
+## Use from CMake
 
 ```cmake
 include(FetchContent)
 
 set(SEDSNET_ENABLE_TESTS OFF CACHE BOOL "" FORCE)
 set(SEDSNET_ENABLE_C_WRAPPER ON CACHE BOOL "" FORCE) # optional
-set(SEDSNET_ENABLE_CPP_WRAPPER ON CACHE BOOL "" FORCE) # optional
 
 FetchContent_Declare(
   sedsnet_cpp
   GIT_REPOSITORY https://github.com/Rylan-Meilutis/SEDSnet_cpp.git
   GIT_TAG <commit-sha-or-release-tag>
 )
-
 FetchContent_MakeAvailable(sedsnet_cpp)
 
 target_link_libraries(my_app PRIVATE sedsnet::sedsnet)
-# Optional wrapper targets, when enabled above:
-# target_link_libraries(my_app PRIVATE sedsnet::c_wrapper)
-# target_link_libraries(my_app PRIVATE sedsnet::cpp_wrapper)
 ```
 
-Application code can then include the public ABI header:
+Projects that use upstream with `add_subdirectory(<sedsnet>)` can point the
+same call at this tree. C-only projects link it too: the library names the
+C++ runtime on its link interface.
 
-```c
-#include "sedsnet.h"
-```
+## Documentation
 
-Pin `GIT_TAG` to a commit SHA until this repository publishes release tags.
+Behaviour, wire format and API usage are upstream's: see upstream's
+`docs/wiki/` and `C-Headers/sedsnet.h`. This repository's own documents cover
+the port:
 
-## Layout
+- `docs/PORTING.md`: translation rules (layout, type mapping, fidelity).
+- `docs/ROUTER_PORT.md`: the router's file map and conventions.
 
-- `src/`
-  core runtime, wrappers, and generated-schema integration
-- `tests/`
-  GoogleTest unit/system tests and codegen checks
-- `tests/schemas/`
-  checked-in schema fixtures for tests and codegen verification
-- `scripts/generate_schema.py`
-  schema/codegen driver
-- `docs/`
-  mirrored public-facing module documentation adapted from the Rust repo
-- `examples/`
-  buildable C ABI examples matching upstream runtime config, time sync,
-  routing, and managed-variable/E2E topics
+## License
 
-## Status
-
-Rust/Python interop layers are intentionally omitted here.
-Discovery, topology export, and discovery-driven routing semantics are aligned with the Rust runtime.
-Remaining parity work is primarily non-C++ bindings/doc surfaces and broader regression coverage.
+GPL-2.0-only, as upstream.

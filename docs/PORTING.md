@@ -14,8 +14,6 @@ nodes interoperate on any link.
 - Where this port and upstream disagree, upstream is right. Translate
   behaviour, not just shapes: limits, defaults, error codes, ordering,
   wrapping/saturating arithmetic, feature gates and edge cases.
-- `legacy/` holds the old v4 C++ port. It is not built. Reuse ideas from it
-  only where they match upstream 11.0.0; it will be deleted.
 
 ## Layout and naming
 
