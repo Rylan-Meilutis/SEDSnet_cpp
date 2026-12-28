@@ -244,3 +244,12 @@ if(SEDSNET_ENABLE_TESTS)
     gtest_discover_tests(sedsnet_unit_tests DISCOVERY_TIMEOUT 60)
   endif()
 endif()
+
+# ------------------------------------------------------------------
+# Live Rust <-> C++ interoperability test (tests/interop; needs Cargo)
+# ------------------------------------------------------------------
+option(SEDSNET_ENABLE_RUST_INTEROP "Build the interop node and register the live Rust interop ctest" OFF)
+if(SEDSNET_ENABLE_RUST_INTEROP)
+  enable_testing()
+  add_subdirectory(tests/interop)
+endif()
