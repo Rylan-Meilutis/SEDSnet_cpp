@@ -103,10 +103,10 @@ public:
     bool is_err() const { return v_.index() == 1; }
     T& value() & { return std::get<0>(v_); }
     const T& value() const& { return std::get<0>(v_); }
-    T&& value() && { return std::get<0>(std::move(v_)); }
+    T value() && { return std::get<0>(std::move(v_)); }
     E& error() & { return std::get<1>(v_); }
     const E& error() const& { return std::get<1>(v_); }
-    E&& error() && { return std::get<1>(std::move(v_)); }
+    E error() && { return std::get<1>(std::move(v_)); }
 
 private:
     template <size_t I, class V>
@@ -128,7 +128,7 @@ public:
     bool is_err() const { return e_.has_value(); }
     E& error() & { return *e_; }
     const E& error() const& { return *e_; }
-    E&& error() && { return std::move(*e_); }
+    E error() && { return std::move(*e_); }
 
 private:
     std::optional<E> e_;

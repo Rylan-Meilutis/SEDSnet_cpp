@@ -178,14 +178,14 @@ public:
 
     T& value() & { return std::get<0>(v_); }
     const T& value() const& { return std::get<0>(v_); }
-    T&& value() && { return std::get<0>(std::move(v_)); }
+    T value() && { return std::get<0>(std::move(v_)); }
     T* operator->() { return &std::get<0>(v_); }
     const T* operator->() const { return &std::get<0>(v_); }
     T& operator*() & { return value(); }
     const T& operator*() const& { return value(); }
 
     const TelemetryError& error() const& { return std::get<1>(v_); }
-    TelemetryError&& error() && { return std::get<1>(std::move(v_)); }
+    TelemetryError error() && { return std::get<1>(std::move(v_)); }
 
     /// `Result::ok()`.
     std::optional<T> ok() const& {
@@ -214,7 +214,7 @@ public:
     bool is_err() const { return err_.has_value(); }
     explicit operator bool() const { return is_ok(); }
     const TelemetryError& error() const& { return *err_; }
-    TelemetryError&& error() && { return std::move(*err_); }
+    TelemetryError error() && { return std::move(*err_); }
     void value() const {}
 
 private:
