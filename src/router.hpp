@@ -1224,3 +1224,7 @@ public:
 };
 
 }  // namespace sedsnet::router
+
+// Member-template bodies of the receive path (see each header).
+#include "router/ingress.hpp"
+#include "router/public_io.hpp"

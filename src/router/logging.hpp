@@ -41,7 +41,7 @@ Result<void> log_raw_with_origin(SharedStr sender, DataType ty, std::span<const 
                                  DynFnMut<Result<void>(Packet)> tx_function);
 
 #if SEDSNET_FEATURE_STD
-/// `reliable_trace_enabled` (reads `SEDSNET_RELIABLE_TRACE` once).
+/// `reliable_trace_enabled` (reads `SEDSNET_TRACE_RELIABLE` once).
 bool reliable_trace_enabled();
 #endif
 
