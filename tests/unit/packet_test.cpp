@@ -281,6 +281,12 @@ Packet pkt_with(size_t len, size_t sender_len, uint64_t ts) {
 
 TEST(PacketExtra, PackerVarintScalarsGrowAsExpected) {
     test::ensure_common_test_schema();
+    // p1 is fresh (no nonce) only when it is the process's newest timestamp;
+    // after earlier tests it draws the next process-wide nonce like p2 does.
+    // If that draw lands on the sequence wrap (p1 = 16383, two ULEB bytes;
+    // p2 = 1, one byte) the header shrinks. Upstream's test shares this order
+    // dependence; restart the sequence so the result is order-independent.
+    packet::seed_packet_nonce(0);
     Packet p1 = pkt_with(10, 5, 0x7F);
     auto w1 = wf::pack_packet(p1);
     size_t h1 = wf::header_size_bytes(p1);

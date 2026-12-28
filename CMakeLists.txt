@@ -281,7 +281,18 @@ if(SEDSNET_ENABLE_TESTS)
         SEDSNET_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"
         SEDSNET_ROUTER_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/router/data")
       target_link_libraries(sedsnet_${_suite}_tests PRIVATE sedsnet_testhooks GTest::gtest_main)
-      gtest_discover_tests(sedsnet_${_suite}_tests DISCOVERY_TIMEOUT 120 PROPERTIES TIMEOUT 300)
+      if(_suite STREQUAL "router")
+        # The multipath link simulations step two routers through tens of
+        # simulated seconds one millisecond at a time. Upstream's own debug
+        # build takes 70-85 s for the longest; an unoptimised C++ build takes
+        # 300-380 s (about 10 s at -O2), so they get a longer limit.
+        gtest_discover_tests(sedsnet_${_suite}_tests DISCOVERY_TIMEOUT 120
+          TEST_FILTER "-RoutingMultipathSim*" TEST_LIST sedsnet_${_suite}_quick_tests PROPERTIES TIMEOUT 300)
+        gtest_discover_tests(sedsnet_${_suite}_tests DISCOVERY_TIMEOUT 120
+          TEST_FILTER "RoutingMultipathSim*" TEST_LIST sedsnet_${_suite}_sim_tests PROPERTIES TIMEOUT 1200)
+      else()
+        gtest_discover_tests(sedsnet_${_suite}_tests DISCOVERY_TIMEOUT 120 PROPERTIES TIMEOUT 300)
+      endif()
     endif()
   endforeach()
 endif()
