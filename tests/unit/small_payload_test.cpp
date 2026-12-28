@@ -49,10 +49,22 @@ TEST(SmallPayload, LargeInlineConfigurationSpillsLengthsNotRepresentableByU8) {
 
 TEST(SmallPayload, StandardLayoutMatchesUpstream) {
     EXPECT_EQ(config::STANDARD_INLINE_CAPACITY, 64u);
-    EXPECT_EQ(config::STANDARD_SMALL_PAYLOAD_BYTES, sizeof(void*) == 8 ? 72u : 68u);
     std::vector<uint8_t> bytes(65, 1);
     auto heap = config::StandardSmallPayload::make(bytes);
+#if SEDSNET_FEATURE_COMPACT_PACKET_STORE
+    // `SmallPayload<64>` with the `Managed` variant (measured upstream:
+    // 80 / 72 / 68 bytes on 64-bit std / 64-bit no_std / 32-bit), and the
+    // `SmallPayload` heap cost (`len + size_of::<Arc<[u8]>>()`).
+#if SEDSNET_FEATURE_STD
+    EXPECT_EQ(config::STANDARD_SMALL_PAYLOAD_BYTES, sizeof(void*) == 8 ? 80u : 68u);
+#else
+    EXPECT_EQ(config::STANDARD_SMALL_PAYLOAD_BYTES, sizeof(void*) == 8 ? 72u : 68u);
+#endif
+    EXPECT_EQ(heap.byte_cost(), 65 + 2 * sizeof(void*));
+#else
+    EXPECT_EQ(config::STANDARD_SMALL_PAYLOAD_BYTES, sizeof(void*) == 8 ? 72u : 68u);
     EXPECT_EQ(heap.byte_cost(), config::STANDARD_SMALL_PAYLOAD_BYTES + 65);
+#endif
     auto inl = config::StandardSmallPayload::make(std::span<const uint8_t>(bytes).first(64));
     EXPECT_EQ(inl.byte_cost(), 64u);
 }

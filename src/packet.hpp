@@ -18,6 +18,11 @@
 #include "shared_bytes.hpp"
 #include "small_payload.hpp"
 #include "wire_format/types.hpp"
+#if SEDSNET_FEATURE_COMPACT_PACKET_STORE
+#include <memory>
+
+#include "packet_store.hpp"
+#endif
 
 namespace sedsnet::packet {
 
@@ -48,6 +53,10 @@ inline constexpr size_t PACKET_STRUCT_BYTES =
     ((sizeof(void*) == 8 ? 84 : 52) + config::STANDARD_SMALL_PAYLOAD_BYTES + 7) / 8 * 8;
 
 /// `Packet`: payload-bearing packet (validated, shareable).
+#if SEDSNET_FEATURE_COMPACT_PACKET_STORE
+class StoredPacket;
+#endif
+
 class Packet {
 public:
     Packet() = default;
@@ -189,6 +198,11 @@ public:
 
     /// `queue_byte_cost_saturated` / `ByteCost::byte_cost`.
     size_t queue_byte_cost_saturated() const;
+#if SEDSNET_FEATURE_COMPACT_PACKET_STORE
+    /// `ByteCost::park_for_queue`: release the payload's slice pin, or park a
+    /// heap payload in the default arena.
+    Result<void> park_for_queue() { return payload_.park_for_queue(); }
+#endif
     size_t byte_cost() const { return queue_byte_cost_saturated(); }
 
     // ---- Typed decoding (decode.rs) ----
@@ -223,6 +237,18 @@ public:
     /// its value only).
     friend bool operator==(const Packet& a, const Packet& b);
 
+#if SEDSNET_FEATURE_COMPACT_PACKET_STORE
+    // ---- compact-packet-store consumption (packet.rs) ----
+    Result<StoredPacket> into_stored(const std::shared_ptr<packet_store::PacketStore>& store) &&;
+#if SEDSNET_FEATURE_COMPACT_PACKET_COMPRESSION
+    Result<StoredPacket> into_stored_bounded(const std::shared_ptr<packet_store::PacketStore>& store,
+                                                   packet_store::BoundedPacketCodec& codec) &&;
+    Result<StoredPacket> into_stored_compressed(const std::shared_ptr<packet_store::PacketStore>& store,
+                                                      packet_store::PacketCodec& codec,
+                                                      std::span<uint8_t> scratch) &&;
+#endif
+#endif
+
 private:
     static Result<Packet> from_prim_le_bytes(DataType ty, size_t width, size_t count, std::vector<uint8_t> bytes,
                                              std::span<const DataEndpoint> endpoints, uint64_t timestamp);
@@ -248,6 +274,40 @@ private:
     std::optional<MessageElement> wire_shape_;
     std::optional<SharedSlice<uint64_t>> wire_target_senders_;
 };
+
+#if SEDSNET_FEATURE_COMPACT_PACKET_STORE
+/// A consumed packet with separately stored payload. No original full payload or
+/// decompressed cache remains. Legacy full-slice APIs are deliberately unavailable.
+class StoredPacket {
+public:
+    DataType data_type() const { return header_.data_type(); }
+    std::string_view sender() const { return header_.sender(); }
+    size_t data_size() const { return payload_.len(); }
+    size_t stored_payload_size() const { return payload_.stored_len(); }
+    bool payload_is_compressed() const { return payload_.is_compressed(); }
+    Result<packet_store::PinnedBytes> pin_payload() const { return payload_.pin(); }
+    Result<void> read_payload_range(size_t offset, std::span<uint8_t> out) const {
+        return payload_.read_range(offset, out);
+    }
+#if SEDSNET_FEATURE_COMPACT_PACKET_COMPRESSION
+    Result<void> read_payload_range_bounded(packet_store::BoundedPacketCodec& codec, size_t offset,
+                                            std::span<uint8_t> out) const {
+        return codec.read_range(payload_, offset, out);
+    }
+    Result<void> read_payload_range_with_codec(packet_store::PacketCodec& codec, size_t offset, std::span<uint8_t> out,
+                                               std::span<uint8_t> scratch) const {
+        return codec.read_range(payload_, offset, out, scratch);
+    }
+#endif
+
+private:
+    friend class Packet;
+    StoredPacket(Packet header, packet_store::StoredBytes payload)
+        : header_(std::move(header)), payload_(std::move(payload)) {}
+    Packet header_;
+    packet_store::StoredBytes payload_;
+};
+#endif
 
 }  // namespace sedsnet::packet
 

@@ -13,7 +13,7 @@
 #include <string_view>
 
 #include "schema_identity.hpp"
-#include "shared_bytes.hpp"
+#include "shared_slice.hpp"
 
 namespace sedsnet::config {
 

@@ -12,7 +12,7 @@
 #include <utility>
 #include <variant>
 
-#include "shared_bytes.hpp"
+#include "shared_slice.hpp"
 
 namespace sedsnet {
 
