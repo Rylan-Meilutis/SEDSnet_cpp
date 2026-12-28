@@ -1,20 +1,10 @@
 #ifndef SEDSNET_CPP_WRAPPER_HPP
 #define SEDSNET_CPP_WRAPPER_HPP
 
+#include "sedsnet.h"
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
-#include "c_api.hpp"
-#include "config.hpp"
-#include "discovery.hpp"
-#include "discovery_helpers.hpp"
-#include "macros.hpp"
-#include "packet.hpp"
-#include "queue.hpp"
-#include "relay.hpp"
-#include "router.hpp"
-#include "small_payload.hpp"
-#include "timesync.hpp"
 
 namespace seds {
 
@@ -55,15 +45,14 @@ inline SedsResult set_e2e_encryption_policy(SedsTypeRef ty, uint8_t policy)
     return seds_dtype_set_e2e_encryption_policy(static_cast<uint32_t>(ty.id), policy);
 }
 
-inline SedsRouter * router_new(SedsRouterMode mode,
-                               SedsNowMsFn now_ms,
+inline SedsRouter * router_new(SedsNowMsFn now_ms,
                                void * user,
                                const SedsLocalEndpointDesc * handlers,
                                size_t n_handlers,
                                uint8_t e2e_mode,
                                uint32_t e2e_key_id)
 {
-    return seds_router_new_ex(mode, now_ms, user, handlers, n_handlers, e2e_mode, e2e_key_id);
+    return seds_router_new_ex(now_ms, user, handlers, n_handlers, e2e_mode, e2e_key_id);
 }
 
 inline int32_t expected_size(SedsTypeRef ty)
@@ -196,10 +185,10 @@ inline int32_t get_network_variable_packed_len(SedsRouter * r, SedsTypeRef ty, u
 }
 
 inline int32_t get_network_variable_packed(SedsRouter * r,
-                                           SedsTypeRef ty,
-                                           uint32_t stale_after_ms,
-                                           uint8_t * out,
-                                           size_t out_len)
+                                               SedsTypeRef ty,
+                                               uint32_t stale_after_ms,
+                                               uint8_t * out,
+                                               size_t out_len)
 {
     return seds_router_get_network_variable_packed(r, ty.id, stale_after_ms, out, out_len);
 }

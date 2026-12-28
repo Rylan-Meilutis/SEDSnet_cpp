@@ -1,0 +1,87 @@
+# Porting rules (C++ port of SEDSnet)
+
+This repository is a C++ port of the Rust crate `sedsnet`. It must stay a
+**drop-in replacement**: the same C ABI (`C-Headers/sedsnet.h` is the upstream
+header, unmodified) and the same bytes on every wire, so C++ nodes and Rust
+nodes interoperate on any link.
+
+## The specification
+
+- Upstream source: `/Users/rylan/Documents/GitKraken/SEDS/SEDSnet` at commit
+  `2294274` (release 11.0.0). **Read-only**: never edit, build into, or commit
+  in that tree. To run upstream Rust code, copy what you need into a scratch
+  directory.
+- Where this port and upstream disagree, upstream is right. Translate
+  behaviour, not just shapes: limits, defaults, error codes, ordering,
+  wrapping/saturating arithmetic, feature gates and edge cases.
+- `legacy/` holds the old v4 C++ port. It is not built. Reuse ideas from it
+  only where they match upstream 11.0.0; it will be deleted.
+
+## Layout and naming
+
+- Rust `src/foo.rs` -> `src/foo.hpp` + `src/foo.cpp`; Rust `src/foo/bar.rs`
+  -> `src/foo/bar.cpp` (+ `src/foo/bar.hpp` when other files need its items).
+  Every Rust module has a predictable C++ home so the two trees can be read
+  side by side.
+- Namespace `sedsnet`, nested per Rust module (`sedsnet::wire_format`,
+  `sedsnet::router`, ...). Keep Rust item names (snake_case functions,
+  CamelCase types, SCREAMING constants) so code is traceable to upstream.
+- Include paths are relative to `src/` (`#include "wire_format/pack.hpp"`).
+- The C ABI lives in `src/c_api/*.cpp`, one file per upstream
+  `src/c_api/*.rs`, with `extern "C"` definitions of the functions
+  `sedsnet.h` declares. Struct layouts come from the header itself.
+
+## Type mapping
+
+| Rust | C++ |
+| --- | --- |
+| `TelemetryResult<T>` / `TelemetryError` | `sedsnet::Result<T>` / `sedsnet::TelemetryError` (`src/error.hpp`), `SEDS_TRY` for `?` |
+| `Option<T>` | `std::optional<T>` |
+| `Vec<T>`, `VecDeque<T>` | `std::vector<T>`, `std::deque<T>` |
+| `BTreeMap`, `BTreeSet`, `OrdMap`, `OrdSet` | `std::map`, `std::set` (iteration order is observable on the wire) |
+| `HashMap`, `HashSet` | `std::unordered_map`, `std::unordered_set` only where order never leaks |
+| `Arc<T>`, `Arc<str>`, `Arc<[T]>` | `std::shared_ptr<const T>`, the shared string / slice types in `src/shared_bytes.hpp` |
+| `&[u8]`, `&mut [u8]` | `std::span<const uint8_t>`, `std::span<uint8_t>` |
+| `Mutex`, `RwLock`, atomics | wrappers in `src/lock.hpp`, `std::atomic` |
+| `#[cfg(feature = "x-y")]` | `#if SEDSNET_FEATURE_X_Y` (set by CMake from the same feature graph as Cargo) |
+| `#[cfg(test)]` code | GoogleTest in `tests/unit/` |
+
+Library code never throws and never relies on RTTI (embedded targets build
+with `-fno-exceptions -fno-rtti`). No iostreams in library code.
+
+## Fidelity checklist
+
+- Integer widths and overflow: use fixed-width types; replicate
+  `wrapping_*`, `saturating_*`, `checked_*` exactly; watch C++ integer
+  promotion on `uint8_t`/`uint16_t` arithmetic and shifts.
+- Byte order: wire fields are little-endian unless upstream says otherwise.
+- Floats: Rust `f32`/`f64` semantics; text output (JSON, display strings)
+  must match upstream formatting where a test or peer can see it.
+- Hashes, CRCs, identity functions, varints, zigzag: bit-exact.
+- Defaults and limits: host and embedded values as upstream (`std` vs
+  `embedded` features), including CMake overrides (`SEDSNET_CFG_*`).
+
+## Tests
+
+- Port upstream unit tests for each module into `tests/unit/<module>_test.cpp`
+  (GoogleTest), prioritising anything that checks bytes, limits or errors.
+- Golden data: `tests/fixtures/cross_binding_vectors.txt` (from upstream).
+- Acceptance: upstream's own C programs in `c-system-test/` and
+  `c-example-code/` (copied unmodified) must build and pass against this
+  library, and `tests/interop/` runs live Rust <-> C++ peers.
+
+## Building
+
+```sh
+cmake -S . -B build/<your-dir> -G Ninja && cmake --build build/<your-dir>
+ctest --test-dir build/<your-dir> --output-on-failure
+```
+
+Use your own build directory. `src/**/*.cpp` and `tests/unit/*.cpp` are
+globbed, so a new file is picked up on the next configure.
+
+## Commits
+
+GPG-signed (the repo config signs automatically), imperative subject line,
+prose body wrapped at 72 columns explaining what and why, and **no
+`Co-authored-by` or other attribution trailers**.

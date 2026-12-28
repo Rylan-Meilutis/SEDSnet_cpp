@@ -1,342 +1,242 @@
-cmake_minimum_required(VERSION 3.20)
-project(sedsprintf_cpp VERSION 4.0.1 LANGUAGES C CXX)
+cmake_minimum_required(VERSION 3.22)
+project(sedsnet_cpp VERSION 11.0.0 LANGUAGES C CXX)
 
-set(CMAKE_CXX_STANDARD 20)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_C_STANDARD 11)
+# C++ port of SEDSnet (Rust crate `sedsnet`). The C ABI in C-Headers/sedsnet.h is
+# the upstream header, byte for byte, and the wire format matches the upstream
+# release named below. Option, target and variable names mirror the upstream
+# CMakeLists.txt so this tree is a drop-in replacement for it.
+set(SEDSNET_UPSTREAM_VERSION "11.0.0")
+set(SEDSNET_UPSTREAM_COMMIT "2294274")
 set(SEDSNET_CPP_VERSION "${PROJECT_VERSION}" CACHE STRING "SEDSnet C++ port version")
 
-find_path(ZSTD_INCLUDE_DIR zstd.h HINTS /opt/homebrew/include /usr/local/include /usr/include)
-find_library(ZSTD_LIBRARY zstd HINTS /opt/homebrew/lib /usr/local/lib /usr/lib)
-
-find_package(Python3 REQUIRED COMPONENTS Interpreter)
+if(NOT CMAKE_CXX_STANDARD)
+  set(CMAKE_CXX_STANDARD 20)
+endif()
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+if(NOT CMAKE_C_STANDARD)
+  set(CMAKE_C_STANDARD 11)
+endif()
 
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
-  set(_SEDSNET_TESTS_DEFAULT ON)
+  set(_SEDSNET_TOP_LEVEL ON)
 else()
-  set(_SEDSNET_TESTS_DEFAULT OFF)
+  set(_SEDSNET_TOP_LEVEL OFF)
 endif()
-option(SEDSNET_ENABLE_TESTS "Build SEDSnet C++ tests" ${_SEDSNET_TESTS_DEFAULT})
+option(SEDSNET_ENABLE_TESTS "Build SEDSnet C++ tests" ${_SEDSNET_TOP_LEVEL})
 
-set(SEDSNET_DIR_DEFAULT "${CMAKE_CURRENT_LIST_DIR}/")
-set(SEDSNET_DIR "${SEDSNET_DIR_DEFAULT}" CACHE PATH "Path to sedsnet C++ port root")
-set(SEDSNET_DEVICE_IDENTIFIER "" CACHE STRING "Device identifier override")
-set(SEDSNET_MAX_STACK_PAYLOAD "" CACHE STRING "Maximum stack payload override")
-set(SEDSNET_MAX_QUEUE_BUDGET "" CACHE STRING "Shared queue budget in bytes")
+# ------------------------------------------------------------------
+# Options shared with the upstream CMakeLists.txt
+# ------------------------------------------------------------------
+set(SEDSNET_DIR "${CMAKE_CURRENT_LIST_DIR}/" CACHE PATH "Path to the sedsnet root")
+set(SEDSNET_CRATE_TYPE "" CACHE STRING "Accepted for upstream compatibility (the C++ port always builds a static library)")
+set(SEDSNET_DEVICE_IDENTIFIER "" CACHE STRING "Override DEVICE_IDENTIFIER (empty = default)")
+set(SEDSNET_MAX_STACK_PAYLOAD "" CACHE STRING "Override MAX_STACK_PAYLOAD (empty = default)")
+set(SEDSNET_MAX_QUEUE_BUDGET "" CACHE STRING "Override MAX_QUEUE_BUDGET in bytes (empty = default)")
 set(SEDSNET_MAX_QUEUE_SIZE "" CACHE STRING "Legacy alias for SEDSNET_MAX_QUEUE_BUDGET")
-set(SEDSNET_MAX_RECENT_RX_IDS "" CACHE STRING "Maximum recent packet ID entries")
-set(SEDSNET_SCHEMA_PATH "" CACHE STRING "Runtime telemetry schema seed path")
-set(SEDSNET_IPC_SCHEMA_PATH "" CACHE STRING "Runtime IPC/link-local schema seed path")
+set(SEDSNET_MAX_RECENT_RX_IDS "" CACHE STRING "Override MAX_RECENT_RX_IDS (empty = default)")
+set(SEDSNET_SCHEMA_PATH "" CACHE STRING "Telemetry schema JSON seeded at startup (empty = none)")
+set(SEDSNET_IPC_SCHEMA_PATH "" CACHE STRING "IPC/link-local overlay schema JSON seeded at startup (empty = none)")
 option(SEDSNET_EMBEDDED_BUILD "Build sedsnet for embedded" OFF)
-option(SEDSNET_PREFER_DYNAMIC "Prefer dynamic linking for host builds when supported" ON)
-option(SEDSNET_FORCE_RELEASE "Build release profile even when parent CMake build is Debug" OFF)
+option(SEDSNET_PREFER_DYNAMIC "Accepted for upstream compatibility" ON)
+option(SEDSNET_FORCE_RELEASE "Build sedsnet optimized even when the parent build is Debug" OFF)
 option(SEDSNET_ENABLE_C_WRAPPER "Build the optional native C wrapper target sedsnet::c_wrapper" OFF)
-option(SEDSNET_ENABLE_CPP_WRAPPER "Expose the optional C++ convenience target sedsnet::cpp_wrapper" OFF)
-option(SEDSNET_ENABLE_EXAMPLES "Build SEDSnet example programs" OFF)
-option(SEDSNET_ENABLE_CRYPTOGRAPHY "Enable cryptography provider APIs and define SEDS_ENABLE_CRYPTOGRAPHY" ON)
-if(NOT SEDSNET_MAX_QUEUE_BUDGET AND SEDSNET_MAX_QUEUE_SIZE)
+option(SEDSNET_ENABLE_CPP_WRAPPER "Expose the optional header-only C++ convenience target sedsnet::cpp_wrapper" OFF)
+option(SEDSNET_ENABLE_EXAMPLES "Build the C++ port's example programs" OFF)
+option(SEDSNET_INGRESS_TARGET_FILTER "Avoid owning overheard frames addressed only behind ingress" OFF)
+option(SEDSNET_LATEST_VALUE_EGRESS "Build opt-in canonical latest-value egress APIs" OFF)
+option(SEDSNET_COMPACT_BUNDLE "Build negotiated compact-bundle radio framing" OFF)
+option(SEDSNET_BATCH_DELTA "Router-owned delta batching per side (lz-lite outer codec)" OFF)
+option(SEDSNET_BATCH_ZSTD "Delta batching with the zstd outer codec too (implies SEDSNET_BATCH_DELTA)" OFF)
+option(SEDSNET_ZSTD_WORKSPACE "zstd contexts from SEDSnet's allocator, sized by seds_init_zstd_workspace" OFF)
+option(SEDSNET_FEC "Embedded: build packet FEC (host builds always have it)" OFF)
+option(SEDSNET_FEC_XOR "Build packet FEC limited to one XOR repair per block" OFF)
+option(SEDSNET_FEC_DECODE_XOR "Embedded: receive-only packet FEC" OFF)
+option(SEDSNET_FAIR_ADMISSION "Reclaim competing bulk traffic on embedded memory refusal" OFF)
+option(SEDSNET_COMPACT_PACKET_STORE "Enable private compactable packet arena" OFF)
+option(SEDSNET_COMPACT_PACKET_COMPRESSION "Enable indexed Zstd arena buffers" OFF)
+option(SEDSNET_PATH_ESTIMATION "Embedded opt-in: measured path estimation (implied by host builds)" OFF)
+option(SEDSNET_ZSTD_LEAN "Accepted for upstream compatibility (no effect: the port links the system zstd)" OFF)
+option(SEDSNET_ZSTD_LTO "Accepted for upstream compatibility" OFF)
+option(SEDSNET_EMBEDDED_BUILD_STD "Accepted for upstream compatibility" OFF)
+
+if(NOT SEDSNET_EMBEDDED_BUILD)
+  if(CMAKE_C_COMPILER MATCHES "arm-none-eabi"
+     OR CMAKE_TOOLCHAIN_FILE MATCHES "stm32"
+     OR CMAKE_TOOLCHAIN_FILE MATCHES "gcc-arm-none-eabi"
+     OR DEFINED ENV{STM32CUBEIDE_DIR})
+    set(SEDSNET_EMBEDDED_BUILD ON CACHE BOOL "Build sedsnet for embedded" FORCE)
+  endif()
+endif()
+
+if(SEDSNET_MAX_QUEUE_BUDGET STREQUAL "" AND NOT SEDSNET_MAX_QUEUE_SIZE STREQUAL "")
   set(SEDSNET_MAX_QUEUE_BUDGET "${SEDSNET_MAX_QUEUE_SIZE}")
 endif()
-if(SEDSNET_MAX_QUEUE_BUDGET)
-  add_compile_definitions(SEDSPRINTF_MAX_QUEUE_BUDGET=${SEDSNET_MAX_QUEUE_BUDGET})
+
+# ------------------------------------------------------------------
+# Cargo feature set -> SEDSNET_FEATURE_* macros (private to the library)
+#   host:     default = std, timesync, compact-bundle, fec (+ path-estimation)
+#   embedded: embedded = timesync, plus the opt-in options
+# ------------------------------------------------------------------
+set(_SEDSNET_FEATURES "")
+macro(_sedsnet_feature name)
+  list(APPEND _SEDSNET_FEATURES "SEDSNET_FEATURE_${name}=1")
+endmacro()
+_sedsnet_feature(TIMESYNC)
+if(NOT SEDSNET_EMBEDDED_BUILD)
+  _sedsnet_feature(STD)
+  _sedsnet_feature(COMPACT_BUNDLE)
+  _sedsnet_feature(FEC)
+  _sedsnet_feature(PATH_ESTIMATION)
+else()
+  _sedsnet_feature(EMBEDDED)
 endif()
-if(SEDSNET_MAX_RECENT_RX_IDS)
-  add_compile_definitions(SEDSPRINTF_MAX_RECENT_RX_IDS=${SEDSNET_MAX_RECENT_RX_IDS})
+if(SEDSNET_COMPACT_BUNDLE)
+  _sedsnet_feature(COMPACT_BUNDLE)
+endif()
+if(SEDSNET_BATCH_ZSTD)
+  _sedsnet_feature(BATCH_ZSTD)
+  set(SEDSNET_BATCH_DELTA ON)
+endif()
+if(SEDSNET_BATCH_DELTA)
+  _sedsnet_feature(BATCH_DELTA)
+  _sedsnet_feature(HONEST_CODEC_CAPS)
+  _sedsnet_feature(COMPACT_BUNDLE)
+endif()
+if(SEDSNET_ZSTD_WORKSPACE)
+  _sedsnet_feature(ZSTD_WORKSPACE)
+  _sedsnet_feature(HONEST_CODEC_CAPS)
+endif()
+if(SEDSNET_FEC_XOR)
+  _sedsnet_feature(FEC_XOR)
+  _sedsnet_feature(FEC)
+elseif(SEDSNET_FEC)
+  _sedsnet_feature(FEC)
+elseif(SEDSNET_FEC_DECODE_XOR)
+  _sedsnet_feature(FEC_DECODE_XOR)
+endif()
+if(SEDSNET_FAIR_ADMISSION)
+  _sedsnet_feature(FAIR_ADMISSION)
+endif()
+if(SEDSNET_COMPACT_PACKET_COMPRESSION)
+  _sedsnet_feature(COMPACT_PACKET_COMPRESSION)
+  _sedsnet_feature(COMPACT_PACKET_STORE)
+elseif(SEDSNET_COMPACT_PACKET_STORE)
+  _sedsnet_feature(COMPACT_PACKET_STORE)
+endif()
+if(SEDSNET_INGRESS_TARGET_FILTER)
+  _sedsnet_feature(INGRESS_TARGET_FILTER)
+endif()
+if(SEDSNET_LATEST_VALUE_EGRESS)
+  _sedsnet_feature(LATEST_VALUE_EGRESS)
+endif()
+if(SEDSNET_PATH_ESTIMATION)
+  _sedsnet_feature(PATH_ESTIMATION)
+endif()
+list(REMOVE_DUPLICATES _SEDSNET_FEATURES)
+
+# ------------------------------------------------------------------
+# Library
+# ------------------------------------------------------------------
+find_path(ZSTD_INCLUDE_DIR zstd.h HINTS /opt/homebrew/include /usr/local/include /usr/include)
+find_library(ZSTD_LIBRARY NAMES zstd libzstd HINTS /opt/homebrew/lib /usr/local/lib /usr/lib)
+if(NOT ZSTD_INCLUDE_DIR OR NOT ZSTD_LIBRARY)
+  message(FATAL_ERROR "sedsnet_cpp needs zstd (headers and library)")
 endif()
 
-set(SEDSPRINTF_SCHEMA_PATH "" CACHE STRING "Optional path to compile-time telemetry schema JSON")
-set(SEDSPRINTF_IPC_SCHEMA_PATH "" CACHE STRING "Optional path to IPC overlay schema JSON")
-set(SEDSNET_TEST_SCHEMA_PATH "${CMAKE_CURRENT_SOURCE_DIR}/tests/schemas/default_test_schema.json" CACHE STRING "Schema fixture used by this repository's tests")
-if(SEDSNET_SCHEMA_PATH)
-  set(SEDSPRINTF_SCHEMA_PATH "${SEDSNET_SCHEMA_PATH}" CACHE STRING "Optional path to compile-time telemetry schema JSON" FORCE)
+file(GLOB_RECURSE SEDSNET_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp")
+add_library(sedsnet STATIC ${SEDSNET_SOURCES})
+add_library(sedsnet::sedsnet ALIAS sedsnet)
+target_include_directories(sedsnet
+  PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/C-Headers"
+  PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src" "${ZSTD_INCLUDE_DIR}")
+target_link_libraries(sedsnet PUBLIC "${ZSTD_LIBRARY}")
+target_compile_definitions(sedsnet PRIVATE ${_SEDSNET_FEATURES}
+  SEDSNET_UPSTREAM_VERSION_STR="${SEDSNET_UPSTREAM_VERSION}")
+set_target_properties(sedsnet PROPERTIES LINKER_LANGUAGE CXX POSITION_INDEPENDENT_CODE ON)
+if(NOT MSVC)
+  target_compile_options(sedsnet PRIVATE -Wall -Wextra -Wno-unused-parameter)
 endif()
-if(SEDSNET_IPC_SCHEMA_PATH)
-  set(SEDSPRINTF_IPC_SCHEMA_PATH "${SEDSNET_IPC_SCHEMA_PATH}" CACHE STRING "Optional path to IPC overlay schema JSON" FORCE)
+if(SEDSNET_FORCE_RELEASE AND NOT MSVC)
+  target_compile_options(sedsnet PRIVATE -O2)
 endif()
-set(SEDSPRINTF_HEADER_BASE "${CMAKE_CURRENT_SOURCE_DIR}/sedsprintf.h")
-set(SEDSPRINTF_ABI_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/sedsprintf.h" CACHE STRING "Header source used to extract ABI declarations and result enum")
-option(SEDSPRINTF_ENABLE_TIMESYNC "Enable built-in time sync schema generation" ON)
-option(SEDSPRINTF_ENABLE_DISCOVERY "Enable built-in discovery schema generation" ON)
-set(SEDSPRINTF_C_HEADER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/C-Headers" CACHE PATH "Directory for the generated public C ABI header")
-set(SEDSPRINTF_CPP_SOURCE_HEADER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/Cpp-Headers")
-set(SEDSPRINTF_CPP_HEADER_DIR "${CMAKE_CURRENT_BINARY_DIR}/Cpp-Headers" CACHE PATH "Directory for generated C++ metadata headers")
-set(SEDSPRINTF_GENERATED_HEADER "${SEDSPRINTF_C_HEADER_DIR}/sedsprintf.h")
-set(SEDSNET_GENERATED_HEADER "${SEDSPRINTF_C_HEADER_DIR}/sedsnet.h")
-set(SEDSPRINTF_GENERATED_SCHEMA_HPP "${SEDSPRINTF_CPP_HEADER_DIR}/generated_schema.hpp")
-set(SEDSPRINTF_EFFECTIVE_SCHEMA_PATH "${SEDSPRINTF_SCHEMA_PATH}")
-if(NOT SEDSPRINTF_EFFECTIVE_SCHEMA_PATH AND SEDSNET_ENABLE_TESTS)
-  set(SEDSPRINTF_EFFECTIVE_SCHEMA_PATH "${SEDSNET_TEST_SCHEMA_PATH}")
+find_package(Threads)
+if(Threads_FOUND AND NOT SEDSNET_EMBEDDED_BUILD)
+  target_link_libraries(sedsnet PUBLIC Threads::Threads)
 endif()
 
-set(SEDSPRINTF_CODEGEN_ARGS
-    --header-base "${SEDSPRINTF_HEADER_BASE}"
-    --header-out "${SEDSPRINTF_GENERATED_HEADER}"
-    --public-header-out "${SEDSNET_GENERATED_HEADER}"
-    --schema-out "${SEDSPRINTF_GENERATED_SCHEMA_HPP}"
-    --abi-source "${SEDSPRINTF_ABI_SOURCE}"
-    --result-source "${SEDSPRINTF_ABI_SOURCE}"
-    --enable-timesync "$<IF:$<BOOL:${SEDSPRINTF_ENABLE_TIMESYNC}>,1,0>"
-    --enable-discovery "$<IF:$<BOOL:${SEDSPRINTF_ENABLE_DISCOVERY}>,1,0>"
-)
-set(SEDSPRINTF_CODEGEN_DEPENDS
-    "${CMAKE_CURRENT_SOURCE_DIR}/scripts/generate_schema.py"
-    "${SEDSPRINTF_HEADER_BASE}"
-    "${SEDSPRINTF_ABI_SOURCE}"
-)
-if(SEDSPRINTF_EFFECTIVE_SCHEMA_PATH)
-  list(APPEND SEDSPRINTF_CODEGEN_ARGS --schema "${SEDSPRINTF_EFFECTIVE_SCHEMA_PATH}")
-  list(APPEND SEDSPRINTF_CODEGEN_DEPENDS "${SEDSPRINTF_EFFECTIVE_SCHEMA_PATH}")
+foreach(_cfg DEVICE_IDENTIFIER MAX_STACK_PAYLOAD MAX_QUEUE_BUDGET MAX_RECENT_RX_IDS)
+  if(NOT SEDSNET_${_cfg} STREQUAL "")
+    if(_cfg STREQUAL "DEVICE_IDENTIFIER")
+      target_compile_definitions(sedsnet PRIVATE SEDSNET_CFG_${_cfg}="${SEDSNET_${_cfg}}")
+    else()
+      target_compile_definitions(sedsnet PRIVATE SEDSNET_CFG_${_cfg}=${SEDSNET_${_cfg}})
+    endif()
+  endif()
+endforeach()
+if(NOT SEDSNET_SCHEMA_PATH STREQUAL "")
+  get_filename_component(_seds_schema "${SEDSNET_SCHEMA_PATH}" ABSOLUTE)
+  target_compile_definitions(sedsnet PRIVATE SEDSNET_CFG_SCHEMA_PATH="${_seds_schema}")
 endif()
-if(SEDSPRINTF_IPC_SCHEMA_PATH)
-  list(APPEND SEDSPRINTF_CODEGEN_ARGS --ipc-schema "${SEDSPRINTF_IPC_SCHEMA_PATH}")
-  list(APPEND SEDSPRINTF_CODEGEN_DEPENDS "${SEDSPRINTF_IPC_SCHEMA_PATH}")
+if(NOT SEDSNET_IPC_SCHEMA_PATH STREQUAL "")
+  get_filename_component(_seds_ipc "${SEDSNET_IPC_SCHEMA_PATH}" ABSOLUTE)
+  target_compile_definitions(sedsnet PRIVATE SEDSNET_CFG_IPC_SCHEMA_PATH="${_seds_ipc}")
 endif()
 
-add_custom_command(
-  OUTPUT "${SEDSPRINTF_GENERATED_HEADER}" "${SEDSNET_GENERATED_HEADER}" "${SEDSPRINTF_GENERATED_SCHEMA_HPP}"
-  COMMAND ${CMAKE_COMMAND} -E make_directory "${SEDSPRINTF_C_HEADER_DIR}" "${SEDSPRINTF_CPP_HEADER_DIR}"
-  COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/scripts/generate_schema.py"
-          ${SEDSPRINTF_CODEGEN_ARGS}
-  DEPENDS
-    ${SEDSPRINTF_CODEGEN_DEPENDS}
-  VERBATIM
-)
-if(SEDSPRINTF_IPC_SCHEMA_PATH)
-  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${SEDSPRINTF_IPC_SCHEMA_PATH}")
+# Interface definitions: identical to upstream, they select what sedsnet.h declares.
+if(SEDSNET_COMPACT_PACKET_STORE OR SEDSNET_COMPACT_PACKET_COMPRESSION)
+  target_compile_definitions(sedsnet INTERFACE SEDS_ENABLE_COMPACT_PACKET_STORE=1)
+endif()
+if(SEDSNET_LATEST_VALUE_EGRESS)
+  target_compile_definitions(sedsnet INTERFACE SEDS_ENABLE_LATEST_VALUE_EGRESS=1)
+endif()
+if(SEDSNET_COMPACT_BUNDLE)
+  target_compile_definitions(sedsnet INTERFACE SEDS_ENABLE_COMPACT_BUNDLE=1)
+endif()
+if(SEDSNET_BATCH_DELTA OR SEDSNET_BATCH_ZSTD)
+  target_compile_definitions(sedsnet INTERFACE SEDS_ENABLE_BATCH_DELTA=1)
+endif()
+if(SEDSNET_ZSTD_WORKSPACE)
+  target_compile_definitions(sedsnet INTERFACE SEDS_ENABLE_ZSTD_WORKSPACE=1)
+endif()
+if(SEDSNET_FEC OR SEDSNET_FEC_XOR OR NOT SEDSNET_EMBEDDED_BUILD)
+  target_compile_definitions(sedsnet INTERFACE SEDS_ENABLE_FEC=1 SEDS_ENABLE_FEC_DECODE=1)
+elseif(SEDSNET_FEC_DECODE_XOR)
+  target_compile_definitions(sedsnet INTERFACE SEDS_ENABLE_FEC_DECODE=1)
 endif()
 
-add_custom_target(sedsprintf_codegen DEPENDS "${SEDSPRINTF_GENERATED_HEADER}" "${SEDSNET_GENERATED_HEADER}" "${SEDSPRINTF_GENERATED_SCHEMA_HPP}")
-
-add_library(sedsprintf_cpp STATIC
-  src/core.cpp
-  src/discovery.cpp
-  src/packet.cpp
-  src/queue.cpp
-  src/relay.cpp
-  src/router.cpp
-  src/serialize.cpp
-  src/router_core.cpp
-  src/packet_api.cpp
-  src/router_api.cpp
-  src/relay_api.cpp
-  src/timesync.cpp
-  src/upstream_api_compat.cpp
-)
-add_dependencies(sedsprintf_cpp sedsprintf_codegen)
-target_include_directories(sedsprintf_cpp PUBLIC
-  ${SEDSPRINTF_C_HEADER_DIR}
-  ${CMAKE_CURRENT_SOURCE_DIR}/c-wrapper
-  ${SEDSPRINTF_CPP_HEADER_DIR}
-  ${SEDSPRINTF_CPP_SOURCE_HEADER_DIR}
-  ${CMAKE_CURRENT_SOURCE_DIR}
-)
-if(ZSTD_INCLUDE_DIR)
-  target_include_directories(sedsprintf_cpp PRIVATE ${ZSTD_INCLUDE_DIR})
-endif()
-if(ZSTD_LIBRARY)
-  target_link_libraries(sedsprintf_cpp PRIVATE ${ZSTD_LIBRARY})
-  target_compile_definitions(sedsprintf_cpp PRIVATE SEDS_HAS_ZSTD=1)
-endif()
-if(SEDSNET_ENABLE_CRYPTOGRAPHY)
-  target_compile_definitions(sedsprintf_cpp PUBLIC SEDS_ENABLE_CRYPTOGRAPHY=1)
-endif()
-add_library(sedsnet::sedsnet ALIAS sedsprintf_cpp)
-add_library(sedsnet ALIAS sedsprintf_cpp)
-set(SEDSNET_INCLUDE_DIR "${SEDSPRINTF_C_HEADER_DIR}")
-set(SEDSNET_C_WRAPPER_INCLUDE_DIR "${SEDSPRINTF_C_HEADER_DIR}")
+set(SEDSNET_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/C-Headers")
+set(SEDSNET_INCLUDE_DIR "${SEDSNET_INCLUDE_DIR}" PARENT_SCOPE)
+set(SEDSNET_HEADER "${SEDSNET_INCLUDE_DIR}/sedsnet.h")
+set(SEDSNET_HEADER "${SEDSNET_HEADER}" PARENT_SCOPE)
 
 if(SEDSNET_ENABLE_C_WRAPPER)
   add_library(sedsnet_c_wrapper STATIC c-wrapper/sedsnet_c_wrapper.c)
-  target_link_libraries(sedsnet_c_wrapper PUBLIC sedsprintf_cpp)
-  target_include_directories(sedsnet_c_wrapper PUBLIC
-    ${SEDSPRINTF_C_HEADER_DIR}
-    ${CMAKE_CURRENT_SOURCE_DIR}/c-wrapper
-  )
-  if(SEDSNET_ENABLE_CRYPTOGRAPHY)
-    target_compile_definitions(sedsnet_c_wrapper PUBLIC SEDS_ENABLE_CRYPTOGRAPHY=1)
-  endif()
+  target_include_directories(sedsnet_c_wrapper PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/c-wrapper")
+  target_link_libraries(sedsnet_c_wrapper PUBLIC sedsnet)
   add_library(sedsnet::c_wrapper ALIAS sedsnet_c_wrapper)
+  set(SEDSNET_C_WRAPPER_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/c-wrapper" PARENT_SCOPE)
 endif()
-
 if(SEDSNET_ENABLE_CPP_WRAPPER)
   add_library(sedsnet_cpp_wrapper INTERFACE)
-  target_link_libraries(sedsnet_cpp_wrapper INTERFACE sedsprintf_cpp)
-  target_include_directories(sedsnet_cpp_wrapper INTERFACE
-    ${SEDSPRINTF_C_HEADER_DIR}
-    ${CMAKE_CURRENT_SOURCE_DIR}/c-wrapper
-    ${SEDSPRINTF_CPP_SOURCE_HEADER_DIR}
-  )
+  target_include_directories(sedsnet_cpp_wrapper INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/c-wrapper")
+  target_link_libraries(sedsnet_cpp_wrapper INTERFACE sedsnet)
   add_library(sedsnet::cpp_wrapper ALIAS sedsnet_cpp_wrapper)
 endif()
 
-if(SEDSNET_ENABLE_EXAMPLES)
-  add_executable(sedsnet_runtime_config_example examples/runtime_config_example.c)
-  target_link_libraries(sedsnet_runtime_config_example PRIVATE sedsprintf_cpp)
-
-  add_executable(sedsnet_timesync_example examples/timesync_example.c)
-  target_link_libraries(sedsnet_timesync_example PRIVATE sedsprintf_cpp)
-
-  add_executable(sedsnet_routing_example examples/routing_example.c)
-  target_link_libraries(sedsnet_routing_example PRIVATE sedsprintf_cpp)
-
-  if(NOT TARGET sedsnet_c_wrapper)
-    add_library(sedsnet_c_wrapper STATIC c-wrapper/sedsnet_c_wrapper.c)
-    target_link_libraries(sedsnet_c_wrapper PUBLIC sedsprintf_cpp)
-    target_include_directories(sedsnet_c_wrapper PUBLIC
-      ${SEDSPRINTF_C_HEADER_DIR}
-      ${CMAKE_CURRENT_SOURCE_DIR}/c-wrapper
-    )
-    if(SEDSNET_ENABLE_CRYPTOGRAPHY)
-      target_compile_definitions(sedsnet_c_wrapper PUBLIC SEDS_ENABLE_CRYPTOGRAPHY=1)
-    endif()
-  endif()
-  add_executable(sedsnet_managed_variables_e2e_example examples/managed_variables_e2e_example.c)
-  target_link_libraries(sedsnet_managed_variables_e2e_example PRIVATE sedsnet_c_wrapper)
-endif()
-
+# ------------------------------------------------------------------
+# Tests
+# ------------------------------------------------------------------
 if(SEDSNET_ENABLE_TESTS)
-find_package(GTest REQUIRED)
-include(GoogleTest)
-enable_testing()
-
-add_executable(sedsprintf_cpp_tests tests/tests.cpp)
-add_dependencies(sedsprintf_cpp_tests sedsprintf_codegen)
-target_link_libraries(sedsprintf_cpp_tests PRIVATE sedsprintf_cpp GTest::gtest_main)
-gtest_discover_tests(sedsprintf_cpp_tests)
-
-add_executable(sedsprintf_cpp_wrapper_tests tests/test_cpp_wrappers.cpp)
-add_dependencies(sedsprintf_cpp_wrapper_tests sedsprintf_codegen)
-target_link_libraries(sedsprintf_cpp_wrapper_tests PRIVATE sedsprintf_cpp GTest::gtest_main)
-gtest_discover_tests(sedsprintf_cpp_wrapper_tests)
-
-set(SEDSPRINTF_OVERLAY_SCHEMA_PATH "${CMAKE_CURRENT_SOURCE_DIR}/tests/schemas/ipc_link_local_overlay.json")
-set(SEDSPRINTF_OVERLAY_C_HEADER_DIR "${CMAKE_CURRENT_BINARY_DIR}/C-Headers-overlay")
-set(SEDSPRINTF_OVERLAY_CPP_HEADER_DIR "${CMAKE_CURRENT_BINARY_DIR}/Cpp-Headers-overlay")
-set(SEDSPRINTF_OVERLAY_GENERATED_HEADER "${SEDSPRINTF_OVERLAY_C_HEADER_DIR}/sedsprintf.h")
-set(SEDSNET_OVERLAY_GENERATED_HEADER "${SEDSPRINTF_OVERLAY_C_HEADER_DIR}/sedsnet.h")
-set(SEDSPRINTF_OVERLAY_GENERATED_SCHEMA_HPP "${SEDSPRINTF_OVERLAY_CPP_HEADER_DIR}/generated_schema.hpp")
-set(SEDSPRINTF_OVERLAY_CODEGEN_ARGS
-    --ipc-schema "${SEDSPRINTF_OVERLAY_SCHEMA_PATH}"
-    --header-base "${SEDSPRINTF_HEADER_BASE}"
-    --header-out "${SEDSPRINTF_OVERLAY_GENERATED_HEADER}"
-    --public-header-out "${SEDSNET_OVERLAY_GENERATED_HEADER}"
-    --schema-out "${SEDSPRINTF_OVERLAY_GENERATED_SCHEMA_HPP}"
-    --abi-source "${SEDSPRINTF_ABI_SOURCE}"
-    --result-source "${SEDSPRINTF_ABI_SOURCE}"
-    --enable-timesync "$<IF:$<BOOL:${SEDSPRINTF_ENABLE_TIMESYNC}>,1,0>"
-    --enable-discovery "$<IF:$<BOOL:${SEDSPRINTF_ENABLE_DISCOVERY}>,1,0>"
-)
-set(SEDSPRINTF_OVERLAY_CODEGEN_DEPENDS
-    "${CMAKE_CURRENT_SOURCE_DIR}/scripts/generate_schema.py"
-    "${SEDSPRINTF_OVERLAY_SCHEMA_PATH}"
-    "${SEDSPRINTF_HEADER_BASE}"
-    "${SEDSPRINTF_ABI_SOURCE}"
-)
-if(SEDSPRINTF_EFFECTIVE_SCHEMA_PATH)
-  list(APPEND SEDSPRINTF_OVERLAY_CODEGEN_ARGS --schema "${SEDSPRINTF_EFFECTIVE_SCHEMA_PATH}")
-  list(APPEND SEDSPRINTF_OVERLAY_CODEGEN_DEPENDS "${SEDSPRINTF_EFFECTIVE_SCHEMA_PATH}")
-endif()
-add_custom_command(
-  OUTPUT "${SEDSPRINTF_OVERLAY_GENERATED_HEADER}" "${SEDSNET_OVERLAY_GENERATED_HEADER}" "${SEDSPRINTF_OVERLAY_GENERATED_SCHEMA_HPP}"
-  COMMAND ${CMAKE_COMMAND} -E make_directory "${SEDSPRINTF_OVERLAY_C_HEADER_DIR}" "${SEDSPRINTF_OVERLAY_CPP_HEADER_DIR}"
-  COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/scripts/generate_schema.py"
-          ${SEDSPRINTF_OVERLAY_CODEGEN_ARGS}
-  DEPENDS
-    ${SEDSPRINTF_OVERLAY_CODEGEN_DEPENDS}
-  VERBATIM
-)
-add_custom_target(sedsprintf_codegen_overlay DEPENDS "${SEDSPRINTF_OVERLAY_GENERATED_HEADER}" "${SEDSNET_OVERLAY_GENERATED_HEADER}" "${SEDSPRINTF_OVERLAY_GENERATED_SCHEMA_HPP}")
-
-add_library(sedsprintf_cpp_overlay STATIC
-  src/core.cpp
-  src/discovery.cpp
-  src/packet.cpp
-  src/queue.cpp
-  src/relay.cpp
-  src/router.cpp
-  src/serialize.cpp
-  src/router_core.cpp
-  src/packet_api.cpp
-  src/router_api.cpp
-  src/relay_api.cpp
-  src/timesync.cpp
-  src/upstream_api_compat.cpp
-)
-add_dependencies(sedsprintf_cpp_overlay sedsprintf_codegen_overlay)
-target_include_directories(sedsprintf_cpp_overlay PUBLIC
-  ${SEDSPRINTF_OVERLAY_C_HEADER_DIR}
-  ${SEDSPRINTF_OVERLAY_CPP_HEADER_DIR}
-  ${SEDSPRINTF_CPP_SOURCE_HEADER_DIR}
-  ${CMAKE_CURRENT_SOURCE_DIR}
-)
-target_compile_definitions(sedsprintf_cpp_overlay PRIVATE SEDSPRINTF_USE_OVERLAY_SCHEMA=1)
-if(ZSTD_INCLUDE_DIR)
-  target_include_directories(sedsprintf_cpp_overlay PRIVATE ${ZSTD_INCLUDE_DIR})
-endif()
-if(ZSTD_LIBRARY)
-  target_link_libraries(sedsprintf_cpp_overlay PRIVATE ${ZSTD_LIBRARY})
-  target_compile_definitions(sedsprintf_cpp_overlay PRIVATE SEDS_HAS_ZSTD=1)
-endif()
-if(SEDSNET_ENABLE_CRYPTOGRAPHY)
-  target_compile_definitions(sedsprintf_cpp_overlay PUBLIC SEDS_ENABLE_CRYPTOGRAPHY=1)
-endif()
-
-add_executable(sedsprintf_cpp_overlay_tests tests/test_link_local_overlay.cpp)
-add_dependencies(sedsprintf_cpp_overlay_tests sedsprintf_codegen_overlay)
-target_link_libraries(sedsprintf_cpp_overlay_tests PRIVATE sedsprintf_cpp_overlay GTest::gtest_main)
-gtest_discover_tests(sedsprintf_cpp_overlay_tests)
-
-add_executable(sedsprintf_c_interop_test tests/c_interop_test.c)
-add_dependencies(sedsprintf_c_interop_test sedsprintf_codegen)
-target_link_libraries(sedsprintf_c_interop_test PRIVATE sedsprintf_cpp)
-add_test(NAME sedsprintf_c_interop_test COMMAND sedsprintf_c_interop_test)
-
-add_executable(sedsprintf_c_system_test tests/c_system_test.c)
-add_dependencies(sedsprintf_c_system_test sedsprintf_codegen)
-target_link_libraries(sedsprintf_c_system_test PRIVATE sedsprintf_cpp)
-add_test(NAME sedsprintf_c_system_test COMMAND sedsprintf_c_system_test)
-
-add_executable(sedsprintf_upstream_api_parity_test tests/upstream_api_parity_test.c)
-add_dependencies(sedsprintf_upstream_api_parity_test sedsprintf_codegen)
-target_link_libraries(sedsprintf_upstream_api_parity_test PRIVATE sedsprintf_cpp)
-add_test(NAME sedsprintf_upstream_api_parity_test COMMAND sedsprintf_upstream_api_parity_test)
-
-if(SEDSNET_ENABLE_C_WRAPPER)
-  add_executable(sedsnet_c_wrapper_api_test tests/c_wrapper_api_test.c)
-  add_dependencies(sedsnet_c_wrapper_api_test sedsprintf_codegen)
-  target_link_libraries(sedsnet_c_wrapper_api_test PRIVATE sedsnet_c_wrapper)
-  add_test(NAME sedsnet_c_wrapper_api_test COMMAND sedsnet_c_wrapper_api_test)
-endif()
-
-add_executable(sedsprintf_runtime_env_schema_test tests/runtime_env_schema_test.c)
-add_dependencies(sedsprintf_runtime_env_schema_test sedsprintf_codegen)
-target_link_libraries(sedsprintf_runtime_env_schema_test PRIVATE sedsprintf_cpp)
-add_test(NAME sedsprintf_runtime_env_schema_test COMMAND sedsprintf_runtime_env_schema_test)
-set_tests_properties(sedsprintf_runtime_env_schema_test PROPERTIES
-  ENVIRONMENT "SEDSNET_STATIC_SCHEMA_PATH=${CMAKE_CURRENT_SOURCE_DIR}/tests/schemas/runtime_env_base.json;SEDSNET_STATIC_IPC_SCHEMA_PATH=${CMAKE_CURRENT_SOURCE_DIR}/tests/schemas/runtime_env_ipc.json")
-
-add_executable(sedsprintf_rust_interop_cpp_peer tests/rust_interop_cpp_peer.cpp)
-add_dependencies(sedsprintf_rust_interop_cpp_peer sedsprintf_codegen)
-target_link_libraries(sedsprintf_rust_interop_cpp_peer PRIVATE sedsprintf_cpp)
-set(SEDSPRINTF_RS_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../sedsnet" CACHE PATH "Path to sibling upstream SEDSnet Rust repo for interop test")
-set(SEDSPRINTF_RS_REPOSITORY "https://github.com/Rylan-Meilutis/sedsnet.git" CACHE STRING "Git repository used when the Rust interop repo is not present")
-set(SEDSPRINTF_RUST_INTEROP_ARGS
-    --cpp-peer $<TARGET_FILE:sedsprintf_rust_interop_cpp_peer>
-    --rust-root ${SEDSPRINTF_RS_ROOT}
-    --rust-repo-url ${SEDSPRINTF_RS_REPOSITORY}
-    --schema-path ${SEDSPRINTF_EFFECTIVE_SCHEMA_PATH}
-    --work-dir ${CMAKE_CURRENT_BINARY_DIR}/rust_interop
-)
-if(SEDSPRINTF_IPC_SCHEMA_PATH)
-  list(APPEND SEDSPRINTF_RUST_INTEROP_ARGS --ipc-schema-path ${SEDSPRINTF_IPC_SCHEMA_PATH})
-endif()
-add_test(
-  NAME sedsprintf_rust_router_interop
-  COMMAND ${Python3_EXECUTABLE}
-          ${CMAKE_CURRENT_SOURCE_DIR}/tests/rust_interop.py
-          ${SEDSPRINTF_RUST_INTEROP_ARGS}
-)
-
-add_test(NAME sedsprintf_codegen_check
-  COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_codegen.py)
+  enable_testing()
+  find_package(GTest REQUIRED)
+  include(GoogleTest)
+  file(GLOB_RECURSE SEDSNET_UNIT_TESTS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/*.cpp")
+  if(SEDSNET_UNIT_TESTS)
+    add_executable(sedsnet_unit_tests ${SEDSNET_UNIT_TESTS})
+    target_include_directories(sedsnet_unit_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src" "${ZSTD_INCLUDE_DIR}")
+    target_compile_definitions(sedsnet_unit_tests PRIVATE ${_SEDSNET_FEATURES}
+      SEDSNET_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
+    target_link_libraries(sedsnet_unit_tests PRIVATE sedsnet GTest::gtest_main)
+    gtest_discover_tests(sedsnet_unit_tests DISCOVERY_TIMEOUT 60)
+  endif()
 endif()

@@ -11,7 +11,6 @@ extern "C" {
 
 typedef struct SedsWrapperRouterConfig
 {
-    SedsRouterMode mode;
     SedsNowMsFn now_ms;
     void * now_user;
     const SedsLocalEndpointDesc * handlers;
@@ -308,6 +307,156 @@ SedsResult seds_global_relay_set_route_weight(SedsSideRef src_side, SedsSideRef 
 SedsResult seds_global_relay_clear_route_weight(SedsSideRef src_side, SedsSideRef dst_side);
 SedsResult seds_global_relay_set_route_priority(SedsSideRef src_side, SedsSideRef dst_side, uint32_t priority);
 SedsResult seds_global_relay_clear_route_priority(SedsSideRef src_side, SedsSideRef dst_side);
+
+static inline SedsResult seds_type_ref_by_name(SedsName name, SedsTypeRef * out)
+{
+    SedsDataTypeInfo info;
+    SedsResult result;
+    if (!out) {
+        return SEDS_BAD_ARG;
+    }
+    result = seds_dtype_get_info_by_name(name.ptr, name.len, NULL, 0U, &info);
+    if (result != SEDS_OK || !info.exists) {
+        return result != SEDS_OK ? result : SEDS_INVALID_TYPE;
+    }
+    out->id = (SedsDataType)info.id;
+    return SEDS_OK;
+}
+
+static inline SedsResult seds_endpoint_ref_by_name(SedsName name, SedsEndpointRef * out)
+{
+    SedsEndpointInfo info;
+    SedsResult result;
+    if (!out) {
+        return SEDS_BAD_ARG;
+    }
+    result = seds_endpoint_get_info_by_name(name.ptr, name.len, &info);
+    if (result != SEDS_OK || !info.exists) {
+        return result != SEDS_OK ? result : SEDS_BAD_ARG;
+    }
+    out->id = (SedsDataEndpoint)info.id;
+    return SEDS_OK;
+}
+
+static inline bool seds_type_ref_exists(SedsTypeRef ty)
+{
+    return seds_dtype_exists((uint32_t)ty.id);
+}
+
+static inline bool seds_endpoint_ref_exists(SedsEndpointRef endpoint)
+{
+    return seds_endpoint_exists((uint32_t)endpoint.id);
+}
+
+static inline int32_t seds_type_ref_expected_size(SedsTypeRef ty)
+{
+    return seds_dtype_expected_size(ty.id);
+}
+
+#if !defined(__cplusplus) && defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+
+#define SEDS__KIND_SIZE(x, KIND_OUT, SIZE_OUT) do {                                    \
+    _Static_assert(sizeof(*(x))==1 || sizeof(*(x))==2 ||                                \
+                   sizeof(*(x))==4 || sizeof(*(x))==8,                                  \
+                   "element size must be 1,2,4,8");                                     \
+    (SIZE_OUT) = (size_t)sizeof(*(x));                                                  \
+    (KIND_OUT) = _Generic(*(x),                                                         \
+        unsigned char: SEDS_EK_UNSIGNED,                                                \
+        uint16_t:      SEDS_EK_UNSIGNED,                                                \
+        uint32_t:      SEDS_EK_UNSIGNED,                                                \
+        uint64_t:      SEDS_EK_UNSIGNED,                                                \
+        signed char:   SEDS_EK_SIGNED,                                                  \
+        int16_t:       SEDS_EK_SIGNED,                                                  \
+        int32_t:       SEDS_EK_SIGNED,                                                  \
+        int64_t:       SEDS_EK_SIGNED,                                                  \
+        float:         SEDS_EK_FLOAT,                                                   \
+        double:        SEDS_EK_FLOAT,                                                   \
+        default:       SEDS_EK_UNSIGNED                                                 \
+    );                                                                                  \
+} while(0)
+
+#define seds_router_log(router, datatype, data, count)                                  \
+    (__extension__({                                                                    \
+        const void   *_s_data  = (const void*)(data);                                   \
+        size_t        _s_count = (size_t)(count);                                       \
+        size_t        _s_esize;                                                         \
+        SedsElemKind  _s_kind;                                                          \
+        SEDS__KIND_SIZE((data), _s_kind, _s_esize);                                     \
+        seds_router_log_typed_ex((router), (datatype), _s_data, _s_count,               \
+                                 _s_esize, _s_kind, NULL, 0);                           \
+    }))
+
+#define seds_router_log_queue(router, datatype, data, count)                            \
+    (__extension__({                                                                    \
+        const void   *_s_data  = (const void*)(data);                                   \
+        size_t        _s_count = (size_t)(count);                                       \
+        size_t        _s_esize;                                                         \
+        SedsElemKind  _s_kind;                                                          \
+        SEDS__KIND_SIZE((data), _s_kind, _s_esize);                                     \
+        seds_router_log_typed_ex((router), (datatype), _s_data, _s_count,               \
+                                 _s_esize, _s_kind, NULL, 1);                           \
+    }))
+
+#define seds_router_log_ts(router, datatype, ts_ms, data, count)                        \
+    (__extension__({                                                                    \
+        const void   *_s_data  = (const void*)(data);                                   \
+        size_t        _s_count = (size_t)(count);                                       \
+        size_t        _s_esize;                                                         \
+        SedsElemKind  _s_kind;                                                          \
+        const uint64_t _s_ts = (uint64_t)(ts_ms);                                       \
+        SEDS__KIND_SIZE((data), _s_kind, _s_esize);                                     \
+        seds_router_log_typed_ex((router), (datatype), _s_data, _s_count,               \
+                                 _s_esize, _s_kind, &_s_ts, 0);                         \
+    }))
+
+#define seds_router_log_queue_ts(router, datatype, ts_ms, data, count)                  \
+    (__extension__({                                                                    \
+        const void   *_s_data  = (const void*)(data);                                   \
+        size_t        _s_count = (size_t)(count);                                       \
+        size_t        _s_esize;                                                         \
+        SedsElemKind  _s_kind;                                                          \
+        const uint64_t _s_ts = (uint64_t)(ts_ms);                                       \
+        SEDS__KIND_SIZE((data), _s_kind, _s_esize);                                     \
+        seds_router_log_typed_ex((router), (datatype), _s_data, _s_count,               \
+                                 _s_esize, _s_kind, &_s_ts, 1);                         \
+    }))
+
+#define seds_router_log_cstr(router, datatype, cstr)                                    \
+    (__extension__({                                                                    \
+        const char *_s = (const char*)(cstr);                                           \
+        seds_router_log_string_ex((router), (datatype), _s, (_s?strlen(_s):0), NULL, 0);\
+    }))
+
+#define seds_router_log_cstr_queue(router, datatype, cstr)                              \
+    (__extension__({                                                                    \
+        const char *_s = (const char*)(cstr);                                           \
+        seds_router_log_string_ex((router), (datatype), _s, (_s?strlen(_s):0), NULL, 1);\
+    }))
+
+#define seds_router_log_cstr_ts(router, datatype, ts_ms, cstr)                          \
+    (__extension__({                                                                    \
+        const char *_s = (const char*)(cstr);                                           \
+        const uint64_t _s_ts = (uint64_t)(ts_ms);                                       \
+        seds_router_log_string_ex((router), (datatype), _s, (_s?strlen(_s):0), &_s_ts, 0);\
+    }))
+
+#define seds_router_log_cstr_queue_ts(router, datatype, ts_ms, cstr)                    \
+    (__extension__({                                                                    \
+        const char *_s = (const char*)(cstr);                                           \
+        const uint64_t _s_ts = (uint64_t)(ts_ms);                                       \
+        seds_router_log_string_ex((router), (datatype), _s, (_s?strlen(_s):0), &_s_ts, 1);\
+    }))
+
+#define seds_pkt_get(pkt, out, count)                                                   \
+    (__extension__({                                                                    \
+        void        *_s_out   = (void*)(out);                                           \
+        size_t       _s_count = (size_t)(count);                                        \
+        size_t       _s_esize;                                                          \
+        SedsElemKind _s_kind;                                                           \
+        SEDS__KIND_SIZE((out), _s_kind, _s_esize);                                      \
+        seds_pkt_get_typed((pkt), _s_out, _s_count, _s_esize, _s_kind);                 \
+    }))
+#endif
 
 #ifdef __cplusplus
 }
