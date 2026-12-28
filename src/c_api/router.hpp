@@ -6,14 +6,13 @@
 #include <cstdint>
 #include <vector>
 
-#include "sedsnet.h"
+#include "../c_api.hpp"
 #include "../packet.hpp"
 
 namespace sedsnet::c_api {
 
-/// Small stack buffer size for endpoint lists in callbacks (`STACK_EPS`).
-// TODO(capi-merge): use shared constant STACK_EPS (types.rs).
-inline constexpr size_t ROUTER_STACK_EPS = 16;
+/// Small stack buffer size for endpoint lists in callbacks (types.rs `STACK_EPS`).
+inline constexpr size_t ROUTER_STACK_EPS = STACK_EPS;
 
 /// `with_packet_view`: builds a `SedsPacketView` borrowing `pkt` and calls
 /// `callback(const SedsPacketView&)`, keeping the endpoint storage (stack, or
@@ -45,12 +44,12 @@ decltype(auto) with_packet_view(const Packet& pkt, F&& callback) {
     SedsPacketView view{};
     view.ty = pkt.data_type().as_u32();
     view.data_size = pkt.data_size();
-    view.sender = sender.data();
+    view.sender = nonnull(sender.data());
     view.sender_len = sender.size();
-    view.endpoints = endpoints_ptr;
+    view.endpoints = nonnull(endpoints_ptr);
     view.num_endpoints = num_endpoints;
     view.timestamp = pkt.timestamp();
-    view.payload = payload.data();
+    view.payload = nonnull(payload.data());
     view.payload_len = payload.size();
     view.time_epoch = pkt.time_epoch();
 
