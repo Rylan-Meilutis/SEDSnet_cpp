@@ -1,0 +1,190 @@
+// Port of src/small_payload.rs, plus the `StandardSmallPayload` that
+// `sedsnet_macros::define_stack_payload!` generates in config/tuning.rs.
+//
+// `SmallPayload<INLINE>` keeps payloads of at most `min(INLINE, 255)` bytes
+// inline and shares larger ones (`Arc<[u8]>`). `StandardSmallPayload` is the
+// macro's enum of `Inline1..InlineN` (powers of two up to
+// `STACK_PAYLOAD_SIZE`) plus `Heap`; it behaves like `SmallPayload<N>` with
+// `N` = the largest power of two not above `STACK_PAYLOAD_SIZE`, except for
+// its heap byte cost (`size_of::<StandardSmallPayload>() + len`).
+//
+// TODO(compact-packet-store): the `Managed(ParkedPayload)` variant, arena
+// parking (`park_for_queue`, `park_in_store`) and `with_slice` pins belong to
+// `packet_store`, which is not ported yet.
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <span>
+#include <string>
+#include <vector>
+
+#include "config/tuning.hpp"
+#include "error.hpp"
+#include "shared_bytes.hpp"
+
+namespace sedsnet {
+
+namespace small_payload_detail {
+constexpr size_t largest_pow2_at_most(size_t max) {
+    size_t cap = 1;
+    while (cap * 2 <= max) cap *= 2;
+    return cap;
+}
+constexpr size_t round_up(size_t n, size_t align) { return (n + align - 1) / align * align; }
+}  // namespace small_payload_detail
+
+/// `SmallPayload<INLINE>`.
+template <size_t INLINE>
+class SmallPayload {
+public:
+    static constexpr size_t kInlineCap = INLINE < 255 ? INLINE : 255;
+
+    SmallPayload() = default;
+
+    /// `SmallPayload::new`.
+    static SmallPayload make(std::span<const uint8_t> data) {
+        SmallPayload out;
+        if (data.size() <= kInlineCap) {
+            out.inline_ = true;
+            out.len_ = static_cast<uint8_t>(data.size());
+            if (!data.empty()) std::memcpy(out.buf_.data(), data.data(), data.size());
+        } else {
+            out.inline_ = false;
+            out.heap_ = SharedBytes::copy_from(data);
+        }
+        return out;
+    }
+    /// `SmallPayload::from_arc`: large values keep the supplied allocation.
+    static SmallPayload from_arc(SharedBytes data) {
+        if (data.size() <= kInlineCap) return make(data.span());
+        SmallPayload out;
+        out.inline_ = false;
+        out.heap_ = std::move(data);
+        return out;
+    }
+    static SmallPayload from_vector(std::vector<uint8_t> data) { return from_arc(SharedBytes::from_vector(std::move(data))); }
+
+    /// `byte_cost_saturated`: inline length, or length + `size_of::<Arc<[u8]>>()`.
+    size_t byte_cost_saturated() const {
+        if (inline_) return len_;
+        return config::tuning_detail::saturating_add(heap_.size(), 2 * sizeof(void*));
+    }
+    size_t byte_cost() const { return byte_cost_saturated(); }
+
+    std::span<const uint8_t> as_slice() const {
+        if (inline_) return std::span<const uint8_t>(buf_.data(), len_);
+        return heap_.span();
+    }
+    operator std::span<const uint8_t>() const { return as_slice(); }  // NOLINT
+    const uint8_t* data() const { return as_slice().data(); }
+    size_t size() const { return inline_ ? len_ : heap_.size(); }
+    size_t len() const { return size(); }
+    bool empty() const { return size() == 0; }
+    bool is_empty() const { return size() == 0; }
+    bool is_inline() const { return inline_; }
+
+    /// `to_arc`: inline payloads allocate, heap payloads share.
+    SharedBytes to_arc() const {
+        if (inline_) return SharedBytes::copy_from(as_slice());
+        return heap_;
+    }
+    /// The shared heap storage (`SmallPayload::Heap(arc)`), when not inline.
+    const SharedBytes* heap() const { return inline_ ? nullptr : &heap_; }
+
+    /// `read_range`.
+    Result<void> read_range(size_t offset, std::span<uint8_t> out) const {
+        size_t len = size();
+        if (offset > len || out.size() > len - offset) {
+            return Err(TelemetryError::Unpack("payload range out of bounds"));
+        }
+        if (!out.empty()) std::memcpy(out.data(), as_slice().data() + offset, out.size());
+        return Ok();
+    }
+
+    /// `Debug`.
+    std::string debug_string() const {
+        return std::string(inline_ ? "SmallPayload::Inline(" : "SmallPayload::Heap(") + std::to_string(size()) +
+               " bytes)";
+    }
+
+    friend bool operator==(const SmallPayload& a, const SmallPayload& b) {
+        auto x = a.as_slice();
+        auto y = b.as_slice();
+        return x.size() == y.size() && (x.empty() || std::memcmp(x.data(), y.data(), x.size()) == 0);
+    }
+
+private:
+    bool inline_ = true;
+    uint8_t len_ = 0;
+    std::array<uint8_t, (kInlineCap == 0 ? 1 : kInlineCap)> buf_{};
+    SharedBytes heap_;
+};
+
+namespace config {
+
+/// The inline capacity of `StandardSmallPayload`'s largest inline variant.
+inline constexpr size_t STANDARD_INLINE_CAPACITY = small_payload_detail::largest_pow2_at_most(STACK_PAYLOAD_SIZE);
+
+/// `size_of::<StandardSmallPayload>()` upstream: 72 on 64-bit and 68 on
+/// 32-bit targets for the default `MAX_STACK_PAYLOAD` (64), measured from the
+/// Rust layout (the largest `SmallPayload<N>`: tag + len + N bytes, rounded
+/// to pointer alignment, never below tag + `Arc<[u8]>`).
+inline constexpr size_t STANDARD_SMALL_PAYLOAD_BYTES =
+    small_payload_detail::round_up(STANDARD_INLINE_CAPACITY + 2, sizeof(void*)) > 3 * sizeof(void*)
+        ? small_payload_detail::round_up(STANDARD_INLINE_CAPACITY + 2, sizeof(void*))
+        : 3 * sizeof(void*);
+
+/// `StandardSmallPayload`.
+class StandardSmallPayload {
+public:
+    StandardSmallPayload() = default;
+    static StandardSmallPayload make(std::span<const uint8_t> data) {
+        StandardSmallPayload out;
+        out.inner_ = SmallPayload<STANDARD_INLINE_CAPACITY>::make(data);
+        return out;
+    }
+    static StandardSmallPayload from_arc(SharedBytes data) {
+        StandardSmallPayload out;
+        out.inner_ = SmallPayload<STANDARD_INLINE_CAPACITY>::from_arc(std::move(data));
+        return out;
+    }
+    static StandardSmallPayload from_vector(std::vector<uint8_t> data) {
+        return from_arc(SharedBytes::from_vector(std::move(data)));
+    }
+
+    std::span<const uint8_t> as_slice() const { return inner_.as_slice(); }
+    operator std::span<const uint8_t>() const { return as_slice(); }  // NOLINT
+    const uint8_t* data() const { return inner_.data(); }
+    size_t size() const { return inner_.size(); }
+    size_t len() const { return inner_.size(); }
+    bool empty() const { return inner_.empty(); }
+    bool is_empty() const { return inner_.empty(); }
+    bool is_inline() const { return inner_.is_inline(); }
+    SharedBytes to_arc() const { return inner_.to_arc(); }
+    const SharedBytes* heap() const { return inner_.heap(); }
+    Result<void> read_range(size_t offset, std::span<uint8_t> out) const { return inner_.read_range(offset, out); }
+
+    /// `ByteCost::byte_cost`: inline length, or
+    /// `size_of::<StandardSmallPayload>() + len` for the heap variant.
+    size_t byte_cost() const {
+        if (inner_.is_inline()) return inner_.size();
+        return STANDARD_SMALL_PAYLOAD_BYTES + inner_.size();
+    }
+
+    std::string debug_string() const {
+        if (inner_.is_inline()) return inner_.debug_string();
+        return "StandardSmallPayload::Heap(" + std::to_string(inner_.size()) + " bytes)";
+    }
+
+    friend bool operator==(const StandardSmallPayload& a, const StandardSmallPayload& b) { return a.inner_ == b.inner_; }
+
+private:
+    SmallPayload<STANDARD_INLINE_CAPACITY> inner_;
+};
+
+}  // namespace config
+
+}  // namespace sedsnet

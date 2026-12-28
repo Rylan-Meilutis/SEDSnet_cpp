@@ -1,0 +1,1643 @@
+// Golden wire bytes from upstream sedsnet 11.0.0.
+//
+// The expected text below was produced by a scratch-only Rust test added to
+// a copy of upstream (commit 6b8f12a; generated at 2294274, which differs only in config/tuning.rs batch gating) as src/tests/wire_golden.rs and run with
+// `cargo test --lib wire_golden_dump -- --nocapture`. It builds ~95 packets
+// deterministically (fixed nonces and timestamps) covering schema-default,
+// single, many, unsorted and duplicate endpoints; nonces 0 and nonzero; time
+// epochs; reliable types with the default unsequenced header and explicit
+// `pack_packet_with_reliable` headers; origins set with `set_reliable_origin`;
+// wire contracts (shape and target hashes); payloads above the 128-byte
+// compression threshold (zstd); dynamic String/Binary types; TelemetryError;
+// ACK-only frames; `rewrite_reliable_header`, `with_reliable_origin` and
+// `rewrite_reliable_header_owned`; and float display at several runtime
+// string precisions (ties, negative zero, NaN, inf). Per packet it prints the
+// frame, `packet_id`, `packet_wire_size`, `header_size_bytes`, the Display
+// and `to_hex_string` forms, and the unpacked packet's id/display.
+//
+// This test rebuilds the same packets in C++, prints the same text, and
+// compares it line by line.
+//
+// To regenerate: copy upstream (without target/) to a scratch directory, add
+// tests/unit/data/wire_golden_generator.rs there as src/tests/wire_golden.rs
+// (`mod wire_golden;` in src/tests/mod.rs; the scratch copy also made
+// `append_crc32` and `RoutingFrameInfo::{payload_offset, nonce}` pub(crate)),
+// then run `MUT_OUT=<file> cargo test --lib wire_golden_dump -- --nocapture
+// --test-threads=1`. Stdout becomes kGoldenLines; MUT_OUT, with every line
+// but FRAME/base replaced by `#<fnv1a64 of its description>`, becomes
+// tests/unit/data/wire_mutation_golden.txt.
+//
+// Senders are GOLD_-prefixed: the wire address book is process-global and
+// keeps the first name seen per address, so names another test may have
+// learned as `@addr:N` aliases (e.g. "FC" from a captured frame) are avoided.
+#include <gtest/gtest.h>
+
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <limits>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include "config.hpp"
+#include "config/tuning.hpp"
+#include "macros.hpp"
+#include "message_meta.hpp"
+#include "packet.hpp"
+#include "test_support.hpp"
+#include "wire_format.hpp"
+
+namespace {
+
+// clang-format off
+// Generated from upstream sedsnet 11.0.0 (commit 6b8f12a; generated at 2294274, which differs only in config/tuning.rs batch gating) by the scratch
+// test described at the top of this file. Do not edit by hand.
+const char* const kGoldenLines[] = {
+    R"G(TYPES f32=59727798 f64=194742257 rel=77935702 ea=162234585 eb=111901728 ec=128679347)G",
+    R"G(CASE f32_schema_default)G",
+    R"G(frame=40b6bfbd1cacaddeef0402a0f8ad35d981ae4de80700000000803f000020c0cdcccc3db4604792)G",
+    R"G(id=9109803744012994975)G",
+    R"G(wire=39)G",
+    R"G(hdr=12)G",
+    R"G(disp={Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_A, GOLD_EP_B], Timestamp: 1000 (1s 000ms), Data: (1.00000000, -2.50000000, 0.10000000)})G",
+    R"G(hexs=Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_A, GOLD_EP_B], Timestamp: 1000 (1s 000ms), Data (hex): 0x00 0x00 0x80 0x3f 0x00 0x00 0x20 0xc0 0xcd 0xcc 0xcc 0x3d)G",
+    R"G(back_id=9109803744012994975)G",
+    R"G(back_disp={Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_B, GOLD_EP_A], Timestamp: 1000 (1s 000ms), Data: (1.00000000, -2.50000000, 0.10000000)})G",
+    R"G(wire_id=9109803744012994975)G",
+    R"G(END)G",
+    R"G(CASE f32_one_endpoint_nonce5)G",
+    R"G(frame=28b6bfbd1cacaddeef04d981ae4de8070500000000803f000020c0cdcccc3dfc7c2b2f)G",
+    R"G(id=15629684355499385084)G",
+    R"G(wire=35)G",
+    R"G(hdr=13)G",
+    R"G(disp={Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 1000 (1s 000ms), Data: (1.00000000, -2.50000000, 0.10000000)})G",
+    R"G(hexs=Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 1000 (1s 000ms), Data (hex): 0x00 0x00 0x80 0x3f 0x00 0x00 0x20 0xc0 0xcd 0xcc 0xcc 0x3d)G",
+    R"G(back_id=15629684355499385084)G",
+    R"G(back_disp={Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 1000 (1s 000ms), Data: (1.00000000, -2.50000000, 0.10000000)})G",
+    R"G(wire_id=15629684355499385084)G",
+    R"G(END)G",
+    R"G(CASE f32_unsorted_dup_endpoints)G",
+    R"G(frame=48b6bfbd1cacaddeef0402a0f8ad35d981ae4de807ff7f000000005040000000000000008081037afa)G",
+    R"G(id=4038698673991106823)G",
+    R"G(wire=41)G",
+    R"G(hdr=14)G",
+    R"G(disp={Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_B, GOLD_EP_A, GOLD_EP_B], Timestamp: 1000 (1s 000ms), Data: (3.25000000, 0.00000000, -0.00000000)})G",
+    R"G(hexs=Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_B, GOLD_EP_A, GOLD_EP_B], Timestamp: 1000 (1s 000ms), Data (hex): 0x00 0x00 0x50 0x40 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x80)G",
+    R"G(back_id=4038698673991106823)G",
+    R"G(back_disp={Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_B, GOLD_EP_A], Timestamp: 1000 (1s 000ms), Data: (3.25000000, 0.00000000, -0.00000000)})G",
+    R"G(wire_id=4038698673991106823)G",
+    R"G(END)G",
+    R"G(CASE f32_foreign_endpoint)G",
+    R"G(frame=28b6bfbd1c80958ec603b3fbad3ddfd403ac020000ffff7f7f00008000ffe6db2ec93b3a1d)G",
+    R"G(id=16139310419997404845)G",
+    R"G(wire=37)G",
+    R"G(hdr=15)G",
+    R"G(disp={Type: GOLD_F32, Data Size: 12, Sender: GOLD_FC, Endpoints: [GOLD_EP_C], Timestamp: 59999 (59s 999ms), Data: (340282346638528859811704183484516925440.00000000, 0.00000000, 0.00000000)})G",
+    R"G(hexs=Type: GOLD_F32, Data Size: 12, Sender: GOLD_FC, Endpoints: [GOLD_EP_C], Timestamp: 59999 (59s 999ms), Data (hex): 0xff 0xff 0x7f 0x7f 0x00 0x00 0x80 0x00 0xff 0xe6 0xdb 0x2e)G",
+    R"G(back_id=16139310419997404845)G",
+    R"G(back_disp={Type: GOLD_F32, Data Size: 12, Sender: GOLD_FC, Endpoints: [GOLD_EP_C], Timestamp: 59999 (59s 999ms), Data: (340282346638528859811704183484516925440.00000000, 0.00000000, 0.00000000)})G",
+    R"G(wire_id=16139310419997404845)G",
+    R"G(END)G",
+    R"G(CASE f32_many_endpoints_nan_inf)G",
+    R"G(frame=48b6bfbd1c80958ec60303a0f8ad35b3fbad3dd981ae4dc9dc03ffff0300000000c07f0000807f000080ff8ade65fb)G",
+    R"G(id=1194498742160672118)G",
+    R"G(wire=47)G",
+    R"G(hdr=16)G",
+    R"G(disp={Type: GOLD_F32, Data Size: 12, Sender: GOLD_FC, Endpoints: [GOLD_EP_C, GOLD_EP_A, GOLD_EP_B], Timestamp: 61001 (1m 01s 001ms), Data: (NaN, inf, -inf)})G",
+    R"G(hexs=Type: GOLD_F32, Data Size: 12, Sender: GOLD_FC, Endpoints: [GOLD_EP_C, GOLD_EP_A, GOLD_EP_B], Timestamp: 61001 (1m 01s 001ms), Data (hex): 0x00 0x00 0xc0 0x7f 0x00 0x00 0x80 0x7f 0x00 0x00 0x80 0xff)G",
+    R"G(back_id=1194498742160672118)G",
+    R"G(back_disp={Type: GOLD_F32, Data Size: 12, Sender: GOLD_FC, Endpoints: [GOLD_EP_B, GOLD_EP_C, GOLD_EP_A], Timestamp: 61001 (1m 01s 001ms), Data: (NaN, inf, -inf)})G",
+    R"G(wire_id=1194498742160672118)G",
+    R"G(END)G",
+    R"G(CASE f32_epoch_1)G",
+    R"G(frame=c8b6bfbd1cacaddeef040102a0f8ad35d981ae4dfbbab7030200000000003f0000c03f000020401aa0c94b)G",
+    R"G(id=18040039999772456971)G",
+    R"G(wire=43)G",
+    R"G(hdr=16)G",
+    R"G(disp={Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_A, GOLD_EP_B], Timestamp: 7200123 (2h 00m 00s 123ms), Data: (0.50000000, 1.50000000, 2.50000000)})G",
+    R"G(hexs=Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_A, GOLD_EP_B], Timestamp: 7200123 (2h 00m 00s 123ms), Data (hex): 0x00 0x00 0x00 0x3f 0x00 0x00 0xc0 0x3f 0x00 0x00 0x20 0x40)G",
+    R"G(back_id=18040039999772456971)G",
+    R"G(back_disp={Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_B, GOLD_EP_A], Timestamp: 7200123 (2h 00m 00s 123ms), Data: (0.50000000, 1.50000000, 2.50000000)})G",
+    R"G(wire_id=18040039999772456971)G",
+    R"G(END)G",
+    R"G(CASE f32_epoch_127)G",
+    R"G(frame=c8b6bfbd1cacaddeef047f02a0f8ad35d981ae4dfbbab7030200000000003f0000c03f00002040b81aed52)G",
+    R"G(id=16959911026721713281)G",
+    R"G(wire=43)G",
+    R"G(hdr=16)G",
+    R"G(disp={Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_A, GOLD_EP_B], Timestamp: 7200123 (2h 00m 00s 123ms), Data: (0.50000000, 1.50000000, 2.50000000)})G",
+    R"G(hexs=Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_A, GOLD_EP_B], Timestamp: 7200123 (2h 00m 00s 123ms), Data (hex): 0x00 0x00 0x00 0x3f 0x00 0x00 0xc0 0x3f 0x00 0x00 0x20 0x40)G",
+    R"G(back_id=16959911026721713281)G",
+    R"G(back_disp={Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_B, GOLD_EP_A], Timestamp: 7200123 (2h 00m 00s 123ms), Data: (0.50000000, 1.50000000, 2.50000000)})G",
+    R"G(wire_id=16959911026721713281)G",
+    R"G(END)G",
+    R"G(CASE f32_epoch_128)G",
+    R"G(frame=c8b6bfbd1cacaddeef04800102a0f8ad35d981ae4dfbbab7030200000000003f0000c03f00002040600235ba)G",
+    R"G(id=16066660316991196985)G",
+    R"G(wire=44)G",
+    R"G(hdr=17)G",
+    R"G(disp={Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_A, GOLD_EP_B], Timestamp: 7200123 (2h 00m 00s 123ms), Data: (0.50000000, 1.50000000, 2.50000000)})G",
+    R"G(hexs=Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_A, GOLD_EP_B], Timestamp: 7200123 (2h 00m 00s 123ms), Data (hex): 0x00 0x00 0x00 0x3f 0x00 0x00 0xc0 0x3f 0x00 0x00 0x20 0x40)G",
+    R"G(back_id=16066660316991196985)G",
+    R"G(back_disp={Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_B, GOLD_EP_A], Timestamp: 7200123 (2h 00m 00s 123ms), Data: (0.50000000, 1.50000000, 2.50000000)})G",
+    R"G(wire_id=16066660316991196985)G",
+    R"G(END)G",
+    R"G(CASE f32_epoch_65534)G",
+    R"G(frame=c8b6bfbd1cacaddeef04feff0302a0f8ad35d981ae4dfbbab7030200000000003f0000c03f00002040034c3f7f)G",
+    R"G(id=2427898362804919737)G",
+    R"G(wire=45)G",
+    R"G(hdr=18)G",
+    R"G(disp={Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_A, GOLD_EP_B], Timestamp: 7200123 (2h 00m 00s 123ms), Data: (0.50000000, 1.50000000, 2.50000000)})G",
+    R"G(hexs=Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_A, GOLD_EP_B], Timestamp: 7200123 (2h 00m 00s 123ms), Data (hex): 0x00 0x00 0x00 0x3f 0x00 0x00 0xc0 0x3f 0x00 0x00 0x20 0x40)G",
+    R"G(back_id=2427898362804919737)G",
+    R"G(back_disp={Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_B, GOLD_EP_A], Timestamp: 7200123 (2h 00m 00s 123ms), Data: (0.50000000, 1.50000000, 2.50000000)})G",
+    R"G(wire_id=2427898362804919737)G",
+    R"G(END)G",
+    R"G(CASE f64_ties_p8)G",
+    R"G(frame=20f18fee5cacaddeef04d981ae4d809483b997340000000000000000c03f000000000000044082eacece)G",
+    R"G(id=1402343340196770898)G",
+    R"G(wire=42)G",
+    R"G(hdr=16)G",
+    R"G(disp={Type: GOLD_F64, Data Size: 16, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 1793000000000 (2026-10-26 07:33:20.000Z), Data: (0.12500000, 2.50000000)})G",
+    R"G(hexs=Type: GOLD_F64, Data Size: 16, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 1793000000000 (2026-10-26 07:33:20.000Z), Data (hex): 0x00 0x00 0x00 0x00 0x00 0x00 0xc0 0x3f 0x00 0x00 0x00 0x00 0x00 0x00 0x04 0x40)G",
+    R"G(back_id=1402343340196770898)G",
+    R"G(back_disp={Type: GOLD_F64, Data Size: 16, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 1793000000000 (2026-10-26 07:33:20.000Z), Data: (0.12500000, 2.50000000)})G",
+    R"G(wire_id=1402343340196770898)G",
+    R"G(END)G",
+    R"G(CASE f64_negzero_nan)G",
+    R"G(frame=28f18fee5cacaddeef04d981ae4d819483b997340100000000000000000080000000000000f87ffd91630f)G",
+    R"G(id=5856311030438148157)G",
+    R"G(wire=43)G",
+    R"G(hdr=17)G",
+    R"G(disp={Type: GOLD_F64, Data Size: 16, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 1793000000001 (2026-10-26 07:33:20.001Z), Data: (-0.00000000, NaN)})G",
+    R"G(hexs=Type: GOLD_F64, Data Size: 16, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 1793000000001 (2026-10-26 07:33:20.001Z), Data (hex): 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x80 0x00 0x00 0x00 0x00 0x00 0x00 0xf8 0x7f)G",
+    R"G(back_id=5856311030438148157)G",
+    R"G(back_disp={Type: GOLD_F64, Data Size: 16, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 1793000000001 (2026-10-26 07:33:20.001Z), Data: (-0.00000000, NaN)})G",
+    R"G(wire_id=5856311030438148157)G",
+    R"G(END)G",
+    R"G(CASE f64_large)G",
+    R"G(frame=28f18fee5cacaddeef04d981ae4d829483b997340100009c7500883ce4377e756b7e54346f9d414b7c83ce)G",
+    R"G(id=1298967347706579443)G",
+    R"G(wire=43)G",
+    R"G(hdr=17)G",
+    R"G(disp={Type: GOLD_F64, Data Size: 16, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 1793000000002 (2026-10-26 07:33:20.002Z), Data: (1000000000000000052504760255204420248704468581108159154915854115511802457988908195786371375080447864043704443832883878176942523235360430575644792184786706982848387200926575803737830233794788090059368953234970799945081119038967640880074652742780142494579258788820056842838115669472196386865459400540160.00000000, 123456789.12345679)})G",
+    R"G(hexs=Type: GOLD_F64, Data Size: 16, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 1793000000002 (2026-10-26 07:33:20.002Z), Data (hex): 0x9c 0x75 0x00 0x88 0x3c 0xe4 0x37 0x7e 0x75 0x6b 0x7e 0x54 0x34 0x6f 0x9d 0x41)G",
+    R"G(back_id=1298967347706579443)G",
+    R"G(back_disp={Type: GOLD_F64, Data Size: 16, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 1793000000002 (2026-10-26 07:33:20.002Z), Data: (1000000000000000052504760255204420248704468581108159154915854115511802457988908195786371375080447864043704443832883878176942523235360430575644792184786706982848387200926575803737830233794788090059368953234970799945081119038967640880074652742780142494579258788820056842838115669472196386865459400540160.00000000, 123456789.12345679)})G",
+    R"G(wire_id=1298967347706579443)G",
+    R"G(END)G",
+    R"G(CASE f64_neginf_denorm)G",
+    R"G(frame=28f18fee5cacaddeef04d981ae4d839483b99734010000000000000000f0ff0100000000000000bb302670)G",
+    R"G(id=12788075180395658256)G",
+    R"G(wire=43)G",
+    R"G(hdr=17)G",
+    R"G(disp={Type: GOLD_F64, Data Size: 16, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 1793000000003 (2026-10-26 07:33:20.003Z), Data: (-inf, 0.00000000)})G",
+    R"G(hexs=Type: GOLD_F64, Data Size: 16, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 1793000000003 (2026-10-26 07:33:20.003Z), Data (hex): 0x00 0x00 0x00 0x00 0x00 0x00 0xf0 0xff 0x01 0x00 0x00 0x00 0x00 0x00 0x00 0x00)G",
+    R"G(back_id=12788075180395658256)G",
+    R"G(back_disp={Type: GOLD_F64, Data Size: 16, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 1793000000003 (2026-10-26 07:33:20.003Z), Data: (-inf, 0.00000000)})G",
+    R"G(wire_id=12788075180395658256)G",
+    R"G(END)G",
+    R"G(CASE f64_p2_a)G",
+    R"G(frame=20f18fee5cacaddeef04d981ae4d88270000000000000000c03f000000000000d83f30e2b34f)G",
+    R"G(id=7063774042800412675)G",
+    R"G(wire=38)G",
+    R"G(hdr=12)G",
+    R"G(disp={Type: GOLD_F64, Data Size: 16, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 5000 (5s 000ms), Data: (0.12, 0.38)})G",
+    R"G(hexs=Type: GOLD_F64, Data Size: 16, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 5000 (5s 000ms), Data (hex): 0x00 0x00 0x00 0x00 0x00 0x00 0xc0 0x3f 0x00 0x00 0x00 0x00 0x00 0x00 0xd8 0x3f)G",
+    R"G(back_id=7063774042800412675)G",
+    R"G(back_disp={Type: GOLD_F64, Data Size: 16, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 5000 (5s 000ms), Data: (0.12, 0.38)})G",
+    R"G(wire_id=7063774042800412675)G",
+    R"G(END)G",
+    R"G(CASE f64_p2_b)G",
+    R"G(frame=20f18fee5cacaddeef04d981ae4d8827000000000000000004400000000000000c40592c1334)G",
+    R"G(id=6976912861061493070)G",
+    R"G(wire=38)G",
+    R"G(hdr=12)G",
+    R"G(disp={Type: GOLD_F64, Data Size: 16, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 5000 (5s 000ms), Data: (2.50, 3.50)})G",
+    R"G(hexs=Type: GOLD_F64, Data Size: 16, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 5000 (5s 000ms), Data (hex): 0x00 0x00 0x00 0x00 0x00 0x00 0x04 0x40 0x00 0x00 0x00 0x00 0x00 0x00 0x0c 0x40)G",
+    R"G(back_id=6976912861061493070)G",
+    R"G(back_disp={Type: GOLD_F64, Data Size: 16, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 5000 (5s 000ms), Data: (2.50, 3.50)})G",
+    R"G(wire_id=6976912861061493070)G",
+    R"G(END)G",
+    R"G(CASE f64_p2_c)G",
+    R"G(frame=20f18fee5cacaddeef04d981ae4d88270000000000000000e0bf9a9999999999a93f751d7a40)G",
+    R"G(id=12911399831613067454)G",
+    R"G(wire=38)G",
+    R"G(hdr=12)G",
+    R"G(disp={Type: GOLD_F64, Data Size: 16, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 5000 (5s 000ms), Data: (-0.50, 0.05)})G",
+    R"G(hexs=Type: GOLD_F64, Data Size: 16, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 5000 (5s 000ms), Data (hex): 0x00 0x00 0x00 0x00 0x00 0x00 0xe0 0xbf 0x9a 0x99 0x99 0x99 0x99 0x99 0xa9 0x3f)G",
+    R"G(back_id=12911399831613067454)G",
+    R"G(back_disp={Type: GOLD_F64, Data Size: 16, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 5000 (5s 000ms), Data: (-0.50, 0.05)})G",
+    R"G(wire_id=12911399831613067454)G",
+    R"G(END)G",
+    R"G(CASE f32_p2)G",
+    R"G(frame=40b6bfbd1cacaddeef0402a0f8ad35d981ae4d882700000000003e33332b400000c03f30127cc5)G",
+    R"G(id=7069903061927564504)G",
+    R"G(wire=39)G",
+    R"G(hdr=12)G",
+    R"G(disp={Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_A, GOLD_EP_B], Timestamp: 5000 (5s 000ms), Data: (0.12, 2.67, 1.50)})G",
+    R"G(hexs=Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_A, GOLD_EP_B], Timestamp: 5000 (5s 000ms), Data (hex): 0x00 0x00 0x00 0x3e 0x33 0x33 0x2b 0x40 0x00 0x00 0xc0 0x3f)G",
+    R"G(back_id=7069903061927564504)G",
+    R"G(back_disp={Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_B, GOLD_EP_A], Timestamp: 5000 (5s 000ms), Data: (0.12, 2.67, 1.50)})G",
+    R"G(wire_id=7069903061927564504)G",
+    R"G(END)G",
+    R"G(CASE f32_p2_b)G",
+    R"G(frame=40b6bfbd1cacaddeef0402a0f8ad35d981ae4d882700000000003f0000c0bfcdcccc3d30b600a8)G",
+    R"G(id=8235910358466046251)G",
+    R"G(wire=39)G",
+    R"G(hdr=12)G",
+    R"G(disp={Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_A, GOLD_EP_B], Timestamp: 5000 (5s 000ms), Data: (0.50, -1.50, 0.10)})G",
+    R"G(hexs=Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_A, GOLD_EP_B], Timestamp: 5000 (5s 000ms), Data (hex): 0x00 0x00 0x00 0x3f 0x00 0x00 0xc0 0xbf 0xcd 0xcc 0xcc 0x3d)G",
+    R"G(back_id=8235910358466046251)G",
+    R"G(back_disp={Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_B, GOLD_EP_A], Timestamp: 5000 (5s 000ms), Data: (0.50, -1.50, 0.10)})G",
+    R"G(wire_id=8235910358466046251)G",
+    R"G(END)G",
+    R"G(CASE f64_p0_a)G",
+    R"G(frame=20f18fee5cacaddeef04d981ae4d88270000000000000000c03f000000000000d83f30e2b34f)G",
+    R"G(id=7063774042800412675)G",
+    R"G(wire=38)G",
+    R"G(hdr=12)G",
+    R"G(disp={Type: GOLD_F64, Data Size: 16, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 5000 (5s 000ms), Data: (0, 0)})G",
+    R"G(hexs=Type: GOLD_F64, Data Size: 16, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 5000 (5s 000ms), Data (hex): 0x00 0x00 0x00 0x00 0x00 0x00 0xc0 0x3f 0x00 0x00 0x00 0x00 0x00 0x00 0xd8 0x3f)G",
+    R"G(back_id=7063774042800412675)G",
+    R"G(back_disp={Type: GOLD_F64, Data Size: 16, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 5000 (5s 000ms), Data: (0, 0)})G",
+    R"G(wire_id=7063774042800412675)G",
+    R"G(END)G",
+    R"G(CASE f64_p0_b)G",
+    R"G(frame=20f18fee5cacaddeef04d981ae4d8827000000000000000004400000000000000c40592c1334)G",
+    R"G(id=6976912861061493070)G",
+    R"G(wire=38)G",
+    R"G(hdr=12)G",
+    R"G(disp={Type: GOLD_F64, Data Size: 16, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 5000 (5s 000ms), Data: (2, 4)})G",
+    R"G(hexs=Type: GOLD_F64, Data Size: 16, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 5000 (5s 000ms), Data (hex): 0x00 0x00 0x00 0x00 0x00 0x00 0x04 0x40 0x00 0x00 0x00 0x00 0x00 0x00 0x0c 0x40)G",
+    R"G(back_id=6976912861061493070)G",
+    R"G(back_disp={Type: GOLD_F64, Data Size: 16, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 5000 (5s 000ms), Data: (2, 4)})G",
+    R"G(wire_id=6976912861061493070)G",
+    R"G(END)G",
+    R"G(CASE f64_p0_c)G",
+    R"G(frame=20f18fee5cacaddeef04d981ae4d88270000000000000000e0bf9a9999999999a93f751d7a40)G",
+    R"G(id=12911399831613067454)G",
+    R"G(wire=38)G",
+    R"G(hdr=12)G",
+    R"G(disp={Type: GOLD_F64, Data Size: 16, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 5000 (5s 000ms), Data: (-0, 0)})G",
+    R"G(hexs=Type: GOLD_F64, Data Size: 16, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 5000 (5s 000ms), Data (hex): 0x00 0x00 0x00 0x00 0x00 0x00 0xe0 0xbf 0x9a 0x99 0x99 0x99 0x99 0x99 0xa9 0x3f)G",
+    R"G(back_id=12911399831613067454)G",
+    R"G(back_disp={Type: GOLD_F64, Data Size: 16, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 5000 (5s 000ms), Data: (-0, 0)})G",
+    R"G(wire_id=12911399831613067454)G",
+    R"G(END)G",
+    R"G(CASE f32_p0)G",
+    R"G(frame=40b6bfbd1cacaddeef0402a0f8ad35d981ae4d882700000000003e33332b400000c03f30127cc5)G",
+    R"G(id=7069903061927564504)G",
+    R"G(wire=39)G",
+    R"G(hdr=12)G",
+    R"G(disp={Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_A, GOLD_EP_B], Timestamp: 5000 (5s 000ms), Data: (0, 3, 2)})G",
+    R"G(hexs=Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_A, GOLD_EP_B], Timestamp: 5000 (5s 000ms), Data (hex): 0x00 0x00 0x00 0x3e 0x33 0x33 0x2b 0x40 0x00 0x00 0xc0 0x3f)G",
+    R"G(back_id=7069903061927564504)G",
+    R"G(back_disp={Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_B, GOLD_EP_A], Timestamp: 5000 (5s 000ms), Data: (0, 3, 2)})G",
+    R"G(wire_id=7069903061927564504)G",
+    R"G(END)G",
+    R"G(CASE f32_p0_b)G",
+    R"G(frame=40b6bfbd1cacaddeef0402a0f8ad35d981ae4d882700000000003f0000c0bfcdcccc3d30b600a8)G",
+    R"G(id=8235910358466046251)G",
+    R"G(wire=39)G",
+    R"G(hdr=12)G",
+    R"G(disp={Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_A, GOLD_EP_B], Timestamp: 5000 (5s 000ms), Data: (0, -2, 0)})G",
+    R"G(hexs=Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_A, GOLD_EP_B], Timestamp: 5000 (5s 000ms), Data (hex): 0x00 0x00 0x00 0x3f 0x00 0x00 0xc0 0xbf 0xcd 0xcc 0xcc 0x3d)G",
+    R"G(back_id=8235910358466046251)G",
+    R"G(back_disp={Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_B, GOLD_EP_A], Timestamp: 5000 (5s 000ms), Data: (0, -2, 0)})G",
+    R"G(wire_id=8235910358466046251)G",
+    R"G(END)G",
+    R"G(CASE f64_p1_a)G",
+    R"G(frame=20f18fee5cacaddeef04d981ae4d88270000000000000000c03f000000000000d83f30e2b34f)G",
+    R"G(id=7063774042800412675)G",
+    R"G(wire=38)G",
+    R"G(hdr=12)G",
+    R"G(disp={Type: GOLD_F64, Data Size: 16, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 5000 (5s 000ms), Data: (0.1, 0.4)})G",
+    R"G(hexs=Type: GOLD_F64, Data Size: 16, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 5000 (5s 000ms), Data (hex): 0x00 0x00 0x00 0x00 0x00 0x00 0xc0 0x3f 0x00 0x00 0x00 0x00 0x00 0x00 0xd8 0x3f)G",
+    R"G(back_id=7063774042800412675)G",
+    R"G(back_disp={Type: GOLD_F64, Data Size: 16, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 5000 (5s 000ms), Data: (0.1, 0.4)})G",
+    R"G(wire_id=7063774042800412675)G",
+    R"G(END)G",
+    R"G(CASE f64_p1_b)G",
+    R"G(frame=20f18fee5cacaddeef04d981ae4d8827000000000000000004400000000000000c40592c1334)G",
+    R"G(id=6976912861061493070)G",
+    R"G(wire=38)G",
+    R"G(hdr=12)G",
+    R"G(disp={Type: GOLD_F64, Data Size: 16, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 5000 (5s 000ms), Data: (2.5, 3.5)})G",
+    R"G(hexs=Type: GOLD_F64, Data Size: 16, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 5000 (5s 000ms), Data (hex): 0x00 0x00 0x00 0x00 0x00 0x00 0x04 0x40 0x00 0x00 0x00 0x00 0x00 0x00 0x0c 0x40)G",
+    R"G(back_id=6976912861061493070)G",
+    R"G(back_disp={Type: GOLD_F64, Data Size: 16, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 5000 (5s 000ms), Data: (2.5, 3.5)})G",
+    R"G(wire_id=6976912861061493070)G",
+    R"G(END)G",
+    R"G(CASE f64_p1_c)G",
+    R"G(frame=20f18fee5cacaddeef04d981ae4d88270000000000000000e0bf9a9999999999a93f751d7a40)G",
+    R"G(id=12911399831613067454)G",
+    R"G(wire=38)G",
+    R"G(hdr=12)G",
+    R"G(disp={Type: GOLD_F64, Data Size: 16, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 5000 (5s 000ms), Data: (-0.5, 0.1)})G",
+    R"G(hexs=Type: GOLD_F64, Data Size: 16, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 5000 (5s 000ms), Data (hex): 0x00 0x00 0x00 0x00 0x00 0x00 0xe0 0xbf 0x9a 0x99 0x99 0x99 0x99 0x99 0xa9 0x3f)G",
+    R"G(back_id=12911399831613067454)G",
+    R"G(back_disp={Type: GOLD_F64, Data Size: 16, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 5000 (5s 000ms), Data: (-0.5, 0.1)})G",
+    R"G(wire_id=12911399831613067454)G",
+    R"G(END)G",
+    R"G(CASE f32_p1)G",
+    R"G(frame=40b6bfbd1cacaddeef0402a0f8ad35d981ae4d882700000000003e33332b400000c03f30127cc5)G",
+    R"G(id=7069903061927564504)G",
+    R"G(wire=39)G",
+    R"G(hdr=12)G",
+    R"G(disp={Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_A, GOLD_EP_B], Timestamp: 5000 (5s 000ms), Data: (0.1, 2.7, 1.5)})G",
+    R"G(hexs=Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_A, GOLD_EP_B], Timestamp: 5000 (5s 000ms), Data (hex): 0x00 0x00 0x00 0x3e 0x33 0x33 0x2b 0x40 0x00 0x00 0xc0 0x3f)G",
+    R"G(back_id=7069903061927564504)G",
+    R"G(back_disp={Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_B, GOLD_EP_A], Timestamp: 5000 (5s 000ms), Data: (0.1, 2.7, 1.5)})G",
+    R"G(wire_id=7069903061927564504)G",
+    R"G(END)G",
+    R"G(CASE f32_p1_b)G",
+    R"G(frame=40b6bfbd1cacaddeef0402a0f8ad35d981ae4d882700000000003f0000c0bfcdcccc3d30b600a8)G",
+    R"G(id=8235910358466046251)G",
+    R"G(wire=39)G",
+    R"G(hdr=12)G",
+    R"G(disp={Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_A, GOLD_EP_B], Timestamp: 5000 (5s 000ms), Data: (0.5, -1.5, 0.1)})G",
+    R"G(hexs=Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_A, GOLD_EP_B], Timestamp: 5000 (5s 000ms), Data (hex): 0x00 0x00 0x00 0x3f 0x00 0x00 0xc0 0xbf 0xcd 0xcc 0xcc 0x3d)G",
+    R"G(back_id=8235910358466046251)G",
+    R"G(back_disp={Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_B, GOLD_EP_A], Timestamp: 5000 (5s 000ms), Data: (0.5, -1.5, 0.1)})G",
+    R"G(wire_id=8235910358466046251)G",
+    R"G(END)G",
+    R"G(CASE f64_p20_a)G",
+    R"G(frame=20f18fee5cacaddeef04d981ae4d88270000000000000000c03f000000000000d83f30e2b34f)G",
+    R"G(id=7063774042800412675)G",
+    R"G(wire=38)G",
+    R"G(hdr=12)G",
+    R"G(disp={Type: GOLD_F64, Data Size: 16, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 5000 (5s 000ms), Data: (0.12500000000000000000, 0.37500000000000000000)})G",
+    R"G(hexs=Type: GOLD_F64, Data Size: 16, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 5000 (5s 000ms), Data (hex): 0x00 0x00 0x00 0x00 0x00 0x00 0xc0 0x3f 0x00 0x00 0x00 0x00 0x00 0x00 0xd8 0x3f)G",
+    R"G(back_id=7063774042800412675)G",
+    R"G(back_disp={Type: GOLD_F64, Data Size: 16, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 5000 (5s 000ms), Data: (0.12500000000000000000, 0.37500000000000000000)})G",
+    R"G(wire_id=7063774042800412675)G",
+    R"G(END)G",
+    R"G(CASE f64_p20_b)G",
+    R"G(frame=20f18fee5cacaddeef04d981ae4d8827000000000000000004400000000000000c40592c1334)G",
+    R"G(id=6976912861061493070)G",
+    R"G(wire=38)G",
+    R"G(hdr=12)G",
+    R"G(disp={Type: GOLD_F64, Data Size: 16, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 5000 (5s 000ms), Data: (2.50000000000000000000, 3.50000000000000000000)})G",
+    R"G(hexs=Type: GOLD_F64, Data Size: 16, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 5000 (5s 000ms), Data (hex): 0x00 0x00 0x00 0x00 0x00 0x00 0x04 0x40 0x00 0x00 0x00 0x00 0x00 0x00 0x0c 0x40)G",
+    R"G(back_id=6976912861061493070)G",
+    R"G(back_disp={Type: GOLD_F64, Data Size: 16, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 5000 (5s 000ms), Data: (2.50000000000000000000, 3.50000000000000000000)})G",
+    R"G(wire_id=6976912861061493070)G",
+    R"G(END)G",
+    R"G(CASE f64_p20_c)G",
+    R"G(frame=20f18fee5cacaddeef04d981ae4d88270000000000000000e0bf9a9999999999a93f751d7a40)G",
+    R"G(id=12911399831613067454)G",
+    R"G(wire=38)G",
+    R"G(hdr=12)G",
+    R"G(disp={Type: GOLD_F64, Data Size: 16, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 5000 (5s 000ms), Data: (-0.50000000000000000000, 0.05000000000000000278)})G",
+    R"G(hexs=Type: GOLD_F64, Data Size: 16, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 5000 (5s 000ms), Data (hex): 0x00 0x00 0x00 0x00 0x00 0x00 0xe0 0xbf 0x9a 0x99 0x99 0x99 0x99 0x99 0xa9 0x3f)G",
+    R"G(back_id=12911399831613067454)G",
+    R"G(back_disp={Type: GOLD_F64, Data Size: 16, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 5000 (5s 000ms), Data: (-0.50000000000000000000, 0.05000000000000000278)})G",
+    R"G(wire_id=12911399831613067454)G",
+    R"G(END)G",
+    R"G(CASE f32_p20)G",
+    R"G(frame=40b6bfbd1cacaddeef0402a0f8ad35d981ae4d882700000000003e33332b400000c03f30127cc5)G",
+    R"G(id=7069903061927564504)G",
+    R"G(wire=39)G",
+    R"G(hdr=12)G",
+    R"G(disp={Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_A, GOLD_EP_B], Timestamp: 5000 (5s 000ms), Data: (0.12500000000000000000, 2.67499995231628417969, 1.50000000000000000000)})G",
+    R"G(hexs=Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_A, GOLD_EP_B], Timestamp: 5000 (5s 000ms), Data (hex): 0x00 0x00 0x00 0x3e 0x33 0x33 0x2b 0x40 0x00 0x00 0xc0 0x3f)G",
+    R"G(back_id=7069903061927564504)G",
+    R"G(back_disp={Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_B, GOLD_EP_A], Timestamp: 5000 (5s 000ms), Data: (0.12500000000000000000, 2.67499995231628417969, 1.50000000000000000000)})G",
+    R"G(wire_id=7069903061927564504)G",
+    R"G(END)G",
+    R"G(CASE f32_p20_b)G",
+    R"G(frame=40b6bfbd1cacaddeef0402a0f8ad35d981ae4d882700000000003f0000c0bfcdcccc3d30b600a8)G",
+    R"G(id=8235910358466046251)G",
+    R"G(wire=39)G",
+    R"G(hdr=12)G",
+    R"G(disp={Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_A, GOLD_EP_B], Timestamp: 5000 (5s 000ms), Data: (0.50000000000000000000, -1.50000000000000000000, 0.10000000149011611938)})G",
+    R"G(hexs=Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_A, GOLD_EP_B], Timestamp: 5000 (5s 000ms), Data (hex): 0x00 0x00 0x00 0x3f 0x00 0x00 0xc0 0xbf 0xcd 0xcc 0xcc 0x3d)G",
+    R"G(back_id=8235910358466046251)G",
+    R"G(back_disp={Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_B, GOLD_EP_A], Timestamp: 5000 (5s 000ms), Data: (0.50000000000000000000, -1.50000000000000000000, 0.10000000149011611938)})G",
+    R"G(wire_id=8235910358466046251)G",
+    R"G(END)G",
+    R"G(CASE i128)G",
+    R"G(frame=20e3a9c50eacaddeef04d981ae4d01000000000000000000000000000000000080ffffffffffffffffffffffffffffff7f361a271c)G",
+    R"G(id=9354742488857670234)G",
+    R"G(wire=53)G",
+    R"G(hdr=11)G",
+    R"G(disp={Type: GOLD_I128, Data Size: 32, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 1 (0s 001ms), Data: (-170141183460469231731687303715884105728, 170141183460469231731687303715884105727)})G",
+    R"G(hexs=Type: GOLD_I128, Data Size: 32, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 1 (0s 001ms), Data (hex): 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x80 0xff 0xff 0xff 0xff 0xff 0xff 0xff 0xff 0xff 0xff 0xff 0xff 0xff 0xff 0xff 0x7f)G",
+    R"G(back_id=9354742488857670234)G",
+    R"G(back_disp={Type: GOLD_I128, Data Size: 32, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 1 (0s 001ms), Data: (-170141183460469231731687303715884105728, 170141183460469231731687303715884105727)})G",
+    R"G(wire_id=9354742488857670234)G",
+    R"G(END)G",
+    R"G(CASE u128)G",
+    R"G(frame=20979daf2dacaddeef04d981ae4d010000ffffffffffffffffffffffffffffffff543e7cb0)G",
+    R"G(id=11347672398237870155)G",
+    R"G(wire=37)G",
+    R"G(hdr=11)G",
+    R"G(disp={Type: GOLD_U128, Data Size: 16, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 1 (0s 001ms), Data: (340282366920938463463374607431768211455)})G",
+    R"G(hexs=Type: GOLD_U128, Data Size: 16, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 1 (0s 001ms), Data (hex): 0xff 0xff 0xff 0xff 0xff 0xff 0xff 0xff 0xff 0xff 0xff 0xff 0xff 0xff 0xff 0xff)G",
+    R"G(back_id=11347672398237870155)G",
+    R"G(back_disp={Type: GOLD_U128, Data Size: 16, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 1 (0s 001ms), Data: (340282366920938463463374607431768211455)})G",
+    R"G(wire_id=11347672398237870155)G",
+    R"G(END)G",
+    R"G(CASE bool)G",
+    R"G(frame=20d3f6fc06acaddeef04d981ae4d0200000100010174fcd3f5)G",
+    R"G(id=5647056263753584520)G",
+    R"G(wire=25)G",
+    R"G(hdr=11)G",
+    R"G(disp={Type: GOLD_BOOL, Data Size: 4, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 2 (0s 002ms), Data: (true, false, true, true)})G",
+    R"G(hexs=Type: GOLD_BOOL, Data Size: 4, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 2 (0s 002ms), Data (hex): 0x01 0x00 0x01 0x01)G",
+    R"G(back_id=5647056263753584520)G",
+    R"G(back_disp={Type: GOLD_BOOL, Data Size: 4, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 2 (0s 002ms), Data: (true, false, true, true)})G",
+    R"G(wire_id=5647056263753584520)G",
+    R"G(END)G",
+    R"G(CASE i16_warning)G",
+    R"G(frame=2095effe0cacaddeef04d981ae4d030000ffffff7f00801a65c067)G",
+    R"G(id=16723108142169569146)G",
+    R"G(wire=27)G",
+    R"G(hdr=11)G",
+    R"G(disp={Type: GOLD_I16, Data Size: 6, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 3 (0s 003ms), Warning: (-1, 32767, -32768)})G",
+    R"G(hexs=Type: GOLD_I16, Data Size: 6, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 3 (0s 003ms), Data (hex): 0xff 0xff 0xff 0x7f 0x00 0x80)G",
+    R"G(back_id=16723108142169569146)G",
+    R"G(back_disp={Type: GOLD_I16, Data Size: 6, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 3 (0s 003ms), Warning: (-1, 32767, -32768)})G",
+    R"G(wire_id=16723108142169569146)G",
+    R"G(END)G",
+    R"G(CASE i64_dyn)G",
+    R"G(frame=20b3af8c1eacaddeef04d981ae4d04000000000000000000800000000000000000ffffffffffffff7f8b43fe2d)G",
+    R"G(id=6986924628560196329)G",
+    R"G(wire=45)G",
+    R"G(hdr=11)G",
+    R"G(disp={Type: GOLD_I64DYN, Data Size: 24, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 4 (0s 004ms), Data: (-9223372036854775808, 0, 9223372036854775807)})G",
+    R"G(hexs=Type: GOLD_I64DYN, Data Size: 24, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 4 (0s 004ms), Data (hex): 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x80 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0xff 0xff 0xff 0xff 0xff 0xff 0xff 0x7f)G",
+    R"G(back_id=6986924628560196329)G",
+    R"G(back_disp={Type: GOLD_I64DYN, Data Size: 24, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 4 (0s 004ms), Data: (-9223372036854775808, 0, 9223372036854775807)})G",
+    R"G(wire_id=6986924628560196329)G",
+    R"G(END)G",
+    R"G(CASE u64_max_ts)G",
+    R"G(frame=409cb7e706acaddeef0403a0f8ad35b3fbad3dd981ae4dffffffffffffffffff010000ffffffffffffffff6c593665)G",
+    R"G(id=7089761335765719032)G",
+    R"G(wire=47)G",
+    R"G(hdr=20)G",
+    R"G(disp={Type: GOLD_U64, Data Size: 8, Sender: GOLD_GS, Endpoints: [GOLD_EP_A, GOLD_EP_B, GOLD_EP_C], Timestamp: 18446744073709551615 (584556019-04-03 14:25:51.615Z), Data: (18446744073709551615)})G",
+    R"G(hexs=Type: GOLD_U64, Data Size: 8, Sender: GOLD_GS, Endpoints: [GOLD_EP_A, GOLD_EP_B, GOLD_EP_C], Timestamp: 18446744073709551615 (584556019-04-03 14:25:51.615Z), Data (hex): 0xff 0xff 0xff 0xff 0xff 0xff 0xff 0xff)G",
+    R"G(back_id=7089761335765719032)G",
+    R"G(back_disp={Type: GOLD_U64, Data Size: 8, Sender: GOLD_GS, Endpoints: [GOLD_EP_B, GOLD_EP_C, GOLD_EP_A], Timestamp: 18446744073709551615 (584556019-04-03 14:25:51.615Z), Data: (18446744073709551615)})G",
+    R"G(wire_id=7089761335765719032)G",
+    R"G(END)G",
+    R"G(CASE i8)G",
+    R"G(frame=20d6d9a615acaddeef04a0f8ad3580dddb010000807ff4cd7655)G",
+    R"G(id=4087006953679969090)G",
+    R"G(wire=26)G",
+    R"G(hdr=14)G",
+    R"G(disp={Type: GOLD_I8, Data Size: 2, Sender: GOLD_GS, Endpoints: [GOLD_EP_B], Timestamp: 3600000 (1h 00m 00s 000ms), Data: (-128, 127)})G",
+    R"G(hexs=Type: GOLD_I8, Data Size: 2, Sender: GOLD_GS, Endpoints: [GOLD_EP_B], Timestamp: 3600000 (1h 00m 00s 000ms), Data (hex): 0x80 0x7f)G",
+    R"G(back_id=4087006953679969090)G",
+    R"G(back_disp={Type: GOLD_I8, Data Size: 2, Sender: GOLD_GS, Endpoints: [GOLD_EP_B], Timestamp: 3600000 (1h 00m 00s 000ms), Data: (-128, 127)})G",
+    R"G(wire_id=4087006953679969090)G",
+    R"G(END)G",
+    R"G(CASE u16)G",
+    R"G(frame=2089d6ac27acaddeef04a0f8ad35ffdcdb0100000000ffffdf45d797)G",
+    R"G(id=15804970116910636286)G",
+    R"G(wire=28)G",
+    R"G(hdr=14)G",
+    R"G(disp={Type: GOLD_U16, Data Size: 4, Sender: GOLD_GS, Endpoints: [GOLD_EP_B], Timestamp: 3599999 (59m 59s 999ms), Data: (0, 65535)})G",
+    R"G(hexs=Type: GOLD_U16, Data Size: 4, Sender: GOLD_GS, Endpoints: [GOLD_EP_B], Timestamp: 3599999 (59m 59s 999ms), Data (hex): 0x00 0x00 0xff 0xff)G",
+    R"G(back_id=15804970116910636286)G",
+    R"G(back_disp={Type: GOLD_U16, Data Size: 4, Sender: GOLD_GS, Endpoints: [GOLD_EP_B], Timestamp: 3599999 (59m 59s 999ms), Data: (0, 65535)})G",
+    R"G(wire_id=15804970116910636286)G",
+    R"G(END)G",
+    R"G(CASE u32)G",
+    R"G(frame=20d7879447acaddeef04a0f8ad35ff9f94a58d1d000001000000ffffffffa81b4770)G",
+    R"G(id=3474115863940287373)G",
+    R"G(wire=34)G",
+    R"G(hdr=16)G",
+    R"G(disp={Type: GOLD_U32, Data Size: 8, Sender: GOLD_GS, Endpoints: [GOLD_EP_B], Timestamp: 999999999999 (277777h 46m 39s 999ms), Data: (1, 4294967295)})G",
+    R"G(hexs=Type: GOLD_U32, Data Size: 8, Sender: GOLD_GS, Endpoints: [GOLD_EP_B], Timestamp: 999999999999 (277777h 46m 39s 999ms), Data (hex): 0x01 0x00 0x00 0x00 0xff 0xff 0xff 0xff)G",
+    R"G(back_id=3474115863940287373)G",
+    R"G(back_disp={Type: GOLD_U32, Data Size: 8, Sender: GOLD_GS, Endpoints: [GOLD_EP_B], Timestamp: 999999999999 (277777h 46m 39s 999ms), Data: (1, 4294967295)})G",
+    R"G(wire_id=3474115863940287373)G",
+    R"G(END)G",
+    R"G(CASE i32)G",
+    R"G(frame=20cb87e66cacaddeef04a0f8ad3580a094a58d1d000000000080f9fffffffc78342b)G",
+    R"G(id=11922836024782954557)G",
+    R"G(wire=34)G",
+    R"G(hdr=16)G",
+    R"G(disp={Type: GOLD_I32, Data Size: 8, Sender: GOLD_GS, Endpoints: [GOLD_EP_B], Timestamp: 1000000000000 (2001-09-09 01:46:40.000Z), Data: (-2147483648, -7)})G",
+    R"G(hexs=Type: GOLD_I32, Data Size: 8, Sender: GOLD_GS, Endpoints: [GOLD_EP_B], Timestamp: 1000000000000 (2001-09-09 01:46:40.000Z), Data (hex): 0x00 0x00 0x00 0x80 0xf9 0xff 0xff 0xff)G",
+    R"G(back_id=11922836024782954557)G",
+    R"G(back_disp={Type: GOLD_I32, Data Size: 8, Sender: GOLD_GS, Endpoints: [GOLD_EP_B], Timestamp: 1000000000000 (2001-09-09 01:46:40.000Z), Data: (-2147483648, -7)})G",
+    R"G(wire_id=11922836024782954557)G",
+    R"G(END)G",
+    R"G(CASE nodata)G",
+    R"G(frame=2094b8cd13acaddeef04d981ae4d0a0000dd37b29f)G",
+    R"G(id=256882458244564705)G",
+    R"G(wire=21)G",
+    R"G(hdr=11)G",
+    R"G(disp={Type: GOLD_NODATA, Data Size: 0, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 10 (0s 010ms), Data: (<NoData>)})G",
+    R"G(hexs=Type: GOLD_NODATA, Data Size: 0, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 10 (0s 010ms), Data (hex):)G",
+    R"G(back_id=256882458244564705)G",
+    R"G(back_disp={Type: GOLD_NODATA, Data Size: 0, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 10 (0s 010ms), Data: (<NoData>)})G",
+    R"G(wire_id=256882458244564705)G",
+    R"G(END)G",
+    R"G(CASE u8_empty)G",
+    R"G(frame=20a5ed9618acaddeef04a0f8ad350b0000a0a7124f)G",
+    R"G(id=6987435905577000045)G",
+    R"G(wire=21)G",
+    R"G(hdr=11)G",
+    R"G(disp={Type: GOLD_U8DYN, Data Size: 0, Sender: GOLD_GS, Endpoints: [GOLD_EP_B], Timestamp: 11 (0s 011ms), Data: (<NoData>)})G",
+    R"G(hexs=Type: GOLD_U8DYN, Data Size: 0, Sender: GOLD_GS, Endpoints: [GOLD_EP_B], Timestamp: 11 (0s 011ms), Data (hex):)G",
+    R"G(back_id=6987435905577000045)G",
+    R"G(back_disp={Type: GOLD_U8DYN, Data Size: 0, Sender: GOLD_GS, Endpoints: [GOLD_EP_B], Timestamp: 11 (0s 011ms), Data: (<NoData>)})G",
+    R"G(wire_id=6987435905577000045)G",
+    R"G(END)G",
+    R"G(CASE u8_200_compressible)G",
+    R"G(frame=29a5ed9618acaddeef04a0f8ad350cc80103000028b52ffd20c8750000380001020304050601003e51c5088b965521)G",
+    R"G(id=2949376645311890356)G",
+    R"G(wire=47)G",
+    R"G(hdr=12)G",
+    R"G(disp={Type: GOLD_U8DYN, Data Size: 200, Sender: GOLD_GS, Endpoints: [GOLD_EP_B], Timestamp: 12 (0s 012ms), Data: (0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3)})G",
+    R"G(hexs=Type: GOLD_U8DYN, Data Size: 200, Sender: GOLD_GS, Endpoints: [GOLD_EP_B], Timestamp: 12 (0s 012ms), Data (hex): 0x00 0x01 0x02 0x03 0x04 0x05 0x06 0x00 0x01 0x02 0x03 0x04 0x05 0x06 0x00 0x01 0x02 0x03 0x04 0x05 0x06 0x00 0x01 0x02 0x03 0x04 0x05 0x06 0x00 0x01 0x02 0x03 0x04 0x05 0x06 0x00 0x01 0x02 0x03 0x04 0x05 0x06 0x00 0x01 0x02 0x03 0x04 0x05 0x06 0x00 0x01 0x02 0x03 0x04 0x05 0x06 0x00 0x01 0x02 0x03 0x04 0x05 0x06 0x00 0x01 0x02 0x03 0x04 0x05 0x06 0x00 0x01 0x02 0x03 0x04 0x05 0x06 0x00 0x01 0x02 0x03 0x04 0x05 0x06 0x00 0x01 0x02 0x03 0x04 0x05 0x06 0x00 0x01 0x02 0x03 0x04 0x05 0x06 0x00 0x01 0x02 0x03 0x04 0x05 0x06 0x00 0x01 0x02 0x03 0x04 0x05 0x06 0x00 0x01 0x02 0x03 0x04 0x05 0x06 0x00 0x01 0x02 0x03 0x04 0x05 0x06 0x00 0x01 0x02 0x03 0x04 0x05 0x06 0x00 0x01 0x02 0x03 0x04 0x05 0x06 0x00 0x01 0x02 0x03 0x04 0x05 0x06 0x00 0x01 0x02 0x03 0x04 0x05 0x06 0x00 0x01 0x02 0x03 0x04 0x05 0x06 0x00 0x01 0x02 0x03 0x04 0x05 0x06 0x00 0x01 0x02 0x03 0x04 0x05 0x06 0x00 0x01 0x02 0x03 0x04 0x05 0x06 0x00 0x01 0x02 0x03 0x04 0x05 0x06 0x00 0x01 0x02 0x03 0x04 0x05 0x06 0x00 0x01 0x02 0x03)G",
+    R"G(back_id=2949376645311890356)G",
+    R"G(back_disp={Type: GOLD_U8DYN, Data Size: 200, Sender: GOLD_GS, Endpoints: [GOLD_EP_B], Timestamp: 12 (0s 012ms), Data: (0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3)})G",
+    R"G(wire_id=2949376645311890356)G",
+    R"G(END)G",
+    R"G(CASE u8_128_threshold)G",
+    R"G(frame=29a5ed9618acaddeef04a0f8ad350c800104000028b52ffd2080550000180001020100dad40d012a1e535a)G",
+    R"G(id=14665878591384686206)G",
+    R"G(wire=43)G",
+    R"G(hdr=12)G",
+    R"G(disp={Type: GOLD_U8DYN, Data Size: 128, Sender: GOLD_GS, Endpoints: [GOLD_EP_B], Timestamp: 12 (0s 012ms), Data: (0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1)})G",
+    R"G(hexs=Type: GOLD_U8DYN, Data Size: 128, Sender: GOLD_GS, Endpoints: [GOLD_EP_B], Timestamp: 12 (0s 012ms), Data (hex): 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01)G",
+    R"G(back_id=14665878591384686206)G",
+    R"G(back_disp={Type: GOLD_U8DYN, Data Size: 128, Sender: GOLD_GS, Endpoints: [GOLD_EP_B], Timestamp: 12 (0s 012ms), Data: (0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1)})G",
+    R"G(wire_id=14665878591384686206)G",
+    R"G(END)G",
+    R"G(CASE u8_129)G",
+    R"G(frame=29a5ed9618acaddeef04a0f8ad350c810104000028b52ffd2081550000180001020100dbd40d011efdc5fe)G",
+    R"G(id=14788354422762151990)G",
+    R"G(wire=43)G",
+    R"G(hdr=12)G",
+    R"G(disp={Type: GOLD_U8DYN, Data Size: 129, Sender: GOLD_GS, Endpoints: [GOLD_EP_B], Timestamp: 12 (0s 012ms), Data: (0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2)})G",
+    R"G(hexs=Type: GOLD_U8DYN, Data Size: 129, Sender: GOLD_GS, Endpoints: [GOLD_EP_B], Timestamp: 12 (0s 012ms), Data (hex): 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02 0x00 0x01 0x02)G",
+    R"G(back_id=14788354422762151990)G",
+    R"G(back_disp={Type: GOLD_U8DYN, Data Size: 129, Sender: GOLD_GS, Endpoints: [GOLD_EP_B], Timestamp: 12 (0s 012ms), Data: (0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2)})G",
+    R"G(wire_id=14788354422762151990)G",
+    R"G(END)G",
+    R"G(CASE u8_300_incompressible)G",
+    R"G(frame=28a5ed9618acaddeef04a0f8ad350c05000000bb7733efab6622de9a5611cd894501bc7834f0ac6723df9b5712ce8a4602bd7935f1ad6824e09c5813cf8b4703be7a36f2ae6925e19d5914d08c4804bf7b37f3af6a26e29e5a16d18d4905c17c38f4b06c27e39f5b17d28e4a06c27d39f5b16d28e4a05c18d38f4b07c37e3af6b26e29e5a15d19d4904c08c47f3bf7b36f2ae6a25e1ad5914d09c5803cf8b4702ce7a35f1bd7924e0ac6823df9b5712de8a4601cd8934f0bc7833efab6722ee9a5611dd994500cc8843ffbb7732feaa6621eda95510dc98540fcb87430eba7631fdb96520eca8642fdb97531eda86420dc98530fcb8743feba7632eea96521dd995410cc8844ffbb7733efaa6622de9a5511cd894500bc7834f0ab6723df9b5612ce8a4601bd7935f1ac6824e09c5813cf8b4703be7a36f2ae6925e19d5943abe96f)G",
+    R"G(id=116029601536792079)G",
+    R"G(wire=322)G",
+    R"G(hdr=12)G",
+    R"G(disp={Type: GOLD_U8DYN, Data Size: 300, Sender: GOLD_GS, Endpoints: [GOLD_EP_B], Timestamp: 12 (0s 012ms), Data: (0, 187, 119, 51, 239, 171, 102, 34, 222, 154, 86, 17, 205, 137, 69, 1, 188, 120, 52, 240, 172, 103, 35, 223, 155, 87, 18, 206, 138, 70, 2, 189, 121, 53, 241, 173, 104, 36, 224, 156, 88, 19, 207, 139, 71, 3, 190, 122, 54, 242, 174, 105, 37, 225, 157, 89, 20, 208, 140, 72, 4, 191, 123, 55, 243, 175, 106, 38, 226, 158, 90, 22, 209, 141, 73, 5, 193, 124, 56, 244, 176, 108, 39, 227, 159, 91, 23, 210, 142, 74, 6, 194, 125, 57, 245, 177, 109, 40, 228, 160, 92, 24, 211, 143, 75, 7, 195, 126, 58, 246, 178, 110, 41, 229, 161, 93, 25, 212, 144, 76, 8, 196, 127, 59, 247, 179, 111, 42, 230, 162, 94, 26, 213, 145, 77, 9, 197, 128, 60, 248, 180, 112, 44, 231, 163, 95, 27, 215, 146, 78, 10, 198, 130, 61, 249, 181, 113, 45, 232, 164, 96, 28, 216, 147, 79, 11, 199, 131, 62, 250, 182, 114, 46, 233, 165, 97, 29, 217, 148, 80, 12, 200, 132, 63, 251, 183, 115, 47, 234, 166, 98, 30, 218, 149, 81, 13, 201, 133, 64, 252, 184, 116, 48, 235, 167, 99, 31, 219, 150, 82, 14, 202, 134, 66, 253, 185, 117, 49, 237, 168, 100, 32, 220, 152, 83, 15, 203, 135, 67, 254, 186, 118, 50, 238, 169, 101, 33, 221, 153, 84, 16, 204, 136, 68, 255, 187, 119, 51, 239, 170, 102, 34, 222, 154, 85, 17, 205, 137, 69, 0, 188, 120, 52, 240, 171, 103, 35, 223, 155, 86, 18, 206, 138, 70, 1, 189, 121, 53, 241, 172, 104, 36, 224, 156, 88, 19, 207, 139, 71, 3, 190, 122, 54, 242, 174, 105, 37, 225, 157, 89)})G",
+    R"G(hexs=Type: GOLD_U8DYN, Data Size: 300, Sender: GOLD_GS, Endpoints: [GOLD_EP_B], Timestamp: 12 (0s 012ms), Data (hex): 0x00 0xbb 0x77 0x33 0xef 0xab 0x66 0x22 0xde 0x9a 0x56 0x11 0xcd 0x89 0x45 0x01 0xbc 0x78 0x34 0xf0 0xac 0x67 0x23 0xdf 0x9b 0x57 0x12 0xce 0x8a 0x46 0x02 0xbd 0x79 0x35 0xf1 0xad 0x68 0x24 0xe0 0x9c 0x58 0x13 0xcf 0x8b 0x47 0x03 0xbe 0x7a 0x36 0xf2 0xae 0x69 0x25 0xe1 0x9d 0x59 0x14 0xd0 0x8c 0x48 0x04 0xbf 0x7b 0x37 0xf3 0xaf 0x6a 0x26 0xe2 0x9e 0x5a 0x16 0xd1 0x8d 0x49 0x05 0xc1 0x7c 0x38 0xf4 0xb0 0x6c 0x27 0xe3 0x9f 0x5b 0x17 0xd2 0x8e 0x4a 0x06 0xc2 0x7d 0x39 0xf5 0xb1 0x6d 0x28 0xe4 0xa0 0x5c 0x18 0xd3 0x8f 0x4b 0x07 0xc3 0x7e 0x3a 0xf6 0xb2 0x6e 0x29 0xe5 0xa1 0x5d 0x19 0xd4 0x90 0x4c 0x08 0xc4 0x7f 0x3b 0xf7 0xb3 0x6f 0x2a 0xe6 0xa2 0x5e 0x1a 0xd5 0x91 0x4d 0x09 0xc5 0x80 0x3c 0xf8 0xb4 0x70 0x2c 0xe7 0xa3 0x5f 0x1b 0xd7 0x92 0x4e 0x0a 0xc6 0x82 0x3d 0xf9 0xb5 0x71 0x2d 0xe8 0xa4 0x60 0x1c 0xd8 0x93 0x4f 0x0b 0xc7 0x83 0x3e 0xfa 0xb6 0x72 0x2e 0xe9 0xa5 0x61 0x1d 0xd9 0x94 0x50 0x0c 0xc8 0x84 0x3f 0xfb 0xb7 0x73 0x2f 0xea 0xa6 0x62 0x1e 0xda 0x95 0x51 0x0d 0xc9 0x85 0x40 0xfc 0xb8 0x74 0x30 0xeb 0xa7 0x63 0x1f 0xdb 0x96 0x52 0x0e 0xca 0x86 0x42 0xfd 0xb9 0x75 0x31 0xed 0xa8 0x64 0x20 0xdc 0x98 0x53 0x0f 0xcb 0x87 0x43 0xfe 0xba 0x76 0x32 0xee 0xa9 0x65 0x21 0xdd 0x99 0x54 0x10 0xcc 0x88 0x44 0xff 0xbb 0x77 0x33 0xef 0xaa 0x66 0x22 0xde 0x9a 0x55 0x11 0xcd 0x89 0x45 0x00 0xbc 0x78 0x34 0xf0 0xab 0x67 0x23 0xdf 0x9b 0x56 0x12 0xce 0x8a 0x46 0x01 0xbd 0x79 0x35 0xf1 0xac 0x68 0x24 0xe0 0x9c 0x58 0x13 0xcf 0x8b 0x47 0x03 0xbe 0x7a 0x36 0xf2 0xae 0x69 0x25 0xe1 0x9d 0x59)G",
+    R"G(back_id=116029601536792079)G",
+    R"G(back_disp={Type: GOLD_U8DYN, Data Size: 300, Sender: GOLD_GS, Endpoints: [GOLD_EP_B], Timestamp: 12 (0s 012ms), Data: (0, 187, 119, 51, 239, 171, 102, 34, 222, 154, 86, 17, 205, 137, 69, 1, 188, 120, 52, 240, 172, 103, 35, 223, 155, 87, 18, 206, 138, 70, 2, 189, 121, 53, 241, 173, 104, 36, 224, 156, 88, 19, 207, 139, 71, 3, 190, 122, 54, 242, 174, 105, 37, 225, 157, 89, 20, 208, 140, 72, 4, 191, 123, 55, 243, 175, 106, 38, 226, 158, 90, 22, 209, 141, 73, 5, 193, 124, 56, 244, 176, 108, 39, 227, 159, 91, 23, 210, 142, 74, 6, 194, 125, 57, 245, 177, 109, 40, 228, 160, 92, 24, 211, 143, 75, 7, 195, 126, 58, 246, 178, 110, 41, 229, 161, 93, 25, 212, 144, 76, 8, 196, 127, 59, 247, 179, 111, 42, 230, 162, 94, 26, 213, 145, 77, 9, 197, 128, 60, 248, 180, 112, 44, 231, 163, 95, 27, 215, 146, 78, 10, 198, 130, 61, 249, 181, 113, 45, 232, 164, 96, 28, 216, 147, 79, 11, 199, 131, 62, 250, 182, 114, 46, 233, 165, 97, 29, 217, 148, 80, 12, 200, 132, 63, 251, 183, 115, 47, 234, 166, 98, 30, 218, 149, 81, 13, 201, 133, 64, 252, 184, 116, 48, 235, 167, 99, 31, 219, 150, 82, 14, 202, 134, 66, 253, 185, 117, 49, 237, 168, 100, 32, 220, 152, 83, 15, 203, 135, 67, 254, 186, 118, 50, 238, 169, 101, 33, 221, 153, 84, 16, 204, 136, 68, 255, 187, 119, 51, 239, 170, 102, 34, 222, 154, 85, 17, 205, 137, 69, 0, 188, 120, 52, 240, 171, 103, 35, 223, 155, 86, 18, 206, 138, 70, 1, 189, 121, 53, 241, 172, 104, 36, 224, 156, 88, 19, 207, 139, 71, 3, 190, 122, 54, 242, 174, 105, 37, 225, 157, 89)})G",
+    R"G(wire_id=116029601536792079)G",
+    R"G(END)G",
+    R"G(CASE str_hello)G",
+    R"G(frame=20bea3e54cacaddeef04d981ae4d0d000068656c6c6fcb9671d9)G",
+    R"G(id=1423988639084263543)G",
+    R"G(wire=26)G",
+    R"G(hdr=11)G",
+    R"G(disp={Type: GOLD_STR, Data Size: 5, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 13 (0s 013ms), Data: ("hello")})G",
+    R"G(hexs=Type: GOLD_STR, Data Size: 5, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 13 (0s 013ms), Data (hex): 0x68 0x65 0x6c 0x6c 0x6f)G",
+    R"G(back_id=1423988639084263543)G",
+    R"G(back_disp={Type: GOLD_STR, Data Size: 5, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 13 (0s 013ms), Data: ("hello")})G",
+    R"G(wire_id=1423988639084263543)G",
+    R"G(END)G",
+    R"G(CASE str_trailing_nul)G",
+    R"G(frame=28bea3e54cacaddeef04d981ae4d0d0100006e756c0000c0157d4e)G",
+    R"G(id=6840172284245260984)G",
+    R"G(wire=27)G",
+    R"G(hdr=12)G",
+    R"G(disp={Type: GOLD_STR, Data Size: 5, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 13 (0s 013ms), Data: ("nul")})G",
+    R"G(hexs=Type: GOLD_STR, Data Size: 5, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 13 (0s 013ms), Data (hex): 0x6e 0x75 0x6c 0x00 0x00)G",
+    R"G(back_id=6840172284245260984)G",
+    R"G(back_disp={Type: GOLD_STR, Data Size: 5, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 13 (0s 013ms), Data: ("nul")})G",
+    R"G(wire_id=6840172284245260984)G",
+    R"G(END)G",
+    R"G(CASE str_300_compressible)G",
+    R"G(frame=21bea3e54c84a9c8980dd981ae4d0eac02000028b52ffd602c0055000018616263010026aa6e08bddd9772)G",
+    R"G(id=9443950961601471657)G",
+    R"G(wire=43)G",
+    R"G(hdr=11)G",
+    R"G(disp={Type: GOLD_STR, Data Size: 300, Sender: GOLD_LONG_PREFIX_SENDER, Endpoints: [GOLD_EP_A], Timestamp: 14 (0s 014ms), Data: ("abcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabc")})G",
+    R"G(hexs=Type: GOLD_STR, Data Size: 300, Sender: GOLD_LONG_PREFIX_SENDER, Endpoints: [GOLD_EP_A], Timestamp: 14 (0s 014ms), Data (hex): 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63 0x61 0x62 0x63)G",
+    R"G(back_id=9443950961601471657)G",
+    R"G(back_disp={Type: GOLD_STR, Data Size: 300, Sender: GOLD_LONG_PREFIX_SENDER, Endpoints: [GOLD_EP_A], Timestamp: 14 (0s 014ms), Data: ("abcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabc")})G",
+    R"G(wire_id=9443950961601471657)G",
+    R"G(END)G",
+    R"G(CASE str_utf8)G",
+    R"G(frame=28bea3e54cacaddeef04d981ae4d0d02000068c3a96c6c6f20e29c931a682b55)G",
+    R"G(id=17227486186824747442)G",
+    R"G(wire=32)G",
+    R"G(hdr=12)G",
+    R"G(disp={Type: GOLD_STR, Data Size: 10, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 13 (0s 013ms), Data: ("héllo ✓")})G",
+    R"G(hexs=Type: GOLD_STR, Data Size: 10, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 13 (0s 013ms), Data (hex): 0x68 0xc3 0xa9 0x6c 0x6c 0x6f 0x20 0xe2 0x9c 0x93)G",
+    R"G(back_id=17227486186824747442)G",
+    R"G(back_disp={Type: GOLD_STR, Data Size: 10, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 13 (0s 013ms), Data: ("héllo ✓")})G",
+    R"G(wire_id=17227486186824747442)G",
+    R"G(END)G",
+    R"G(CASE bin_small)G",
+    R"G(frame=20a49bcf17acaddeef04b3fbad3d0f0000deadbeef246d04a2)G",
+    R"G(id=10532208524091899426)G",
+    R"G(wire=25)G",
+    R"G(hdr=11)G",
+    R"G(disp=Type: GOLD_BIN, Data Size: 4, Sender: GOLD_GS, Endpoints: [GOLD_EP_C], Timestamp: 15 (0s 015ms), Data (hex): 0xde 0xad 0xbe 0xef)G",
+    R"G(hexs=Type: GOLD_BIN, Data Size: 4, Sender: GOLD_GS, Endpoints: [GOLD_EP_C], Timestamp: 15 (0s 015ms), Data (hex): 0xde 0xad 0xbe 0xef)G",
+    R"G(back_id=10532208524091899426)G",
+    R"G(back_disp=Type: GOLD_BIN, Data Size: 4, Sender: GOLD_GS, Endpoints: [GOLD_EP_C], Timestamp: 15 (0s 015ms), Data (hex): 0xde 0xad 0xbe 0xef)G",
+    R"G(wire_id=10532208524091899426)G",
+    R"G(END)G",
+    R"G(CASE bin_500_compressible)G",
+    R"G(frame=29a49bcf17acaddeef04b3fbad3d10f40309000028b52ffd60f400cd00005800000102030405060708090a1400258a27533c99e2c96a030b83a20e)G",
+    R"G(id=2496601123427761236)G",
+    R"G(wire=59)G",
+    R"G(hdr=12)G",
+    R"G(disp=Type: GOLD_BIN, Data Size: 500, Sender: GOLD_GS, Endpoints: [GOLD_EP_C], Timestamp: 16 (0s 016ms), Data (hex): 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07)G" R"G( 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09)G",
+    R"G(hexs=Type: GOLD_BIN, Data Size: 500, Sender: GOLD_GS, Endpoints: [GOLD_EP_C], Timestamp: 16 (0s 016ms), Data (hex): 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07)G" R"G( 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09)G",
+    R"G(back_id=2496601123427761236)G",
+    R"G(back_disp=Type: GOLD_BIN, Data Size: 500, Sender: GOLD_GS, Endpoints: [GOLD_EP_C], Timestamp: 16 (0s 016ms), Data (hex): 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x01 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x02 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x03 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x04 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x05 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x06 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07)G" R"G( 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x07 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x08 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09 0x09)G",
+    R"G(wire_id=2496601123427761236)G",
+    R"G(END)G",
+    R"G(CASE err_class_string)G",
+    R"G(frame=20bdbcf732acaddeef04d981ae4d110000626164207468696e6732db5100)G",
+    R"G(id=6093410505326441985)G",
+    R"G(wire=30)G",
+    R"G(hdr=11)G",
+    R"G(disp={Type: GOLD_ERRSTR, Data Size: 9, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 17 (0s 017ms), Error: ("bad thing")})G",
+    R"G(hexs=Type: GOLD_ERRSTR, Data Size: 9, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 17 (0s 017ms), Data (hex): 0x62 0x61 0x64 0x20 0x74 0x68 0x69 0x6e 0x67)G",
+    R"G(back_id=6093410505326441985)G",
+    R"G(back_disp={Type: GOLD_ERRSTR, Data Size: 9, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 17 (0s 017ms), Error: ("bad thing")})G",
+    R"G(wire_id=6093410505326441985)G",
+    R"G(END)G",
+    R"G(CASE telemetry_error_type0)G",
+    R"G(frame=0000acaddeef04120000626f6f6dd4dc3045)G",
+    R"G(id=8065459053802976363)G",
+    R"G(wire=18)G",
+    R"G(hdr=8)G",
+    R"G(disp={Type: SEDSNET_ERROR, Data Size: 4, Sender: GOLD_GS, Endpoints: [SEDSNET_ERROR], Timestamp: 18 (0s 018ms), Error: ("boom")})G",
+    R"G(hexs=Type: SEDSNET_ERROR, Data Size: 4, Sender: GOLD_GS, Endpoints: [SEDSNET_ERROR], Timestamp: 18 (0s 018ms), Data (hex): 0x62 0x6f 0x6f 0x6d)G",
+    R"G(back_id=8065459053802976363)G",
+    R"G(back_disp={Type: SEDSNET_ERROR, Data Size: 4, Sender: GOLD_GS, Endpoints: [SEDSNET_ERROR], Timestamp: 18 (0s 018ms), Error: ("boom")})G",
+    R"G(wire_id=8065459053802976363)G",
+    R"G(END)G",
+    R"G(CASE telemetry_error_explicit)G",
+    R"G(frame=4800acaddeef0402ca01d981ae4d12030000626f6f6d327d1b8b8d)G",
+    R"G(id=8483913908954295268)G",
+    R"G(wire=27)G",
+    R"G(hdr=9)G",
+    R"G(disp={Type: SEDSNET_ERROR, Data Size: 5, Sender: GOLD_GS, Endpoints: [SEDSNET_ERROR, GOLD_EP_A], Timestamp: 18 (0s 018ms), Error: ("boom2")})G",
+    R"G(hexs=Type: SEDSNET_ERROR, Data Size: 5, Sender: GOLD_GS, Endpoints: [SEDSNET_ERROR, GOLD_EP_A], Timestamp: 18 (0s 018ms), Data (hex): 0x62 0x6f 0x6f 0x6d 0x32)G",
+    R"G(back_id=8483913908954295268)G",
+    R"G(back_disp={Type: SEDSNET_ERROR, Data Size: 5, Sender: GOLD_GS, Endpoints: [SEDSNET_ERROR, GOLD_EP_A], Timestamp: 18 (0s 018ms), Error: ("boom2")})G",
+    R"G(wire_id=8483913908954295268)G",
+    R"G(END)G",
+    R"G(CASE telemetry_error_4096)G",
+    R"G(frame=0100acaddeef04138020000028b52ffd60000f4d00001041410100fbf70116778e5c47)G",
+    R"G(id=15223403054753575953)G",
+    R"G(wire=35)G",
+    R"G(hdr=8)G",
+    R"G(disp={Type: SEDSNET_ERROR, Data Size: 4096, Sender: GOLD_GS, Endpoints: [SEDSNET_ERROR], Timestamp: 19 (0s 019ms), Error: ("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA)G" R"G(AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA)G" R"G(AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")})G",
+    R"G(hexs=Type: SEDSNET_ERROR, Data Size: 4096, Sender: GOLD_GS, Endpoints: [SEDSNET_ERROR], Timestamp: 19 (0s 019ms), Data (hex): 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41)G" R"G( 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41)G" R"G( 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41)G" R"G( 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41)G" R"G( 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41)G" R"G( 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41)G" R"G( 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41)G" R"G( 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41)G" R"G( 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41)G" R"G( 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41)G" R"G( 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41)G",
+    R"G(back_id=15223403054753575953)G",
+    R"G(back_disp={Type: SEDSNET_ERROR, Data Size: 4096, Sender: GOLD_GS, Endpoints: [SEDSNET_ERROR], Timestamp: 19 (0s 019ms), Error: ("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA)G" R"G(AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA)G" R"G(AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")})G",
+    R"G(wire_id=15223403054753575953)G",
+    R"G(END)G",
+    R"G(CASE timesync_announce)G",
+    R"G(frame=0804acaddeef04809483b997344d05000000000000000600000000000000016860c5)G",
+    R"G(id=771257746588317056)G",
+    R"G(wire=34)G",
+    R"G(hdr=14)G",
+    R"G(disp={Type: SEDSNET_TIME_SYNC_ANNOUNCE, Data Size: 16, Sender: GOLD_GS, Endpoints: [SEDSNET_TIME_SYNC], Timestamp: 1793000000000 (2026-10-26 07:33:20.000Z), Data: (5, 6)})G",
+    R"G(hexs=Type: SEDSNET_TIME_SYNC_ANNOUNCE, Data Size: 16, Sender: GOLD_GS, Endpoints: [SEDSNET_TIME_SYNC], Timestamp: 1793000000000 (2026-10-26 07:33:20.000Z), Data (hex): 0x05 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x06 0x00 0x00 0x00 0x00 0x00 0x00 0x00)G",
+    R"G(back_id=771257746588317056)G",
+    R"G(back_disp={Type: SEDSNET_TIME_SYNC_ANNOUNCE, Data Size: 16, Sender: GOLD_GS, Endpoints: [SEDSNET_TIME_SYNC], Timestamp: 1793000000000 (2026-10-26 07:33:20.000Z), Data: (5, 6)})G",
+    R"G(wire_id=771257746588317056)G",
+    R"G(END)G",
+    R"G(CASE timesync_announce_epoch300)G",
+    R"G(frame=8804acaddeef04ac02809483b997344d050000000000000006000000000000007c393347)G",
+    R"G(id=3347832539770029696)G",
+    R"G(wire=36)G",
+    R"G(hdr=16)G",
+    R"G(disp={Type: SEDSNET_TIME_SYNC_ANNOUNCE, Data Size: 16, Sender: GOLD_GS, Endpoints: [SEDSNET_TIME_SYNC], Timestamp: 1793000000000 (2026-10-26 07:33:20.000Z), Data: (5, 6)})G",
+    R"G(hexs=Type: SEDSNET_TIME_SYNC_ANNOUNCE, Data Size: 16, Sender: GOLD_GS, Endpoints: [SEDSNET_TIME_SYNC], Timestamp: 1793000000000 (2026-10-26 07:33:20.000Z), Data (hex): 0x05 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x06 0x00 0x00 0x00 0x00 0x00 0x00 0x00)G",
+    R"G(back_id=3347832539770029696)G",
+    R"G(back_disp={Type: SEDSNET_TIME_SYNC_ANNOUNCE, Data Size: 16, Sender: GOLD_GS, Endpoints: [SEDSNET_TIME_SYNC], Timestamp: 1793000000000 (2026-10-26 07:33:20.000Z), Data: (5, 6)})G",
+    R"G(wire_id=3347832539770029696)G",
+    R"G(END)G",
+    R"G(CASE rel_default_unsequenced)G",
+    R"G(frame=22d6e89425acaddeef04d981ae4d1480000001000000020000001c16a588)G",
+    R"G(id=16865909593705796129)G",
+    R"G(wire=30)G",
+    R"G(hdr=11)G",
+    R"G(disp={Type: GOLD_REL, Data Size: 8, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 20 (0s 020ms), Data: (1, 2)})G",
+    R"G(hexs=Type: GOLD_REL, Data Size: 8, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 20 (0s 020ms), Data (hex): 0x01 0x00 0x00 0x00 0x02 0x00 0x00 0x00)G",
+    R"G(back_id=16865909593705796129)G",
+    R"G(back_disp={Type: GOLD_REL, Data Size: 8, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 20 (0s 020ms), Data: (1, 2)})G",
+    R"G(wire_id=16865909593705796129)G",
+    R"G(END)G",
+    R"G(CASE rel_default_nonce9)G",
+    R"G(frame=2ad6e89425acaddeef04d981ae4d14098000000100000002000000862f9e85)G",
+    R"G(id=8536513845941358534)G",
+    R"G(wire=31)G",
+    R"G(hdr=12)G",
+    R"G(disp={Type: GOLD_REL, Data Size: 8, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 20 (0s 020ms), Data: (1, 2)})G",
+    R"G(hexs=Type: GOLD_REL, Data Size: 8, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 20 (0s 020ms), Data (hex): 0x01 0x00 0x00 0x00 0x02 0x00 0x00 0x00)G",
+    R"G(back_id=8536513845941358534)G",
+    R"G(back_disp={Type: GOLD_REL, Data Size: 8, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 20 (0s 020ms), Data: (1, 2)})G",
+    R"G(wire_id=8536513845941358534)G",
+    R"G(END)G",
+    R"G(CASE rel_hdr_0)G",
+    R"G(frame=2ad6e89425acaddeef04d981ae4d1409040100000100000002000000de530b7f)G",
+    R"G(id=8536513845941358534)G",
+    R"G(wire=31)G",
+    R"G(hdr=12)G",
+    R"G(disp={Type: GOLD_REL, Data Size: 8, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 20 (0s 020ms), Data: (1, 2)})G",
+    R"G(hexs=Type: GOLD_REL, Data Size: 8, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 20 (0s 020ms), Data (hex): 0x01 0x00 0x00 0x00 0x02 0x00 0x00 0x00)G",
+    R"G(back_id=8536513845941358534)G",
+    R"G(back_disp={Type: GOLD_REL, Data Size: 8, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 20 (0s 020ms), Data: (1, 2)})G",
+    R"G(wire_id=8536513845941358534)G",
+    R"G(END)G",
+    R"G(CASE rel_hdr_1)G",
+    R"G(frame=2ad6e89425acaddeef04d981ae4d14090eac02ab02000001000000020000005f9616e1)G",
+    R"G(id=8536513845941358534)G",
+    R"G(wire=31)G",
+    R"G(hdr=12)G",
+    R"G(disp={Type: GOLD_REL, Data Size: 8, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 20 (0s 020ms), Data: (1, 2)})G",
+    R"G(hexs=Type: GOLD_REL, Data Size: 8, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 20 (0s 020ms), Data (hex): 0x01 0x00 0x00 0x00 0x02 0x00 0x00 0x00)G",
+    R"G(back_id=8536513845941358534)G",
+    R"G(back_disp={Type: GOLD_REL, Data Size: 8, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 20 (0s 020ms), Data: (1, 2)})G",
+    R"G(wire_id=8536513845941358534)G",
+    R"G(END)G",
+    R"G(CASE rel_hdr_2)G",
+    R"G(frame=2ad6e89425acaddeef04d981ae4d1409080500000100000002000000dd6dd8ca)G",
+    R"G(id=8536513845941358534)G",
+    R"G(wire=31)G",
+    R"G(hdr=12)G",
+    R"G(disp={Type: GOLD_REL, Data Size: 8, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 20 (0s 020ms), Data: (1, 2)})G",
+    R"G(hexs=Type: GOLD_REL, Data Size: 8, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 20 (0s 020ms), Data (hex): 0x01 0x00 0x00 0x00 0x02 0x00 0x00 0x00)G",
+    R"G(back_id=8536513845941358534)G",
+    R"G(back_disp={Type: GOLD_REL, Data Size: 8, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 20 (0s 020ms), Data: (1, 2)})G",
+    R"G(wire_id=8536513845941358534)G",
+    R"G(END)G",
+    R"G(CASE rel_hdr_3)G",
+    R"G(frame=2ad6e89425acaddeef04d981ae4d14090cffffffff0fffffffff0f00000100000002000000751ece1d)G",
+    R"G(id=8536513845941358534)G",
+    R"G(wire=31)G",
+    R"G(hdr=12)G",
+    R"G(disp={Type: GOLD_REL, Data Size: 8, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 20 (0s 020ms), Data: (1, 2)})G",
+    R"G(hexs=Type: GOLD_REL, Data Size: 8, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 20 (0s 020ms), Data (hex): 0x01 0x00 0x00 0x00 0x02 0x00 0x00 0x00)G",
+    R"G(back_id=8536513845941358534)G",
+    R"G(back_disp={Type: GOLD_REL, Data Size: 8, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 20 (0s 020ms), Data: (1, 2)})G",
+    R"G(wire_id=8536513845941358534)G",
+    R"G(END)G",
+    R"G(CASE rel_hdr_4)G",
+    R"G(frame=2ad6e89425acaddeef04d981ae4d14098000000100000002000000862f9e85)G",
+    R"G(id=8536513845941358534)G",
+    R"G(wire=31)G",
+    R"G(hdr=12)G",
+    R"G(disp={Type: GOLD_REL, Data Size: 8, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 20 (0s 020ms), Data: (1, 2)})G",
+    R"G(hexs=Type: GOLD_REL, Data Size: 8, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 20 (0s 020ms), Data (hex): 0x01 0x00 0x00 0x00 0x02 0x00 0x00 0x00)G",
+    R"G(back_id=8536513845941358534)G",
+    R"G(back_disp={Type: GOLD_REL, Data Size: 8, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 20 (0s 020ms), Data: (1, 2)})G",
+    R"G(wire_id=8536513845941358534)G",
+    R"G(END)G",
+    R"G(CASE rel_hdr_5)G",
+    R"G(frame=2ad6e89425acaddeef04d981ae4d1409860700000100000002000000e268421b)G",
+    R"G(id=8536513845941358534)G",
+    R"G(wire=31)G",
+    R"G(hdr=12)G",
+    R"G(disp={Type: GOLD_REL, Data Size: 8, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 20 (0s 020ms), Data: (1, 2)})G",
+    R"G(hexs=Type: GOLD_REL, Data Size: 8, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 20 (0s 020ms), Data (hex): 0x01 0x00 0x00 0x00 0x02 0x00 0x00 0x00)G",
+    R"G(back_id=8536513845941358534)G",
+    R"G(back_disp={Type: GOLD_REL, Data Size: 8, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 20 (0s 020ms), Data: (1, 2)})G",
+    R"G(wire_id=8536513845941358534)G",
+    R"G(END)G",
+    R"G(CASE rel_origin_default)G",
+    R"G(frame=2ad6e89425acaddeef04d981ae4d1409800300070001000000020000005c5e3ad6)G",
+    R"G(id=8536513845941358534)G",
+    R"G(wire=33)G",
+    R"G(hdr=12)G",
+    R"G(disp={Type: GOLD_REL, Data Size: 8, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 20 (0s 020ms), Data: (1, 2)})G",
+    R"G(hexs=Type: GOLD_REL, Data Size: 8, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 20 (0s 020ms), Data (hex): 0x01 0x00 0x00 0x00 0x02 0x00 0x00 0x00)G",
+    R"G(back_id=8536513845941358534)G",
+    R"G(back_disp={Type: GOLD_REL, Data Size: 8, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 20 (0s 020ms), Data: (1, 2)})G",
+    R"G(wire_id=8536513845941358534)G",
+    R"G(END)G",
+    R"G(CASE rel_origin_seq42)G",
+    R"G(frame=2ad6e89425acaddeef04d981ae4d14090c2a290300070001000000020000009217dca2)G",
+    R"G(id=8536513845941358534)G",
+    R"G(wire=33)G",
+    R"G(hdr=12)G",
+    R"G(disp={Type: GOLD_REL, Data Size: 8, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 20 (0s 020ms), Data: (1, 2)})G",
+    R"G(hexs=Type: GOLD_REL, Data Size: 8, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 20 (0s 020ms), Data (hex): 0x01 0x00 0x00 0x00 0x02 0x00 0x00 0x00)G",
+    R"G(back_id=8536513845941358534)G",
+    R"G(back_disp={Type: GOLD_REL, Data Size: 8, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 20 (0s 020ms), Data: (1, 2)})G",
+    R"G(wire_id=8536513845941358534)G",
+    R"G(END)G",
+    R"G(CASE rel_origin_max)G",
+    R"G(frame=2ad6e89425acaddeef04d981ae4d140980fffffeff01000000020000007bc59028)G",
+    R"G(id=8536513845941358534)G",
+    R"G(wire=33)G",
+    R"G(hdr=12)G",
+    R"G(disp={Type: GOLD_REL, Data Size: 8, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 20 (0s 020ms), Data: (1, 2)})G",
+    R"G(hexs=Type: GOLD_REL, Data Size: 8, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 20 (0s 020ms), Data (hex): 0x01 0x00 0x00 0x00 0x02 0x00 0x00 0x00)G",
+    R"G(back_id=8536513845941358534)G",
+    R"G(back_disp={Type: GOLD_REL, Data Size: 8, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 20 (0s 020ms), Data: (1, 2)})G",
+    R"G(wire_id=8536513845941358534)G",
+    R"G(END)G",
+    R"G(CASE plain_with_origin)G",
+    R"G(frame=40b6bfbd1cacaddeef0402a0f8ad35d981ae4d15020001000000803f000000400000404003849813)G",
+    R"G(id=3703790049149698004)G",
+    R"G(wire=40)G",
+    R"G(hdr=11)G",
+    R"G(disp={Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_A, GOLD_EP_B], Timestamp: 21 (0s 021ms), Data: (1.00000000, 2.00000000, 3.00000000)})G",
+    R"G(hexs=Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_A, GOLD_EP_B], Timestamp: 21 (0s 021ms), Data (hex): 0x00 0x00 0x80 0x3f 0x00 0x00 0x00 0x40 0x00 0x00 0x40 0x40)G",
+    R"G(back_id=3703790049149698004)G",
+    R"G(back_disp={Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_B, GOLD_EP_A], Timestamp: 21 (0s 021ms), Data: (1.00000000, 2.00000000, 3.00000000)})G",
+    R"G(wire_id=3703790049149698004)G",
+    R"G(END)G",
+    R"G(CASE relu_warning)G",
+    R"G(frame=22b9c1f70bacaddeef04a0f8ad35168000000100020003005861b9ff)G",
+    R"G(id=9376783545119263220)G",
+    R"G(wire=28)G",
+    R"G(hdr=11)G",
+    R"G(disp={Type: GOLD_RELU, Data Size: 6, Sender: GOLD_GS, Endpoints: [GOLD_EP_B], Timestamp: 22 (0s 022ms), Warning: (1, 2, 3)})G",
+    R"G(hexs=Type: GOLD_RELU, Data Size: 6, Sender: GOLD_GS, Endpoints: [GOLD_EP_B], Timestamp: 22 (0s 022ms), Data (hex): 0x01 0x00 0x02 0x00 0x03 0x00)G",
+    R"G(back_id=9376783545119263220)G",
+    R"G(back_disp={Type: GOLD_RELU, Data Size: 6, Sender: GOLD_GS, Endpoints: [GOLD_EP_B], Timestamp: 22 (0s 022ms), Warning: (1, 2, 3)})G",
+    R"G(wire_id=9376783545119263220)G",
+    R"G(END)G",
+    R"G(CASE relu_hdr)G",
+    R"G(frame=22b9c1f70bacaddeef04a0f8ad35160e80017f0000010002000300272e46e0)G",
+    R"G(id=9376783545119263220)G",
+    R"G(wire=28)G",
+    R"G(hdr=11)G",
+    R"G(disp={Type: GOLD_RELU, Data Size: 6, Sender: GOLD_GS, Endpoints: [GOLD_EP_B], Timestamp: 22 (0s 022ms), Warning: (1, 2, 3)})G",
+    R"G(hexs=Type: GOLD_RELU, Data Size: 6, Sender: GOLD_GS, Endpoints: [GOLD_EP_B], Timestamp: 22 (0s 022ms), Data (hex): 0x01 0x00 0x02 0x00 0x03 0x00)G",
+    R"G(back_id=9376783545119263220)G",
+    R"G(back_disp={Type: GOLD_RELU, Data Size: 6, Sender: GOLD_GS, Endpoints: [GOLD_EP_B], Timestamp: 22 (0s 022ms), Warning: (1, 2, 3)})G",
+    R"G(wire_id=9376783545119263220)G",
+    R"G(END)G",
+    R"G(CASE contract_shape_only)G",
+    R"G(frame=44b6bfbd1cacaddeef0402a0f8ad35d981ae4d030241031700000000803f00000040000040402ee3276a)G",
+    R"G(id=13124251513541794672)G",
+    R"G(wire=38)G",
+    R"G(hdr=11)G",
+    R"G(disp={Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_A, GOLD_EP_B], Timestamp: 23 (0s 023ms), Data: (1.00000000, 2.00000000, 3.00000000)})G",
+    R"G(hexs=Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_A, GOLD_EP_B], Timestamp: 23 (0s 023ms), Data (hex): 0x00 0x00 0x80 0x3f 0x00 0x00 0x00 0x40 0x00 0x00 0x40 0x40)G",
+    R"G(back_id=13124251513541794672)G",
+    R"G(back_disp={Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_B, GOLD_EP_A], Timestamp: 23 (0s 023ms), Data: (1.00000000, 2.00000000, 3.00000000)})G",
+    R"G(wire_id=13124251513541794672)G",
+    R"G(END)G",
+    R"G(CASE contract_targets_only)G",
+    R"G(frame=44b6bfbd1cacaddeef0402a0f8ad35d981ae4d1201020100000000000000ffffffffffffffff1700000000803f00000040000040405e02c8c4)G",
+    R"G(id=13124251513541794672)G",
+    R"G(wire=38)G",
+    R"G(hdr=11)G",
+    R"G(disp={Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_A, GOLD_EP_B], Timestamp: 23 (0s 023ms), Data: (1.00000000, 2.00000000, 3.00000000)})G",
+    R"G(hexs=Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_A, GOLD_EP_B], Timestamp: 23 (0s 023ms), Data (hex): 0x00 0x00 0x80 0x3f 0x00 0x00 0x00 0x40 0x00 0x00 0x40 0x40)G",
+    R"G(back_id=13124251513541794672)G",
+    R"G(back_disp={Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_B, GOLD_EP_A], Timestamp: 23 (0s 023ms), Data: (1.00000000, 2.00000000, 3.00000000)})G",
+    R"G(wire_id=13124251513541794672)G",
+    R"G(END)G",
+    R"G(CASE contract_dyn_shape_targets)G",
+    R"G(frame=44b6bfbd1cacaddeef0402a0f8ad35d981ae4d0b03210108070605040302011700000000803f00000040000040400d6cba89)G",
+    R"G(id=13124251513541794672)G",
+    R"G(wire=38)G",
+    R"G(hdr=11)G",
+    R"G(disp={Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_A, GOLD_EP_B], Timestamp: 23 (0s 023ms), Data: (1.00000000, 2.00000000, 3.00000000)})G",
+    R"G(hexs=Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_A, GOLD_EP_B], Timestamp: 23 (0s 023ms), Data (hex): 0x00 0x00 0x80 0x3f 0x00 0x00 0x00 0x40 0x00 0x00 0x40 0x40)G",
+    R"G(back_id=13124251513541794672)G",
+    R"G(back_disp={Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_B, GOLD_EP_A], Timestamp: 23 (0s 023ms), Warning: (1.00000000, 2.00000000, 3.00000000)})G",
+    R"G(wire_id=13124251513541794672)G",
+    R"G(END)G",
+    R"G(CASE contract_with_reliable)G",
+    R"G(frame=46b6bfbd1cacaddeef0402a0f8ad35d981ae4d0c074103010900000000000000170c030200000000803f0000004000004040da72092d)G",
+    R"G(id=13124251513541794672)G",
+    R"G(wire=38)G",
+    R"G(hdr=11)G",
+    R"G(disp={Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_A, GOLD_EP_B], Timestamp: 23 (0s 023ms), Data: (1.00000000, 2.00000000, 3.00000000)})G",
+    R"G(hexs=Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_A, GOLD_EP_B], Timestamp: 23 (0s 023ms), Data (hex): 0x00 0x00 0x80 0x3f 0x00 0x00 0x00 0x40 0x00 0x00 0x40 0x40)G",
+    R"G(back_id=13124251513541794672)G",
+    R"G(back_disp={Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_B, GOLD_EP_A], Timestamp: 23 (0s 023ms), Data: (1.00000000, 2.00000000, 3.00000000)})G",
+    R"G(wire_id=13124251513541794672)G",
+    R"G(END)G",
+    R"G(CASE contract_reliable_type)G",
+    R"G(frame=2ed6e89425acaddeef04d981ae4d140744020209000000000000000a0000000000000014090c030200000100000002000000e8714602)G",
+    R"G(id=8536513845941358534)G",
+    R"G(wire=31)G",
+    R"G(hdr=12)G",
+    R"G(disp={Type: GOLD_REL, Data Size: 8, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 20 (0s 020ms), Data: (1, 2)})G",
+    R"G(hexs=Type: GOLD_REL, Data Size: 8, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 20 (0s 020ms), Data (hex): 0x01 0x00 0x00 0x00 0x02 0x00 0x00 0x00)G",
+    R"G(back_id=8536513845941358534)G",
+    R"G(back_disp={Type: GOLD_REL, Data Size: 8, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 20 (0s 020ms), Data: (1, 2)})G",
+    R"G(wire_id=8536513845941358534)G",
+    R"G(END)G",
+    R"G(CASE contract_epoch)G",
+    R"G(frame=c4b6bfbd1cacaddeef040402a0f8ad35d981ae4d0c0341030105000000000000001700000000803f0000004000004040f5e831ac)G",
+    R"G(id=764726217746804996)G",
+    R"G(wire=39)G",
+    R"G(hdr=12)G",
+    R"G(disp={Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_A, GOLD_EP_B], Timestamp: 23 (0s 023ms), Data: (1.00000000, 2.00000000, 3.00000000)})G",
+    R"G(hexs=Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_A, GOLD_EP_B], Timestamp: 23 (0s 023ms), Data (hex): 0x00 0x00 0x80 0x3f 0x00 0x00 0x00 0x40 0x00 0x00 0x40 0x40)G",
+    R"G(back_id=764726217746804996)G",
+    R"G(back_disp={Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_B, GOLD_EP_A], Timestamp: 23 (0s 023ms), Data: (1.00000000, 2.00000000, 3.00000000)})G",
+    R"G(wire_id=764726217746804996)G",
+    R"G(END)G",
+    R"G(CASE contract_explicit_endpoint)G",
+    R"G(frame=2cb6bfbd1cacaddeef04b3fbad3d03024103170100000000803f000000400000404023a3d3cd)G",
+    R"G(id=9779760333514466133)G",
+    R"G(wire=34)G",
+    R"G(hdr=12)G",
+    R"G(disp={Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_C], Timestamp: 23 (0s 023ms), Data: (1.00000000, 2.00000000, 3.00000000)})G",
+    R"G(hexs=Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_C], Timestamp: 23 (0s 023ms), Data (hex): 0x00 0x00 0x80 0x3f 0x00 0x00 0x00 0x40 0x00 0x00 0x40 0x40)G",
+    R"G(back_id=9779760333514466133)G",
+    R"G(back_disp={Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_C], Timestamp: 23 (0s 023ms), Data: (1.00000000, 2.00000000, 3.00000000)})G",
+    R"G(wire_id=9779760333514466133)G",
+    R"G(END)G",
+    R"G(CASE frozen_reliable_ack)G",
+    R"G(frame=0c01daaea28d0b14034402025f43929e12bbfca728eb53de626f4241fea18edf9234d2090041d4d7d6632a9c84800710)G",
+    R"G(id=4951637003895790851)G",
+    R"G(wire=48)G",
+    R"G(hdr=15)G",
+    R"G(disp={Type: SEDSNET_RELIABLE_ACK, Data Size: 8, Sender: E2EACK:GOLD_GS, Endpoints: [SEDSNET_ERROR], Timestamp: 1791737696510 (2026-10-11 16:54:56.510Z), Data: (3621011712, 2620023766)})G",
+    R"G(hexs=Type: SEDSNET_RELIABLE_ACK, Data Size: 8, Sender: E2EACK:GOLD_GS, Endpoints: [SEDSNET_ERROR], Timestamp: 1791737696510 (2026-10-11 16:54:56.510Z), Data (hex): 0x00 0x41 0xd4 0xd7 0xd6 0x63 0x2a 0x9c)G",
+    R"G(back_id=4951637003895790851)G",
+    R"G(back_disp={Type: SEDSNET_RELIABLE_ACK, Data Size: 8, Sender: E2EACK:GOLD_GS, Endpoints: [SEDSNET_ERROR], Timestamp: 1791737696510 (2026-10-11 16:54:56.510Z), Data: (3621011712, 2620023766)})G",
+    R"G(wire_id=4951637003895790851)G",
+    R"G(END)G",
+    R"G(CASE frozen_discovery_schema)G",
+    R"G(frame=2e0adad99ee502c9011b070e030100000000000000ffffffffffffffff2a00000000000000d2090780010203993c7741)G",
+    R"G(id=687619691890217441)G",
+    R"G(wire=48)G",
+    R"G(hdr=10)G",
+    R"G(disp=Type: SEDSNET_DISCOVERY_SCHEMA, Data Size: 3, Sender: GOLD_PEER, Endpoints: [SEDSNET_DISCOVERY], Timestamp: 1234 (1s 234ms), Data (hex): 0x01 0x02 0x03)G",
+    R"G(hexs=Type: SEDSNET_DISCOVERY_SCHEMA, Data Size: 3, Sender: GOLD_PEER, Endpoints: [SEDSNET_DISCOVERY], Timestamp: 1234 (1s 234ms), Data (hex): 0x01 0x02 0x03)G",
+    R"G(back_id=687619691890217441)G",
+    R"G(back_disp=Type: SEDSNET_DISCOVERY_SCHEMA, Data Size: 3, Sender: GOLD_PEER, Endpoints: [SEDSNET_DISCOVERY], Timestamp: 1234 (1s 234ms), Data (hex): 0x01 0x02 0x03)G",
+    R"G(wire_id=687619691890217441)G",
+    R"G(END)G",
+    R"G(CASE discovery_uncompressed)G",
+    R"G(frame=020a96c5b28e0c7b80414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141ac7b686c)G",
+    R"G(id=3846539470250805284)G",
+    R"G(wire=313)G",
+    R"G(hdr=8)G",
+    R"G(disp={Type: SEDSNET_DISCOVERY_SCHEMA, Data Size: 300, Sender: GOLD_HOST, Endpoints: [SEDSNET_DISCOVERY], Timestamp: 123 (0s 123ms), Data: (65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65)})G",
+    R"G(hexs=Type: SEDSNET_DISCOVERY_SCHEMA, Data Size: 300, Sender: GOLD_HOST, Endpoints: [SEDSNET_DISCOVERY], Timestamp: 123 (0s 123ms), Data (hex): 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41 0x41)G",
+    R"G(back_id=3846539470250805284)G",
+    R"G(back_disp={Type: SEDSNET_DISCOVERY_SCHEMA, Data Size: 300, Sender: GOLD_HOST, Endpoints: [SEDSNET_DISCOVERY], Timestamp: 123 (0s 123ms), Data: (65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65)})G",
+    R"G(wire_id=3846539470250805284)G",
+    R"G(END)G",
+    R"G(CASE ack_only)G",
+    R"G(frame=42d6e89425d8b7c6ad0a00b96009075b497ab9)G",
+    R"G(back_err=Unpack("reliable control frame"))G",
+    R"G(wire_id_err=Unpack("reliable control frame"))G",
+    R"G(END)G",
+    R"G(CASE ack_only_zero)G",
+    R"G(frame=42d6e89425acaddeef040000090017f73efd)G",
+    R"G(back_err=Unpack("reliable control frame"))G",
+    R"G(wire_id_err=Unpack("reliable control frame"))G",
+    R"G(END)G",
+    R"G(CASE ack_only_big)G",
+    R"G(frame=4200acaddeef0400ffffffffffffffffff0109ffffffff0fb16bbef4)G",
+    R"G(back_err=Unpack("reliable control frame"))G",
+    R"G(wire_id_err=Unpack("reliable control frame"))G",
+    R"G(END)G",
+    R"G(REWRITE inplace_same_len=Ok(true))G",
+    R"G(CASE rewrite_inplace)G",
+    R"G(frame=2ad6e89425acaddeef04d981ae4d140906020000010000000200000040abd20a)G",
+    R"G(back_id=8536513845941358534)G",
+    R"G(back_disp={Type: GOLD_REL, Data Size: 8, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 20 (0s 020ms), Data: (1, 2)})G",
+    R"G(wire_id=8536513845941358534)G",
+    R"G(END)G",
+    R"G(REWRITE inplace_grow=Err(Unpack("reliable header rewrite changes wire size")))G",
+    R"G(CASE rewrite_inplace_grow)G",
+    R"G(frame=2ad6e89425acaddeef04d981ae4d1409040100000100000002000000de530b7f)G",
+    R"G(back_id=8536513845941358534)G",
+    R"G(back_disp={Type: GOLD_REL, Data Size: 8, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 20 (0s 020ms), Data: (1, 2)})G",
+    R"G(wire_id=8536513845941358534)G",
+    R"G(END)G",
+    R"G(CASE rewrite_owned_grow)G",
+    R"G(frame=2ad6e89425acaddeef04d981ae4d14090cac02ab0200000100000002000000ce279049)G",
+    R"G(back_id=8536513845941358534)G",
+    R"G(back_disp={Type: GOLD_REL, Data Size: 8, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 20 (0s 020ms), Data: (1, 2)})G",
+    R"G(wire_id=8536513845941358534)G",
+    R"G(END)G",
+    R"G(OWNED some=true)G",
+    R"G(CASE rewrite_owned_unseq)G",
+    R"G(frame=2ad6e89425acaddeef04d981ae4d14098000000100000002000000862f9e85)G",
+    R"G(back_id=8536513845941358534)G",
+    R"G(back_disp={Type: GOLD_REL, Data Size: 8, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 20 (0s 020ms), Data: (1, 2)})G",
+    R"G(wire_id=8536513845941358534)G",
+    R"G(END)G",
+    R"G(OWNED some=true)G",
+    R"G(OWNED plain some=false)G",
+    R"G(ORIGIN some=true)G",
+    R"G(CASE with_origin)G",
+    R"G(frame=2ad6e89425acaddeef04d981ae4d14090401050009000100000002000000d1db1f0c)G",
+    R"G(back_id=8536513845941358534)G",
+    R"G(back_disp={Type: GOLD_REL, Data Size: 8, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 20 (0s 020ms), Data: (1, 2)})G",
+    R"G(wire_id=8536513845941358534)G",
+    R"G(END)G",
+    R"G(ORIGIN2 some=true)G",
+    R"G(CASE with_origin_again)G",
+    R"G(frame=2ad6e89425acaddeef04d981ae4d140904012c01900101000000020000001852cc62)G",
+    R"G(back_id=8536513845941358534)G",
+    R"G(back_disp={Type: GOLD_REL, Data Size: 8, Sender: GOLD_GS, Endpoints: [GOLD_EP_A], Timestamp: 20 (0s 020ms), Data: (1, 2)})G",
+    R"G(wire_id=8536513845941358534)G",
+    R"G(END)G",
+    R"G(ORIGIN plain some=true)G",
+    R"G(CASE with_origin_plain)G",
+    R"G(frame=40b6bfbd1cacaddeef0402a0f8ad35d981ae4d17010001000000803f000000400000404036a06cee)G",
+    R"G(back_id=13124251513541794672)G",
+    R"G(back_disp={Type: GOLD_F32, Data Size: 12, Sender: GOLD_GS, Endpoints: [GOLD_EP_B, GOLD_EP_A], Timestamp: 23 (0s 023ms), Data: (1.00000000, 2.00000000, 3.00000000)})G",
+    R"G(wire_id=13124251513541794672)G",
+    R"G(END)G",
+    R"G(ORIGIN control some=false)G",
+};
+// clang-format on
+
+using namespace sedsnet;
+using namespace sedsnet::wire_format;
+using sedsnet::test::hex;
+
+class Emitter {
+public:
+    std::vector<std::string> lines;
+
+    void line(std::string s) { lines.push_back(std::move(s)); }
+
+    void pkt(const std::string& name, const Packet& p, std::span<const uint8_t> frame) {
+        line("CASE " + name);
+        line("frame=" + hex(frame));
+        line("id=" + std::to_string(p.packet_id()));
+        line("wire=" + std::to_string(packet_wire_size(p)));
+        line("hdr=" + std::to_string(header_size_bytes(p)));
+        line("disp=" + p.to_string());
+        line("hexs=" + p.to_hex_string());
+        tail(frame);
+    }
+
+    void frame_only(const std::string& name, std::span<const uint8_t> frame) {
+        line("CASE " + name);
+        line("frame=" + hex(frame));
+        tail(frame);
+    }
+
+private:
+    void tail(std::span<const uint8_t> frame) {
+        auto back = unpack_packet(frame);
+        if (back.is_ok()) {
+            line("back_id=" + std::to_string(back.value().packet_id()));
+            line("back_disp=" + back.value().to_string());
+        } else {
+            line("back_err=" + back.error().to_string());
+        }
+        auto id = packet_id_from_wire(frame);
+        if (id.is_ok()) {
+            line("wire_id=" + std::to_string(id.value()));
+        } else {
+            line("wire_id_err=" + id.error().to_string());
+        }
+        line("END");
+    }
+};
+
+template <class T>
+SharedBytes le(std::initializer_list<T> vals) {
+    std::vector<uint8_t> out;
+    for (T v : vals) {
+        uint8_t b[le_width_v<T>];
+        write_le<T>(v, b);
+        out.insert(out.end(), b, b + le_width_v<T>);
+    }
+    return SharedBytes::from_vector(std::move(out));
+}
+
+SharedBytes bytes(std::vector<uint8_t> v) { return SharedBytes::from_vector(std::move(v)); }
+SharedBytes str_bytes(std::string_view s) {
+    return SharedBytes::copy_from(std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(s.data()), s.size()));
+}
+
+Packet mk(DataType ty, std::initializer_list<DataEndpoint> eps, std::string_view sender, uint64_t ts, uint16_t nonce,
+          SharedBytes p) {
+    std::vector<DataEndpoint> e(eps);
+    auto r = Packet::new_with_nonce(ty, e, sender, ts, nonce, std::move(p));
+    if (r.is_err()) {
+        ADD_FAILURE() << "new_with_nonce failed: " << r.error().to_string();
+        return Packet();
+    }
+    return r.value();
+}
+
+Packet mk_span(DataType ty, std::span<const DataEndpoint> eps, std::string_view sender, uint64_t ts, uint16_t nonce,
+               SharedBytes p) {
+    auto r = Packet::new_with_nonce(ty, eps, sender, ts, nonce, std::move(p));
+    if (r.is_err()) {
+        ADD_FAILURE() << "new_with_nonce failed: " << r.error().to_string();
+        return Packet();
+    }
+    return r.value();
+}
+
+template <class T>
+std::string debug_result(const Result<T>& r) {
+    if (r.is_err()) return "Err(" + r.error().to_string() + ")";
+    if constexpr (std::is_same_v<T, bool>) return std::string("Ok(") + (r.value() ? "true" : "false") + ")";
+    return "Ok(?)";
+}
+
+std::span<const uint8_t> opt_span(const std::optional<SharedBytes>& o) {
+    return o ? o->span() : std::span<const uint8_t>();
+}
+
+std::vector<std::string> build_golden() {
+    Emitter em;
+    using C = MessageClass;
+    using D = MessageDataType;
+    auto none = ReliableMode::None;
+    auto ep = [](const char* name) { return config::register_endpoint(name, false).value(); };
+    DataEndpoint ea = ep("GOLD_EP_A"), eb = ep("GOLD_EP_B"), ec = ep("GOLD_EP_C");
+    auto reg = [](const char* name, MessageElement el, std::initializer_list<DataEndpoint> eps, ReliableMode rel,
+                  uint8_t prio) {
+        std::vector<DataEndpoint> e(eps);
+        auto r = config::register_data_type(name, el, e, rel, prio);
+        if (r.is_err()) ADD_FAILURE() << "register " << name << ": " << r.error().to_string();
+        return r.is_ok() ? r.value() : DataType();
+    };
+    auto St = MessageElement::Static;
+    auto Dy = MessageElement::Dynamic;
+    DataType t_f32 = reg("GOLD_F32", St(3, D::Float32, C::Data), {ea, eb}, none, 0);
+    DataType t_f64 = reg("GOLD_F64", St(2, D::Float64, C::Data), {ea}, none, 0);
+    DataType t_u8 = reg("GOLD_U8DYN", Dy(D::UInt8, C::Data), {eb}, none, 0);
+    DataType t_str = reg("GOLD_STR", Dy(D::String, C::Data), {ea}, none, 0);
+    DataType t_bin = reg("GOLD_BIN", Dy(D::Binary, C::Data), {ec}, none, 0);
+    DataType t_err = reg("GOLD_ERRSTR", Dy(D::String, C::Error), {ea}, none, 0);
+    DataType t_rel = reg("GOLD_REL", St(2, D::UInt32, C::Data), {ea}, ReliableMode::Ordered, 5);
+    DataType t_relu = reg("GOLD_RELU", Dy(D::UInt16, C::Warning), {eb}, ReliableMode::Unordered, 1);
+    DataType t_i128 = reg("GOLD_I128", St(2, D::Int128, C::Data), {ea}, none, 0);
+    DataType t_u128 = reg("GOLD_U128", St(1, D::UInt128, C::Data), {ea}, none, 0);
+    DataType t_bool = reg("GOLD_BOOL", St(4, D::Bool, C::Data), {ea}, none, 0);
+    DataType t_i16 = reg("GOLD_I16", St(3, D::Int16, C::Warning), {ea}, none, 0);
+    DataType t_i64 = reg("GOLD_I64DYN", Dy(D::Int64, C::Data), {ea}, none, 0);
+    DataType t_u64 = reg("GOLD_U64", St(1, D::UInt64, C::Data), {ea, eb, ec}, none, 0);
+    DataType t_i8 = reg("GOLD_I8", St(2, D::Int8, C::Data), {eb}, none, 0);
+    DataType t_u16 = reg("GOLD_U16", St(2, D::UInt16, C::Data), {eb}, none, 0);
+    DataType t_u32 = reg("GOLD_U32", St(2, D::UInt32, C::Data), {eb}, none, 0);
+    DataType t_i32 = reg("GOLD_I32", St(2, D::Int32, C::Data), {eb}, none, 0);
+    DataType t_nod = reg("GOLD_NODATA", St(0, D::NoData, C::Data), {ea}, none, 0);
+    em.line("TYPES f32=" + std::to_string(t_f32.value) + " f64=" + std::to_string(t_f64.value) +
+            " rel=" + std::to_string(t_rel.value) + " ea=" + std::to_string(ea.value) +
+            " eb=" + std::to_string(eb.value) + " ec=" + std::to_string(ec.value));
+
+    auto f32le = [](std::initializer_list<float> v) { return le<float>(v); };
+    auto f64le = [](std::initializer_list<double> v) { return le<double>(v); };
+    constexpr float fnan = std::numeric_limits<float>::quiet_NaN();
+    constexpr float finf = std::numeric_limits<float>::infinity();
+    constexpr double dnan = std::numeric_limits<double>::quiet_NaN();
+    constexpr double dinf = std::numeric_limits<double>::infinity();
+
+    // --- endpoints / nonce / epoch ---
+    Packet p = mk(t_f32, {ea, eb}, "GOLD_GS", 1000, 0, f32le({1.0f, -2.5f, 0.1f}));
+    em.pkt("f32_schema_default", p, pack_packet(p));
+    p = mk(t_f32, {ea}, "GOLD_GS", 1000, 5, f32le({1.0f, -2.5f, 0.1f}));
+    em.pkt("f32_one_endpoint_nonce5", p, pack_packet(p));
+    p = mk(t_f32, {eb, ea, eb}, "GOLD_GS", 1000, 16383, f32le({3.25f, 0.0f, -0.0f}));
+    em.pkt("f32_unsorted_dup_endpoints", p, pack_packet(p));
+    p = mk(t_f32, {ec}, "GOLD_FC", 59'999, 300,
+           f32le({std::numeric_limits<float>::max(), std::numeric_limits<float>::min(), 1e-10f}));
+    em.pkt("f32_foreign_endpoint", p, pack_packet(p));
+    p = mk(t_f32, {ec, ea, eb}, "GOLD_FC", 61'001, 65535, f32le({fnan, finf, -finf}));
+    em.pkt("f32_many_endpoints_nan_inf", p, pack_packet(p));
+    for (uint16_t epoch : {uint16_t{1}, uint16_t{127}, uint16_t{128}, uint16_t{65534}}) {
+        p = mk(t_f32, {ea, eb}, "GOLD_GS", 7'200'123, 2, f32le({0.5f, 1.5f, 2.5f})).with_time_epoch(epoch);
+        em.pkt("f32_epoch_" + std::to_string(epoch), p, pack_packet(p));
+    }
+    // --- floats and precision ---
+    p = mk(t_f64, {ea}, "GOLD_GS", 1'793'000'000'000, 0, f64le({0.125, 2.5}));
+    em.pkt("f64_ties_p8", p, pack_packet(p));
+    p = mk(t_f64, {ea}, "GOLD_GS", 1'793'000'000'001, 1, f64le({-0.0, dnan}));
+    em.pkt("f64_negzero_nan", p, pack_packet(p));
+    p = mk(t_f64, {ea}, "GOLD_GS", 1'793'000'000'002, 1, f64le({1e300, 123456789.123456789}));
+    em.pkt("f64_large", p, pack_packet(p));
+    p = mk(t_f64, {ea}, "GOLD_GS", 1'793'000'000'003, 1, f64le({-dinf, 5e-324}));
+    em.pkt("f64_neginf_denorm", p, pack_packet(p));
+    auto base = config::runtime_tuning_config();
+    for (size_t prec : {size_t{2}, size_t{0}, size_t{1}, size_t{20}}) {
+        auto cfg = base;
+        cfg.string_precision = prec;
+        EXPECT_TRUE(config::set_runtime_tuning_config(cfg).is_ok());
+        std::string ps = std::to_string(prec);
+        p = mk(t_f64, {ea}, "GOLD_GS", 5000, 0, f64le({0.125, 0.375}));
+        em.pkt("f64_p" + ps + "_a", p, pack_packet(p));
+        p = mk(t_f64, {ea}, "GOLD_GS", 5000, 0, f64le({2.5, 3.5}));
+        em.pkt("f64_p" + ps + "_b", p, pack_packet(p));
+        p = mk(t_f64, {ea}, "GOLD_GS", 5000, 0, f64le({-0.5, 0.05}));
+        em.pkt("f64_p" + ps + "_c", p, pack_packet(p));
+        p = mk(t_f32, {ea, eb}, "GOLD_GS", 5000, 0, f32le({0.125f, 2.675f, 1.5f}));
+        em.pkt("f32_p" + ps, p, pack_packet(p));
+        p = mk(t_f32, {ea, eb}, "GOLD_GS", 5000, 0, f32le({0.5f, -1.5f, 0.1f}));
+        em.pkt("f32_p" + ps + "_b", p, pack_packet(p));
+    }
+    EXPECT_TRUE(config::set_runtime_tuning_config(base).is_ok());
+    // --- integers ---
+    p = mk(t_i128, {ea}, "GOLD_GS", 1, 0, le<i128>({i128{0, INT64_MIN}, i128{UINT64_MAX, INT64_MAX}}));
+    em.pkt("i128", p, pack_packet(p));
+    p = mk(t_u128, {ea}, "GOLD_GS", 1, 0, le<u128>({u128{UINT64_MAX, UINT64_MAX}}));
+    em.pkt("u128", p, pack_packet(p));
+    p = mk(t_bool, {ea}, "GOLD_GS", 2, 0, bytes({1, 0, 1, 1}));
+    em.pkt("bool", p, pack_packet(p));
+    p = mk(t_i16, {ea}, "GOLD_GS", 3, 0, le<int16_t>({-1, 32767, -32768}));
+    em.pkt("i16_warning", p, pack_packet(p));
+    p = mk(t_i64, {ea}, "GOLD_GS", 4, 0, le<int64_t>({INT64_MIN, 0, INT64_MAX}));
+    em.pkt("i64_dyn", p, pack_packet(p));
+    p = mk(t_u64, {ea, eb, ec}, "GOLD_GS", UINT64_MAX, 0, le<uint64_t>({UINT64_MAX}));
+    em.pkt("u64_max_ts", p, pack_packet(p));
+    p = mk(t_i8, {eb}, "GOLD_GS", 3'600'000, 0, le<int8_t>({-128, 127}));
+    em.pkt("i8", p, pack_packet(p));
+    p = mk(t_u16, {eb}, "GOLD_GS", 3'599'999, 0, le<uint16_t>({0, 65535}));
+    em.pkt("u16", p, pack_packet(p));
+    p = mk(t_u32, {eb}, "GOLD_GS", 999'999'999'999, 0, le<uint32_t>({1, UINT32_MAX}));
+    em.pkt("u32", p, pack_packet(p));
+    p = mk(t_i32, {eb}, "GOLD_GS", 1'000'000'000'000, 0, le<int32_t>({INT32_MIN, -7}));
+    em.pkt("i32", p, pack_packet(p));
+    p = mk(t_nod, {ea}, "GOLD_GS", 10, 0, bytes({}));
+    em.pkt("nodata", p, pack_packet(p));
+    // --- dynamic / compressible ---
+    p = mk(t_u8, {eb}, "GOLD_GS", 11, 0, bytes({}));
+    em.pkt("u8_empty", p, pack_packet(p));
+    {
+        std::vector<uint8_t> v;
+        for (uint32_t i = 0; i < 200; ++i) v.push_back(static_cast<uint8_t>(i % 7));
+        p = mk(t_u8, {eb}, "GOLD_GS", 12, 3, bytes(v));
+        em.pkt("u8_200_compressible", p, pack_packet(p));
+        v.clear();
+        for (uint32_t i = 0; i < 128; ++i) v.push_back(static_cast<uint8_t>(i % 3));
+        p = mk(t_u8, {eb}, "GOLD_GS", 12, 4, bytes(v));
+        em.pkt("u8_128_threshold", p, pack_packet(p));
+        v.clear();
+        for (uint32_t i = 0; i < 129; ++i) v.push_back(static_cast<uint8_t>(i % 3));
+        p = mk(t_u8, {eb}, "GOLD_GS", 12, 4, bytes(v));
+        em.pkt("u8_129", p, pack_packet(p));
+        v.clear();
+        for (uint32_t i = 0; i < 300; ++i) v.push_back(static_cast<uint8_t>((i * 2654435761u) >> 13));
+        p = mk(t_u8, {eb}, "GOLD_GS", 12, 5, bytes(v));
+        em.pkt("u8_300_incompressible", p, pack_packet(p));
+    }
+    p = mk(t_str, {ea}, "GOLD_GS", 13, 0, str_bytes("hello"));
+    em.pkt("str_hello", p, pack_packet(p));
+    p = mk(t_str, {ea}, "GOLD_GS", 13, 1, str_bytes(std::string_view("nul\0\0", 5)));
+    em.pkt("str_trailing_nul", p, pack_packet(p));
+    {
+        std::string s;
+        for (int i = 0; i < 100; ++i) s += "abc";
+        p = mk(t_str, {ea}, "GOLD_LONG_PREFIX_SENDER", 14, 0, str_bytes(s));
+        em.pkt("str_300_compressible", p, pack_packet(p));
+    }
+    p = mk(t_str, {ea}, "GOLD_GS", 13, 2, str_bytes("h\xc3\xa9llo \xe2\x9c\x93"));
+    em.pkt("str_utf8", p, pack_packet(p));
+    p = mk(t_bin, {ec}, "GOLD_GS", 15, 0, bytes({0xde, 0xad, 0xbe, 0xef}));
+    em.pkt("bin_small", p, pack_packet(p));
+    {
+        std::vector<uint8_t> v;
+        for (uint32_t i = 0; i < 500; ++i) v.push_back(static_cast<uint8_t>(i / 50));
+        p = mk(t_bin, {ec}, "GOLD_GS", 16, 9, bytes(v));
+        em.pkt("bin_500_compressible", p, pack_packet(p));
+    }
+    p = mk(t_err, {ea}, "GOLD_GS", 17, 0, str_bytes("bad thing"));
+    em.pkt("err_class_string", p, pack_packet(p));
+    auto te_eps = message_meta(DataType::TELEMETRY_ERROR).endpoints;
+    p = mk_span(DataType::TELEMETRY_ERROR, te_eps.span(), "GOLD_GS", 18, 0, str_bytes("boom"));
+    em.pkt("telemetry_error_type0", p, pack_packet(p));
+    p = mk(DataType::TELEMETRY_ERROR, {DataEndpoint::TELEMETRY_ERROR, ea}, "GOLD_GS", 18, 3, str_bytes("boom2"));
+    em.pkt("telemetry_error_explicit", p, pack_packet(p));
+    p = mk_span(DataType::TELEMETRY_ERROR, te_eps.span(), "GOLD_GS", 19, 0, bytes(std::vector<uint8_t>(4096, 'A')));
+    em.pkt("telemetry_error_4096", p, pack_packet(p));
+    DataEndpoint ts_ep = message_meta(DataType::TIME_SYNC_ANNOUNCE).endpoints_ref()[0];
+    p = mk(DataType::TIME_SYNC_ANNOUNCE, {ts_ep}, "GOLD_GS", 1'793'000'000'000, 77, le<uint64_t>({5, 6}));
+    em.pkt("timesync_announce", p, pack_packet(p));
+    p = p.with_time_epoch(300);
+    em.pkt("timesync_announce_epoch300", p, pack_packet(p));
+
+    // --- reliable ---
+    Packet rp = mk(t_rel, {ea}, "GOLD_GS", 20, 0, le<uint32_t>({1, 2}));
+    em.pkt("rel_default_unsequenced", rp, pack_packet(rp));
+    Packet rp9 = mk(t_rel, {ea}, "GOLD_GS", 20, 9, le<uint32_t>({1, 2}));
+    em.pkt("rel_default_nonce9", rp9, pack_packet(rp9));
+    const ReliableHeader hdrs[] = {
+        {0, 1, 0},
+        {RELIABLE_FLAG_UNORDERED, 300, 299},
+        {0, 0, 5},
+        {0, UINT32_MAX, UINT32_MAX},
+        {RELIABLE_FLAG_UNSEQUENCED, 0, 0},
+        {RELIABLE_FLAG_UNSEQUENCED | RELIABLE_FLAG_UNORDERED, 7, 0},
+    };
+    for (size_t i = 0; i < std::size(hdrs); ++i) {
+        em.pkt("rel_hdr_" + std::to_string(i), rp9, pack_packet_with_reliable(rp9, hdrs[i]));
+    }
+    Packet ro = rp9;
+    ro.set_reliable_origin(ReliableOrigin{3, 7});
+    em.pkt("rel_origin_default", ro, pack_packet(ro));
+    em.pkt("rel_origin_seq42", ro, pack_packet_with_reliable(ro, ReliableHeader{0, 42, 41}));
+    Packet ro2 = rp9;
+    ro2.set_reliable_origin(ReliableOrigin{0xffff, 0xfffe});
+    em.pkt("rel_origin_max", ro2, pack_packet(ro2));
+    Packet po = mk(t_f32, {ea, eb}, "GOLD_GS", 21, 0, f32le({1.0f, 2.0f, 3.0f}));
+    po.set_reliable_origin(ReliableOrigin{2, 1});
+    em.pkt("plain_with_origin", po, pack_packet(po));
+    Packet ru = mk(t_relu, {eb}, "GOLD_GS", 22, 0, le<uint16_t>({1, 2, 3}));
+    em.pkt("relu_warning", ru, pack_packet(ru));
+    em.pkt("relu_hdr", ru, pack_packet_with_reliable(ru, ReliableHeader{RELIABLE_FLAG_UNORDERED, 128, 127}));
+
+    // --- wire contracts ---
+    const MessageElement shape = St(3, D::Float32, C::Data);
+    auto contract = [](const Packet& pk, std::optional<ReliableHeader> rel, std::optional<MessageElement> sh,
+                       std::vector<uint64_t> targets) {
+        auto r = pack_packet_with_wire_contract(pk, rel, sh, targets);
+        if (r.is_err()) {
+            ADD_FAILURE() << "pack_packet_with_wire_contract: " << r.error().to_string();
+            return SharedBytes();
+        }
+        return r.value();
+    };
+    Packet cp = mk(t_f32, {ea, eb}, "GOLD_GS", 23, 0, f32le({1.0f, 2.0f, 3.0f}));
+    em.pkt("contract_shape_only", cp, contract(cp, std::nullopt, shape, {}));
+    em.pkt("contract_targets_only", cp, contract(cp, std::nullopt, std::nullopt, {1, UINT64_MAX}));
+    em.pkt("contract_dyn_shape_targets", cp,
+           contract(cp, std::nullopt, Dy(D::Float32, C::Warning), {0x0102030405060708ULL}));
+    em.pkt("contract_with_reliable", cp, contract(cp, ReliableHeader{0, 3, 2}, shape, {9}));
+    em.pkt("contract_reliable_type", rp9,
+           contract(rp9, ReliableHeader{0, 3, 2}, St(2, D::UInt32, C::Data), {9, 10}));
+    Packet ce = cp.with_time_epoch(4);
+    em.pkt("contract_epoch", ce, contract(ce, std::nullopt, shape, {5}));
+    Packet cx = mk(t_f32, {ec}, "GOLD_GS", 23, 1, f32le({1.0f, 2.0f, 3.0f}));
+    em.pkt("contract_explicit_endpoint", cx, contract(cx, std::nullopt, shape, {}));
+    {
+        auto ack_eps = message_meta(DataType::RELIABLE_ACK).endpoints;
+        auto r = Packet::new_with_wire_contract(DataType::RELIABLE_ACK, ack_eps.span(), "E2EACK:GOLD_GS", 1791737696510,
+                                                1234, le<uint64_t>({0x9c2a63d6d7d44100ULL}),
+                                                St(2, D::UInt32, C::Data),
+                                                SharedSlice<uint64_t>::copy_from({0xa7fcbb129e92435fULL,
+                                                                                  0x41426f62de53eb28ULL}));
+        EXPECT_TRUE(r.is_ok());
+        if (r.is_ok()) em.pkt("frozen_reliable_ack", r.value(), pack_packet(r.value()));
+    }
+    {
+        std::vector<DataEndpoint> d{DataEndpoint::DISCOVERY};
+        auto r = Packet::new_with_wire_contract(DataType::DISCOVERY_SCHEMA, d, "GOLD_PEER", 1234, 7, bytes({1, 2, 3}),
+                                                Dy(D::Binary, C::Data),
+                                                SharedSlice<uint64_t>::copy_from({1ULL, UINT64_MAX, 42ULL}));
+        EXPECT_TRUE(r.is_ok());
+        if (r.is_ok()) em.pkt("frozen_discovery_schema", r.value(), pack_packet(r.value()));
+    }
+    Packet big = mk(DataType::DISCOVERY_SCHEMA, {DataEndpoint::DISCOVERY}, "GOLD_HOST", 123, 0,
+                    bytes(std::vector<uint8_t>(300, 'A')));
+    em.pkt("discovery_uncompressed", big, pack_packet(big));
+
+    // --- ACK-only and rewrites ---
+    em.frame_only("ack_only", pack_reliable_ack("GOLD_NODE", t_rel, 12345, 7));
+    em.frame_only("ack_only_zero", pack_reliable_ack("GOLD_GS", t_rel, 0, 0));
+    em.frame_only("ack_only_big", pack_reliable_ack("GOLD_GS", DataType::TELEMETRY_ERROR, UINT64_MAX, UINT32_MAX));
+    SharedBytes base_frame = pack_packet_with_reliable(rp9, ReliableHeader{0, 1, 0});
+    {
+        std::vector<uint8_t> buf(base_frame.begin(), base_frame.end());
+        auto r = rewrite_reliable_header(buf, RELIABLE_FLAG_UNORDERED, 2, 0);
+        em.line("REWRITE inplace_same_len=" + debug_result(r));
+        em.frame_only("rewrite_inplace", buf);
+    }
+    {
+        std::vector<uint8_t> buf(base_frame.begin(), base_frame.end());
+        auto r = rewrite_reliable_header(buf, 0, 300, 299);
+        em.line("REWRITE inplace_grow=" + debug_result(r));
+        em.frame_only("rewrite_inplace_grow", buf);
+    }
+    auto some = [](bool b) { return std::string(b ? "true" : "false"); };
+    {
+        auto o = rewrite_reliable_header_owned(base_frame, 0, 300, 299);
+        EXPECT_TRUE(o.is_ok());
+        em.frame_only("rewrite_owned_grow", opt_span(o.value()));
+        em.line("OWNED some=" + some(o.value().has_value()));
+        o = rewrite_reliable_header_owned(base_frame, RELIABLE_FLAG_UNSEQUENCED, 0, 0);
+        EXPECT_TRUE(o.is_ok());
+        em.frame_only("rewrite_owned_unseq", opt_span(o.value()));
+        em.line("OWNED some=" + some(o.value().has_value()));
+    }
+    SharedBytes plain = pack_packet(cp);
+    {
+        auto o = rewrite_reliable_header_owned(plain, 0, 1, 0);
+        EXPECT_TRUE(o.is_ok());
+        em.line("OWNED plain some=" + some(o.value().has_value()));
+    }
+    {
+        auto o = with_reliable_origin(base_frame, ReliableOrigin{5, 9});
+        EXPECT_TRUE(o.is_ok());
+        em.line("ORIGIN some=" + some(o.value().has_value()));
+        em.frame_only("with_origin", opt_span(o.value()));
+        auto o2 = with_reliable_origin(opt_span(o.value()), ReliableOrigin{300, 400});
+        EXPECT_TRUE(o2.is_ok());
+        em.line("ORIGIN2 some=" + some(o2.value().has_value()));
+        em.frame_only("with_origin_again", opt_span(o2.value()));
+        auto o3 = with_reliable_origin(plain, ReliableOrigin{1, 1});
+        EXPECT_TRUE(o3.is_ok());
+        em.line("ORIGIN plain some=" + some(o3.value().has_value()));
+        em.frame_only("with_origin_plain", opt_span(o3.value()));
+        SharedBytes ts_frame =
+            pack_packet(mk(DataType::TIME_SYNC_ANNOUNCE, {ts_ep}, "GOLD_GS", 5, 1, le<uint64_t>({5, 6})));
+        auto o4 = with_reliable_origin(ts_frame, ReliableOrigin{1, 1});
+        EXPECT_TRUE(o4.is_ok());
+        em.line("ORIGIN control some=" + some(o4.value().has_value()));
+    }
+    return em.lines;
+}
+
+// Std only, as upstream: sender names come from the hosted wire address book
+// (embedded builds report `@addr:N`) and the hosted registry supports removal.
+#if SEDSNET_FEATURE_STD
+TEST(WireGolden, MatchesUpstreamBytesIdentityAndDisplay) {
+    std::vector<std::string> actual = build_golden();
+    const size_t expected_count = std::size(kGoldenLines);
+    std::string current_case;
+    size_t mismatches = 0;
+    for (size_t i = 0; i < std::max(expected_count, actual.size()); ++i) {
+        std::string want = i < expected_count ? kGoldenLines[i] : "<missing>";
+        std::string got = i < actual.size() ? actual[i] : "<missing>";
+        if (want.rfind("CASE ", 0) == 0) current_case = want.substr(5);
+        if (want != got) {
+            ++mismatches;
+            if (mismatches <= 60) {
+                ADD_FAILURE() << "case " << current_case << " line " << i << "\n  want: " << want.substr(0, 600)
+                              << "\n  got:  " << got.substr(0, 600);
+            }
+        }
+    }
+    EXPECT_EQ(actual.size(), expected_count);
+    EXPECT_EQ(mismatches, 0u);
+}
+#endif
+
+// ===========================================================================
+// Mutation golden: decode results of mutated upstream frames.
+//
+// The same scratch test also took 24 of the frames above and, for each,
+// recorded what the decoders return for the frame itself, a bad CRC, raw
+// prefixes, every truncation of the frame data (CRC recomputed), every data
+// byte XORed with 0x01, 0x80 and 0xff (CRC recomputed) and one appended
+// byte: `unpack_packet`, `peek_envelope`, `packet_id_from_wire`,
+// `peek_frame_info`, `peek_routing_frame_info` (+ `plain_packet_id` /
+// `framed_packet_id`) and `scheduling_type`. tests/unit/data/
+// wire_mutation_golden.txt keeps the frame hex, the full description of the
+// unmutated frame, and an FNV-1a 64 digest of the description of every
+// mutation (the full C++ text is printed on mismatch).
+// ===========================================================================
+
+std::string eps_str(std::span<const DataEndpoint> eps) {
+    std::string out;
+    for (size_t i = 0; i < eps.size(); ++i) {
+        if (i) out += ",";
+        out += std::to_string(eps[i].value);
+    }
+    return out;
+}
+
+std::string debug_shape(const std::optional<MessageElement>& e) {
+    return e ? "Some(" + e->debug_string() + ")" : "None";
+}
+
+template <class T>
+std::string debug_opt_num(const std::optional<T>& v) {
+    return v ? "Some(" + std::to_string(*v) + ")" : "None";
+}
+
+std::string describe(std::span<const uint8_t> frame) {
+    std::string out;
+    auto u = unpack_packet(frame);
+    if (u.is_ok()) {
+        const Packet& p = u.value();
+        out += "U=ok:" + std::to_string(p.data_type().value) + ":" + std::to_string(p.timestamp()) + ":" +
+               std::to_string(p.nonce()) + ":" + std::to_string(p.time_epoch()) + ":[" + eps_str(p.endpoints()) +
+               "]:" + hex(p.payload()) + ":" + std::to_string(p.packet_id()) + ":" + debug_shape(p.wire_shape()) +
+               ":" + std::to_string(p.wire_target_senders().size());
+    } else {
+        out += "U=" + u.error().to_string();
+    }
+    auto e = peek_envelope(frame);
+    if (e.is_ok()) {
+        const TelemetryEnvelope& env = e.value();
+        out += " E=ok:" + std::to_string(env.ty.value) + ":" + std::to_string(env.source_address) + ":" +
+               std::to_string(env.timestamp_ms) + ":" + std::to_string(env.time_epoch) + ":[" +
+               eps_str(env.endpoints.span()) + "]:" + debug_shape(env.wire_shape) + ":" +
+               std::to_string(env.target_senders.size());
+    } else {
+        out += " E=" + e.error().to_string();
+    }
+    auto id = packet_id_from_wire(frame);
+    out += id.is_ok() ? " I=ok:" + std::to_string(id.value()) : " I=" + id.error().to_string();
+    auto f = peek_frame_info(frame);
+    if (f.is_ok()) {
+        const auto& r = f.value().reliable;
+        out += " F=ok:" + (r ? "Some((" + std::to_string(r->flags) + ", " + std::to_string(r->seq) + ", " +
+                                   std::to_string(r->ack) + "))"
+                             : std::string("None"));
+    } else {
+        out += " F=" + f.error().to_string();
+    }
+    auto r = peek_routing_frame_info(frame);
+    if (r.is_ok()) {
+        const RoutingFrameInfo& info = r.value();
+        auto o = info.origin(frame);
+        out += " R=ok:" +
+               (o ? "Some((" + std::to_string(o->epoch) + ", " + std::to_string(o->seq) + "))" : std::string("None")) +
+               ":" + (info.empty_payload ? "true" : "false") + ":" + std::to_string(info.payload_offset) + ":" +
+               std::to_string(info.nonce) + ":" + debug_opt_num(plain_packet_id(frame, info)) + ":" +
+               debug_opt_num(framed_packet_id(frame, info));
+    } else {
+        out += " R=" + r.error().to_string();
+    }
+    auto st = scheduling_type(frame);
+    out += " S=" + (st ? "Some(" + std::to_string(st->value) + ")" : std::string("None"));
+    return out;
+}
+
+std::vector<uint8_t> with_crc(std::span<const uint8_t> data) {
+    std::vector<uint8_t> v(data.begin(), data.end());
+    append_crc32(v);
+    return v;
+}
+
+/// (label, description) for every mutation of `frame`, in upstream order.
+std::vector<std::pair<std::string, std::string>> mutations(const std::vector<uint8_t>& frame) {
+    std::vector<std::pair<std::string, std::string>> out;
+    std::span<const uint8_t> data(frame.data(), frame.size() - 4);
+    out.emplace_back("base", describe(frame));
+    std::vector<uint8_t> bad = frame;
+    bad.back() ^= 0x10;
+    out.emplace_back("crc", describe(bad));
+    for (size_t n = 0; n < std::min<size_t>(6, frame.size()); ++n) {
+        out.emplace_back("raw" + std::to_string(n), describe(std::span<const uint8_t>(frame.data(), n)));
+    }
+    for (size_t n = 0; n < data.size(); ++n) {
+        out.emplace_back("t" + std::to_string(n), describe(with_crc(data.first(n))));
+    }
+    for (size_t i = 0; i < data.size(); ++i) {
+        for (uint8_t m : {uint8_t{0x01}, uint8_t{0x80}, uint8_t{0xff}}) {
+            std::vector<uint8_t> d(data.begin(), data.end());
+            d[i] ^= m;
+            char label[32];
+            std::snprintf(label, sizeof(label), "x%zu^%02x", i, static_cast<unsigned>(m));
+            out.emplace_back(label, describe(with_crc(d)));
+        }
+    }
+    std::vector<uint8_t> d(data.begin(), data.end());
+    d.push_back(0);
+    out.emplace_back("ext0", describe(with_crc(d)));
+    return out;
+}
+
+std::string fnv64_hex(const std::string& s) {
+    uint64_t h = 0xcbf29ce484222325ULL;
+    for (unsigned char c : s) {
+        h ^= c;
+        h *= 0x00000100000001b3ULL;
+    }
+    char buf[17];
+    std::snprintf(buf, sizeof(buf), "%016llx", static_cast<unsigned long long>(h));
+    return buf;
+}
+
+TEST(WireGolden, MutatedFramesDecodeLikeUpstream) {
+    sedsnet::test::ensure_common_test_schema();
+    (void)build_golden();  // registers the GOLD_* schema (idempotent after the first run)
+    std::istringstream in(sedsnet::test::read_file(sedsnet::test::data_path("wire_mutation_golden.txt")));
+    std::string line;
+    std::vector<std::pair<std::string, std::string>> actual;
+    size_t idx = 0;
+    std::string frame_name;
+    size_t mismatches = 0;
+    size_t checked = 0;
+    while (std::getline(in, line)) {
+        if (line.rfind("FRAME ", 0) == 0) {
+            auto sp = line.find(' ', 6);
+            frame_name = line.substr(6, sp - 6);
+            actual = mutations(sedsnet::test::unhex(line.substr(sp + 1)));
+            idx = 0;
+            continue;
+        }
+        auto sp = line.find(' ');
+        std::string label = line.substr(0, sp);
+        std::string want = line.substr(sp + 1);
+        ASSERT_LT(idx, actual.size()) << frame_name;
+        const auto& [got_label, got] = actual[idx++];
+        ASSERT_EQ(got_label, label) << frame_name;
+        bool ok = want[0] == '#' ? want.substr(1) == fnv64_hex(got) : want == got;
+        ++checked;
+        if (!ok && ++mismatches <= 40) {
+            ADD_FAILURE() << frame_name << " " << label << "\n  want: " << want << "\n  got:  " << got;
+        }
+    }
+    EXPECT_GT(checked, 3000u);
+    EXPECT_EQ(mismatches, 0u);
+}
+
+}  // namespace
