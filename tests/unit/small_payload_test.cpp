@@ -8,8 +8,8 @@ using namespace sedsnet;
 
 TEST(SmallPayload, FromArcReusesLargePayloadAllocation) {
     std::vector<uint8_t> big(65, 0x5a);
-    SharedBytes original = SharedBytes::from_vector(big);
-    SharedBytes retained = original;
+    SharedSlice<uint8_t> original = SharedSlice<uint8_t>::from_vector(big);
+    SharedSlice<uint8_t> retained = original;
     auto payload = SmallPayload<64>::from_arc(original);
     ASSERT_FALSE(payload.is_inline());
     ASSERT_NE(payload.heap(), nullptr);
@@ -17,7 +17,7 @@ TEST(SmallPayload, FromArcReusesLargePayloadAllocation) {
 }
 
 TEST(SmallPayload, FromArcKeepsSmallPayloadInline) {
-    auto payload = SmallPayload<64>::from_arc(SharedBytes::copy_from({1, 2, 3}));
+    auto payload = SmallPayload<64>::from_arc(SharedSlice<uint8_t>::copy_from({1, 2, 3}));
     EXPECT_TRUE(payload.is_inline());
     EXPECT_EQ(payload.as_slice().size(), 3u);
 }

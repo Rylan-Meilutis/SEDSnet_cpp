@@ -210,7 +210,7 @@ Result<void> Router::dispatch_rx_data(const RouterRxItem& item, bool called_from
                 break;
             }
         }
-        std::optional<sedsnet::SharedBytes> bytes_opt;
+        std::optional<sedsnet::SharedSlice<uint8_t>> bytes_opt;
         if (has_packed_local) {
             bytes_opt = wire_format::pack_packet(pkt);
         }
@@ -226,7 +226,7 @@ Result<void> Router::dispatch_rx_data(const RouterRxItem& item, bool called_from
                             result = call_handler_with_retries(dest, h, bytes_opt->span(), &pkt, nullptr,
                                                                called_from_queue);
                         } else {
-                            const sedsnet::SharedBytes bytes = wire_format::pack_packet(pkt);
+                            const sedsnet::SharedSlice<uint8_t> bytes = wire_format::pack_packet(pkt);
                             result = call_handler_with_retries(dest, h, bytes.span(), &pkt, nullptr, called_from_queue);
                         }
                     } else {
@@ -495,7 +495,7 @@ Result<void> Router::dispatch_local_for_item(const RouterItem& item, bool called
                 break;
             }
         }
-        std::optional<sedsnet::SharedBytes> bytes_opt;
+        std::optional<sedsnet::SharedSlice<uint8_t>> bytes_opt;
         if (has_packed_local) {
             bytes_opt = wire_format::pack_packet(pkt);
         }
@@ -507,7 +507,7 @@ Result<void> Router::dispatch_local_for_item(const RouterItem& item, bool called
                     if (bytes_opt.has_value()) {
                         SEDS_TRY(call_handler_with_retries(dest, h, bytes_opt->span(), &pkt, nullptr, called_from_queue));
                     } else {
-                        const sedsnet::SharedBytes bytes = wire_format::pack_packet(pkt);
+                        const sedsnet::SharedSlice<uint8_t> bytes = wire_format::pack_packet(pkt);
                         SEDS_TRY(call_handler_with_retries(dest, h, bytes.span(), &pkt, nullptr, called_from_queue));
                     }
                 } else {

@@ -263,7 +263,7 @@ void push_embedded_type(OwnedDataTypeDefinition def) {
 
 namespace sedsnet::config {
 
-Result<SharedBytes> encode_embedded_schema_payload() {
+Result<SharedSlice<uint8_t>> encode_embedded_schema_payload() {
     using namespace embedded;
     EmbeddedEndpointNode* endpoint_head = EMBEDDED_ENDPOINT_HEAD.load(std::memory_order_acquire);
     EmbeddedTypeNode* type_head = EMBEDDED_TYPE_HEAD.load(std::memory_order_acquire);
@@ -336,7 +336,7 @@ Result<SharedBytes> encode_embedded_schema_payload() {
         push_u32(static_cast<uint32_t>(def.endpoints.size()));
         for (const auto& ep : def.endpoints) push_u32(ep.value);
     });
-    return SharedBytes::from_vector(std::move(payload));
+    return SharedSlice<uint8_t>::from_vector(std::move(payload));
 }
 
 }  // namespace sedsnet::config

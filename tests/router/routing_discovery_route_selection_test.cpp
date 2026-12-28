@@ -144,7 +144,7 @@ TEST(RoutingDiscoveryRouteSelection, RouterPrefersDirectTopologyPathOverReflecte
     const std::vector<uint8_t> payload(12, 0);
     ASSERT_TRUE(router
                     ->tx(Packet::make(DataType::named("GPS_DATA"), std::span<const DataEndpoint>(&endpoint, 1),
-                                      "GROUND", 3, sedsnet::SharedBytes::copy_from(std::span<const uint8_t>(payload)))
+                                      "GROUND", 3, sedsnet::SharedSlice<uint8_t>::copy_from(std::span<const uint8_t>(payload)))
                              .value())
                     .is_ok());
 

@@ -35,7 +35,7 @@ TEST(RoutingDiscoveryIdentity, CompactDiscoverySenderReusesHostnameLearnedFromAd
     ASSERT_TRUE(address.has_value()) << "source did not emit an address advertisement";
     const std::string wire_sender = "@addr:" + std::to_string(packet::sender_address_u32("GB"));
     auto compact_address = Packet::make(address->data_type(), address->endpoints(), wire_sender, address->timestamp(),
-                                        sedsnet::SharedBytes::copy_from(address->payload()));
+                                        sedsnet::SharedSlice<uint8_t>::copy_from(address->payload()));
     ASSERT_TRUE(compact_address.is_ok());
 
     auto relay = Router::new_with_clock(RouterConfig{}, zero_clock());

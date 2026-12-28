@@ -26,8 +26,11 @@ namespace sedsnet::test {
 
 using Bytes = std::vector<uint8_t>;
 
-inline SharedBytes shared(std::span<const uint8_t> b) { return SharedBytes::copy_from(b); }
-inline SharedBytes shared(const Bytes& b) { return SharedBytes::copy_from(std::span<const uint8_t>(b)); }
+/// `Arc::<[u8]>::from(b)`.
+inline SharedSlice<uint8_t> shared(std::span<const uint8_t> b) { return SharedSlice<uint8_t>::copy_from(b); }
+inline SharedSlice<uint8_t> shared(const Bytes& b) {
+    return SharedSlice<uint8_t>::copy_from(std::span<const uint8_t>(b));
+}
 
 /// `test_chunk_frame`: a chunk frame built by hand.
 inline Bytes test_chunk_frame(uint32_t transfer, uint16_t index, uint16_t total, std::span<const uint8_t> payload) {
@@ -46,7 +49,7 @@ inline Bytes test_chunk_frame(uint32_t transfer, uint16_t index, uint16_t total,
 /// otherwise the body is a one-byte template id followed by a frame.
 inline SharedBytes wrap_side_transport_frame(uint8_t kind, std::span<const uint8_t> body) {
     if (kind != side_transport::SIDE_TRANSPORT_KIND_FULL) std::abort();
-    if (wire_format::verify_frame_crc(body).is_ok() && !wire_format::is_marker_byte(body[0])) return shared(body);
+    if (wire_format::verify_frame_crc(body).is_ok() && !wire_format::is_marker_byte(body[0])) return shared_bytes::convert<SharedBytes>(shared(body));
     return side_transport::encode_full_frame(body.subspan(1), uint32_t(body[0]), 0, 0);
 }
 
@@ -56,7 +59,8 @@ inline SharedBytes test_compact_frame(std::span<const uint8_t> raw, uint32_t id,
     auto parts = side_transport::extract_side_header_template_view(raw);
     if (parts.is_err()) std::abort();
     auto head = side_transport::compact_frame_head(parts.value(), id, 0, base);
-    return side_transport::frame_with_crc_from_parts({head.as_slice(), parts.value().payload});
+    return shared_bytes::convert<SharedBytes>(
+        side_transport::frame_with_crc_from_parts({head.as_slice(), parts.value().payload}));
 }
 
 /// `test_parse_chunk_frame`: `(transfer, index, total, payload)`.
@@ -95,7 +99,10 @@ inline Packet radio_packet(DataType ty, std::string_view sender, uint64_t ts, co
     return std::move(p).value();
 }
 
+inline Bytes to_vec(const SharedSlice<uint8_t>& b) { return b.to_vec(); }
+#if SEDSNET_FEATURE_COMPACT_PACKET_STORE
 inline Bytes to_vec(const SharedBytes& b) { return b.to_vec(); }
+#endif
 
 inline Bytes f32_payload(std::initializer_list<float> vals) {
     Bytes out;

@@ -255,7 +255,7 @@ Result<void> Router::send_p2p_message_to_entry(AddressBookEntry dst, P2pPort dst
     const DataEndpoint endpoints[] = {DataEndpoint::DISCOVERY};
     SEDS_TRY_ASSIGN(Packet pkt, Packet::make(DataType::P2P_MESSAGE, endpoints, local.hostname.view(),
                                              packet_timestamp_ms(),
-                                             shared_bytes::convert<sedsnet::SharedBytes>(std::move(encoded))));
+                                             shared_bytes::convert<sedsnet::SharedSlice<uint8_t>>(std::move(encoded))));
     const uint64_t target = sender_hash(dst.hostname.view());
     SEDS_TRY_ASSIGN(RouterItem item,
                     attach_wire_contract_to_item(RouterItem::from_packet(pkt), std::span<const uint64_t>(&target, 1)));

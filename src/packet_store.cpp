@@ -150,7 +150,7 @@ Result<std::shared_ptr<PacketStore>> PacketStore::make(size_t capacity, size_t h
 
 Result<StoredBytes> PacketStore::store(std::span<const uint8_t> bytes) { return insert(bytes, bytes.size(), false, 0); }
 
-Result<StoredBytes> PacketStore::store_shared(const SharedBytes& bytes) {
+Result<StoredBytes> PacketStore::store_shared(const SharedSlice<uint8_t>& bytes) {
     return insert(bytes.span(), bytes.size(), false, reinterpret_cast<uintptr_t>(bytes.data()));
 }
 

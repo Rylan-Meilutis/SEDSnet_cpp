@@ -23,14 +23,14 @@ extern "C" void seds_error_msg(const uint8_t* msg, size_t len);
 namespace sedsnet::router {
 
 template <class T>
-sedsnet::SharedBytes encode_slice_le(std::span<const T> data) {
+sedsnet::SharedSlice<uint8_t> encode_slice_le(std::span<const T> data) {
     constexpr size_t width = LeBytes<T>::WIDTH;
     const size_t total = data.size() * width;
     std::vector<uint8_t> buf(total, 0);
     for (size_t i = 0; i < data.size(); ++i) {
         write_le<T>(data[i], buf.data() + i * width);
     }
-    return sedsnet::SharedBytes::from_vector(std::move(buf));
+    return sedsnet::SharedSlice<uint8_t>::from_vector(std::move(buf));
 }
 
 SharedBytes make_error_payload(std::string_view msg) {
@@ -42,10 +42,10 @@ SharedBytes make_error_payload(std::string_view msg) {
         if (n > 0) {
             std::memcpy(buf.data(), msg.data(), n);
         }
-        return shared_bytes::convert<SharedBytes>(sedsnet::SharedBytes::from_vector(std::move(buf)));
+        return shared_bytes::convert<SharedBytes>(sedsnet::SharedSlice<uint8_t>::from_vector(std::move(buf)));
     }
     std::vector<uint8_t> bytes(msg.begin(), msg.end());
-    return shared_bytes::convert<SharedBytes>(sedsnet::SharedBytes::from_vector(std::move(bytes)));
+    return shared_bytes::convert<SharedBytes>(sedsnet::SharedSlice<uint8_t>::from_vector(std::move(bytes)));
 }
 
 template <class T>
@@ -92,7 +92,7 @@ Result<void> log_raw_with_origin(SharedStr sender, DataType ty, std::span<const 
 }
 
 #define SEDSNET_LOGGING_INSTANTIATE(T)                                                                             \
-    template sedsnet::SharedBytes encode_slice_le<T>(std::span<const T> data);                                    \
+    template sedsnet::SharedSlice<uint8_t> encode_slice_le<T>(std::span<const T> data);                                    \
     template Result<void> log_raw_with_origin<T>(SharedStr sender, DataType ty, std::span<const T> data,           \
                                                  uint64_t timestamp,                                               \
                                                  DynFnMut<std::optional<wire_format::ReliableOrigin>()> origin,    \

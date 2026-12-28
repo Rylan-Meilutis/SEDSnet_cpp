@@ -232,7 +232,7 @@ struct Sim {
         std::vector<uint8_t> payload(len, 0);
         for (size_t i = 0; i < 8; ++i) payload[i] = static_cast<uint8_t>(seq >> (8 * i));
         auto pkt = Packet::make(ty, std::span<const DataEndpoint>(&ep, 1), "MP_A", now_ms(),
-                                sedsnet::SharedBytes::from_vector(std::move(payload)))
+                                sedsnet::SharedSlice<uint8_t>::from_vector(std::move(payload)))
                        .value();
         published.push_back(Got{ty, seq, now_ms()});
         (void)nodes[0]->tx_queue(std::move(pkt));
@@ -242,7 +242,7 @@ struct Sim {
     /// Node 1 publishes one downlink frame toward node 0.
     void publish_reverse() {
         auto pkt = Packet::make(reverse_ty, std::span<const DataEndpoint>(&reverse_ep, 1), "MP_B", now_ms(),
-                                sedsnet::SharedBytes::from_vector(std::vector<uint8_t>(40, 0)))
+                                sedsnet::SharedSlice<uint8_t>::from_vector(std::vector<uint8_t>(40, 0)))
                        .value();
         (void)nodes[1]->tx_queue(std::move(pkt));
     }

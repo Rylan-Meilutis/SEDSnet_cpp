@@ -34,7 +34,7 @@ std::vector<uint8_t> bytes_of(const Packet& p) { return {p.payload().begin(), p.
 
 Packet topology_packet(const std::vector<uint8_t>& payload) {
     const DataEndpoint eps[] = {DataEndpoint::DISCOVERY};
-    auto p = Packet::make(DataType::DISCOVERY_TOPOLOGY, eps, "GS", 0, SharedBytes::copy_from(std::span<const uint8_t>(payload)));
+    auto p = Packet::make(DataType::DISCOVERY_TOPOLOGY, eps, "GS", 0, SharedSlice<uint8_t>::copy_from(std::span<const uint8_t>(payload)));
     EXPECT_TRUE(p.is_ok());
     return p.value();
 }

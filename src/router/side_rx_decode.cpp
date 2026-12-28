@@ -102,7 +102,7 @@ Result<std::optional<SharedBytes>> Router::decode_side_transport_frame_with(Rout
         }
 #endif
         SEDS_TRY(admit_received_frame_with_view(side, bytes, view.has_value() ? &*view : nullptr));
-        return Out(shared_bytes::convert<SharedBytes>(sedsnet::SharedBytes::copy_from(bytes)));
+        return Out(shared_bytes::convert<SharedBytes>(sedsnet::SharedSlice<uint8_t>::copy_from(bytes)));
     }
     const uint8_t kind = wrapped->first;
     if (kind == side_transport::SIDE_TRANSPORT_KIND_FULL) {
@@ -229,10 +229,7 @@ Result<std::optional<SharedBytes>> Router::decode_side_transport_frame_with(Rout
         // its known peer alive.
         Result<SharedBytes> frame = admitted.is_err()
                                         ? Result<SharedBytes>(admitted.error())
-                                        : [&]() -> Result<SharedBytes> {
-            SEDS_TRY_ASSIGN(auto rebuilt, side_transport::reconstruct_side_compact_frame(tmpl, bytes, off, base));
-            return shared_bytes::convert<SharedBytes>(std::move(rebuilt));
-        }();
+                                        : side_transport::reconstruct_side_compact_frame(tmpl, bytes, off, base);
         if (!(frame.is_err() && frame.error().is(TelemetryError::Kind::Unpack))) {
             if (const std::optional<uint32_t> address = tmpl.source_address()) {
                 auto st = this->state.lock();
@@ -321,7 +318,7 @@ Result<std::optional<SharedBytes>> Router::decode_side_transport_frame_with(Rout
             side_transport::SideChunkAssembly& entry = side_state.rx_chunks[transfer_id];
             entry.total = total;
             SEDS_TRY_ASSIGN(const size_t added, entry.insert_with(index, chunk_now_ms, [&]() {
-                return sedsnet::SharedBytes::copy_from(payload);
+                return sedsnet::SharedSlice<uint8_t>::copy_from(payload);
             }));
             side_state.rx_chunk_bytes = sat_add(side_state.rx_chunk_bytes, added);
             if (entry.received_len() == static_cast<size_t>(total)) {

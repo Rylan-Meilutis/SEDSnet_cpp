@@ -79,7 +79,7 @@ void peers(const Router& n, RouterSideId s) {
     n.clear_queues();
 }
 
-sedsnet::SharedBytes le_u32(uint32_t v) {
+sedsnet::SharedSlice<uint8_t> le_u32(uint32_t v) {
     const uint8_t b[4] = {static_cast<uint8_t>(v), static_cast<uint8_t>(v >> 8), static_cast<uint8_t>(v >> 16),
                           static_cast<uint8_t>(v >> 24)};
     return bytes_of(b);
@@ -285,7 +285,7 @@ TEST(ReliableNetworkControlReceipt, MalformedSelfGetAndSchemaNeverReceiveBoundRe
         auto packet = Packet::make(ty, discovery_ep, "SELF_INVALID_WRITER", 1002, bytes_of(junk));
         ASSERT_TRUE(packet.is_ok());
         uint64_t id = packet.value().packet_id();
-        sedsnet::SharedBytes bytes =
+        sedsnet::SharedSlice<uint8_t> bytes =
             wire_format::pack_packet_with_reliable(packet.value(), wire_format::ReliableHeader{0, 1, 0});
         EXPECT_TRUE(w.writer->rx_packed_from_side(bytes.span(), w.ws).is_err());
         for (const auto& wire : w.out->snapshot()) EXPECT_FALSE(is_bound_receipt_for(wire, id));

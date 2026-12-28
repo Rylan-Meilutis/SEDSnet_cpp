@@ -90,13 +90,14 @@ std::optional<SharedBytes> SideTransportFrames::next() {
     header.push(transfer_id_[0]);
     header.push(transfer_id_[1]);
     header.uleb128(chunk_position(static_cast<uint16_t>(index), static_cast<uint16_t>(total_)));
-    return frame_with_crc_from_parts({header.as_slice(), frame_.span().subspan(start, end - start)});
+    return shared_bytes::convert<SharedBytes>(
+        frame_with_crc_from_parts({header.as_slice(), frame_.span().subspan(start, end - start)}));
 }
 
-SharedBytes frame_with_crc_from_parts(std::span<const std::span<const uint8_t>> parts) {
+SharedSlice<uint8_t> frame_with_crc_from_parts(std::span<const std::span<const uint8_t>> parts) {
     size_t body_len = 0;
     for (const auto& part : parts) body_len += part.size();
-    return SharedBytes::build(body_len + wire_format::CRC32_BYTES, [&](uint8_t* dst) {
+    return SharedSlice<uint8_t>::build(body_len + wire_format::CRC32_BYTES, [&](uint8_t* dst) {
         size_t off = 0;
         for (const auto& part : parts) {
             if (!part.empty()) std::memcpy(dst + off, part.data(), part.size());
@@ -129,7 +130,7 @@ SharedBytes encode_full_frame(std::span<const uint8_t> raw, uint32_t template_id
                               int64_t base_delta) {
     auto prefix = full_frame_prefix(template_id, generation, base_delta);
     size_t data_len = raw.size() - wire_format::CRC32_BYTES;
-    return frame_with_crc_from_parts({prefix.as_slice(), raw.first(data_len)});
+    return shared_bytes::convert<SharedBytes>(frame_with_crc_from_parts({prefix.as_slice(), raw.first(data_len)}));
 }
 
 Result<void> check_frame_crc(std::span<const uint8_t> bytes) {
@@ -152,7 +153,7 @@ Result<std::tuple<uint32_t, uint8_t, size_t>> template_id_and_gen(std::span<cons
                            static_cast<uint8_t>(static_cast<uint8_t>(field) & TEMPLATE_GEN_MASK), off);
 }
 
-Result<std::tuple<uint32_t, uint8_t, int64_t, SharedBytes>> decode_full_frame(std::span<const uint8_t> bytes) {
+Result<std::tuple<uint32_t, uint8_t, int64_t, SharedSlice<uint8_t>>> decode_full_frame(std::span<const uint8_t> bytes) {
     SEDS_TRY_ASSIGN(auto view, decode_full_frame_view(bytes));
     auto [template_id, generation, base_delta, canonical] = view;
     return std::make_tuple(template_id, generation, base_delta, canonical_from_full_view(canonical));
@@ -171,7 +172,7 @@ Result<std::tuple<uint32_t, uint8_t, int64_t, std::span<const uint8_t>>> decode_
     return std::make_tuple(template_id, generation, base_delta, bytes.subspan(off));
 }
 
-SharedBytes canonical_from_full_view(std::span<const uint8_t> view) {
+SharedSlice<uint8_t> canonical_from_full_view(std::span<const uint8_t> view) {
     return frame_with_crc_from_parts({view.first(view.size() - wire_format::CRC32_BYTES)});
 }
 

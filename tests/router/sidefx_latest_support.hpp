@@ -70,11 +70,11 @@ inline std::pair<DataType, DataEndpoint> schema(std::string_view name, ReliableM
 /// `packet(ty, ep, sender, tick, n)`.
 inline RouterItem packet(DataType ty, std::vector<DataEndpoint> ep, std::string_view sender, uint64_t tick, size_t n) {
     return RouterItem::from_packet(must(Packet::make(ty, ep, sender, tick,
-                                                     sedsnet::SharedBytes::from_vector(
+                                                     sedsnet::SharedSlice<uint8_t>::from_vector(
                                                          std::vector<uint8_t>(n, static_cast<uint8_t>(tick))))));
 }
 
-inline RouterItem packed(sedsnet::SharedBytes bytes) {
+inline RouterItem packed(sedsnet::SharedSlice<uint8_t> bytes) {
     return RouterItem::from_packed(shared_bytes::convert<SharedBytes>(std::move(bytes)));
 }
 

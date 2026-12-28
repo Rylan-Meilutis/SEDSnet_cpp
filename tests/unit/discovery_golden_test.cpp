@@ -123,7 +123,7 @@ std::string res(const Result<T>& r, F f) {
 
 Result<Packet> mk(DataType ty, const std::vector<uint8_t>& p) {
     const DataEndpoint e[] = {DataEndpoint::DISCOVERY};
-    return Packet::make(ty, e, "GS", 0, SharedBytes::copy_from(std::span<const uint8_t>(p)));
+    return Packet::make(ty, e, "GS", 0, SharedSlice<uint8_t>::copy_from(std::span<const uint8_t>(p)));
 }
 
 std::vector<std::pair<std::string, std::vector<uint8_t>>> mutations(std::span<const uint8_t> payload) {

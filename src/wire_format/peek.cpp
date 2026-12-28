@@ -211,29 +211,29 @@ Result<bool> rewrite_reliable_header(std::span<uint8_t> buf, uint8_t flags, uint
     return true;
 }
 
-Result<std::optional<SharedBytes>> with_reliable_origin(std::span<const uint8_t> buf, ReliableOrigin origin) {
+Result<std::optional<SharedSlice<uint8_t>>> with_reliable_origin(std::span<const uint8_t> buf, ReliableOrigin origin) {
     if (buf.size() < CRC32_BYTES + 1) return Err(TelemetryError::Unpack("short prelude"));
     size_t data_len = buf.size() - CRC32_BYTES;
     SEDS_TRY_ASSIGN(FrameHeader header, parse_frame_header(buf.first(data_len)));
-    if (!header.has_origin_field()) return std::optional<SharedBytes>();
+    if (!header.has_origin_field()) return std::optional<SharedSlice<uint8_t>>();
     std::array<uint8_t, 4> scratch{};
     HeaderWriter encoded(scratch, 4);
     write_origin(origin, encoded);
-    return std::optional<SharedBytes>(join_frame_parts_with_crc(
+    return std::optional<SharedSlice<uint8_t>>(join_frame_parts_with_crc(
         {buf.first(header.origin_off), encoded.written(), buf.subspan(header.payload_off, data_len - header.payload_off)}));
 }
 
-Result<std::optional<SharedBytes>> rewrite_reliable_header_owned(std::span<const uint8_t> buf, uint8_t flags,
+Result<std::optional<SharedSlice<uint8_t>>> rewrite_reliable_header_owned(std::span<const uint8_t> buf, uint8_t flags,
                                                                  uint32_t seq, uint32_t ack) {
     SEDS_TRY_ASSIGN(auto span, reliable_header_span(buf));
-    if (!span) return std::optional<SharedBytes>();
+    if (!span) return std::optional<SharedSlice<uint8_t>>();
     size_t data_len = buf.size() - CRC32_BYTES;
     ReliableHeader hdr{flags, seq, ack};
     std::array<uint8_t, 24> scratch{};
     HeaderWriter encoded(scratch, reliable_wire_size(hdr));
     write_reliable_header_encoded(hdr, encoded);
     size_t tail = span->offset + span->len;
-    return std::optional<SharedBytes>(join_frame_parts_with_crc(
+    return std::optional<SharedSlice<uint8_t>>(join_frame_parts_with_crc(
         {buf.first(span->offset), encoded.written(), buf.subspan(tail, data_len - tail)}));
 }
 

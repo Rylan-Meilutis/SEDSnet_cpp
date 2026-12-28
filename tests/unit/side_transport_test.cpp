@@ -29,11 +29,11 @@ struct ProbeReset {
     ~ProbeReset() { memory_admission::set_probe(nullptr); }
 };
 
-SharedBytes filled(size_t n, uint8_t v) { return test::shared(Bytes(n, v)); }
+SharedSlice<uint8_t> filled(size_t n, uint8_t v) { return test::shared(Bytes(n, v)); }
 
 /// The upstream `#[cfg(test)] insert`: `insert_with` at the assembly's own
 /// clock, unwrapped.
-void insert(SideChunkAssembly& a, uint16_t index, SharedBytes bytes) {
+void insert(SideChunkAssembly& a, uint16_t index, SharedSlice<uint8_t> bytes) {
     ASSERT_TRUE(a.insert_with(index, a.last_seen_ms, [&] { return bytes; }).is_ok());
 }
 
@@ -61,7 +61,7 @@ TEST(SideTransportChunkSlot, FortyReorderedFragmentsReuseOneBoundedDescriptorBuf
         cost += added.value();
         EXPECT_EQ(a.received.capacity(), 40u);
         EXPECT_EQ(a.byte_cost(), cost);
-        auto dup = a.insert_with(static_cast<uint16_t>(index), 0, []() -> SharedBytes {
+        auto dup = a.insert_with(static_cast<uint16_t>(index), 0, []() -> SharedSlice<uint8_t> {
             ADD_FAILURE() << "duplicate allocated";
             return {};
         });
@@ -78,12 +78,12 @@ TEST(SideTransportChunkSlot, OnlyNewlyAcceptedFragmentsExtendAssemblyLifetime) {
     auto a = assembly(2, 10);
     ASSERT_TRUE(a.insert_with(0, 100, [] { return filled(1, 1); }).is_ok());
     EXPECT_EQ(a.last_seen_ms, 100u);
-    EXPECT_EQ(a.insert_with(0, 1800, []() -> SharedBytes {
+    EXPECT_EQ(a.insert_with(0, 1800, []() -> SharedSlice<uint8_t> {
                    ADD_FAILURE() << "duplicate allocated";
                    return {};
                }).value(),
               0u);
-    EXPECT_TRUE(a.insert_with(2, 1900, []() -> SharedBytes {
+    EXPECT_TRUE(a.insert_with(2, 1900, []() -> SharedSlice<uint8_t> {
                      ADD_FAILURE() << "invalid allocated";
                      return {};
                  }).is_err());
@@ -103,14 +103,14 @@ TEST(SideTransportChunkSlot, DescriptorAdmissionPrecedesPayloadAllocationAndInva
     auto a = assembly(40, 42);
     ProbeReset reset;
     memory_admission::set_probe(deny);
-    EXPECT_TRUE(a.insert_with(0, 1000, []() -> SharedBytes {
+    EXPECT_TRUE(a.insert_with(0, 1000, []() -> SharedSlice<uint8_t> {
                      ADD_FAILURE() << "unadmitted descriptors allocated payload";
                      return {};
                  }).is_err());
     EXPECT_TRUE(a.received.empty());
     EXPECT_EQ(a.received_len(), 0u);
     EXPECT_EQ(a.last_seen_ms, 42u);
-    EXPECT_TRUE(a.insert_with(40, 0, []() -> SharedBytes {
+    EXPECT_TRUE(a.insert_with(40, 0, []() -> SharedSlice<uint8_t> {
                      ADD_FAILURE() << "invalid index allocated payload";
                      return {};
                  }).is_err());
@@ -193,7 +193,7 @@ TEST(SideTransportIncrementalChunkCache, LargeAssembliesKeepExactCostAfterSmallC
 TEST(SideTransportIncrementalChunkCache, DuplicateDoesNotAllocateOrChangeCachedCost) {
     auto a = assembly(2);
     ASSERT_TRUE(a.insert_with(0, 0, [] { return filled(112, 9); }).is_ok());
-    EXPECT_EQ(a.insert_with(0, 0, []() -> SharedBytes {
+    EXPECT_EQ(a.insert_with(0, 0, []() -> SharedSlice<uint8_t> {
                    ADD_FAILURE() << "duplicate called payload factory";
                    return {};
                }).value(),
@@ -227,7 +227,7 @@ bool probe(size_t, size_t largest) {
 
 TEST(SideTransportStreamedChunk, LazyChunksRecheckFragmentationAndResumeWithoutSkipping) {
     const uint8_t gb[] = {'G', 'B'};
-    SharedBytes source = filled(3000, 0x55);
+    SharedBytes source = shared_bytes::convert<SharedBytes>(filled(3000, 0x55));
     auto expected_frames = SideTransportFrames::split(source, 1024, gb).value();
     std::vector<Bytes> expected;
     while (auto f = expected_frames.next()) expected.push_back(f->to_vec());
@@ -304,7 +304,7 @@ TEST(SideTransportStreamedChunk, StreamedChunksMatchCanonicalFrameAndStopOnCallb
     auto raw = wire_format::pack_packet(packet);
     const uint8_t gb[] = {'G', 'B'};
     for (size_t max_bytes : {32, 128, 1024, 4096}) {
-        auto split = SideTransportFrames::split(raw, max_bytes, gb).value();
+        auto split = SideTransportFrames::split(shared_bytes::convert<SharedBytes>(raw), max_bytes, gb).value();
         std::vector<Bytes> expected;
         while (auto f = split.next()) expected.push_back(f->to_vec());
         std::vector<Bytes> actual;
@@ -328,7 +328,7 @@ TEST(SideTransportStreamedChunk, StreamedChunksMatchCanonicalFrameAndStopOnCallb
 // ---------------------------------------------------------- template_codec_tests
 
 #if SEDSNET_FEATURE_STD
-SharedBytes codec_frame(uint64_t ts, uint16_t nonce, const Bytes& payload) {
+SharedSlice<uint8_t> codec_frame(uint64_t ts, uint16_t nonce, const Bytes& payload) {
     test::ensure_common_test_schema();
     auto ep = message_meta(DataType::TIME_SYNC_ANNOUNCE).endpoints[0];
     auto pkt = Packet::make(DataType::TIME_SYNC_ANNOUNCE, std::span<const DataEndpoint>(&ep, 1), "CODEC", ts,
@@ -404,7 +404,7 @@ TEST(SideTransportTemplateCodec, CompactFramesRebuildExactlyAndDamageIsDetected)
 TEST(SideTransportTemplateStorage, ImmutableTemplateMetadataStaysSmall) {
     // Upstream: size_of::<SideHeaderTemplate>() <= size_of::<Arc<[u8]>>() + 24.
     // The C++ header handle is a shared_ptr plus a length.
-    EXPECT_LE(sizeof(SideHeaderTemplate), sizeof(SharedBytes) + 24);
+    EXPECT_LE(sizeof(SideHeaderTemplate), sizeof(SharedSlice<uint8_t>) + 24);
 }
 
 TEST(SideTransportTemplateStorage, ClonesShareTheHeader) {

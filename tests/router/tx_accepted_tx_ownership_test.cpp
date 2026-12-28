@@ -142,10 +142,10 @@ TEST(TxAcceptedTxOwnership, AdvertisedOwnerAndReplayRemainPendingUntilActualAck)
     for (size_t i = 0; i < 8; ++i) id_le[i] = static_cast<uint8_t>(id >> (8 * i));
     const uint64_t owners[] = {Router::sender_hash("FC"), Router::sender_hash("GS")};
     auto ack = Packet::new_with_wire_contract(DataType::RELIABLE_ACK, message_meta(DataType::RELIABLE_ACK).endpoints_ref(),
-                                              "E2EACK:FC", 1, 1, sedsnet::SharedBytes::copy_from(std::span<const uint8_t>(id_le)),
+                                              "E2EACK:FC", 1, 1, sedsnet::SharedSlice<uint8_t>::copy_from(std::span<const uint8_t>(id_le)),
                                               std::nullopt, SharedSlice<uint64_t>::copy_from(std::span<const uint64_t>(owners)));
     ASSERT_TRUE(ack.is_ok());
-    const sedsnet::SharedBytes ack_wire = wire_format::pack_packet(ack.value());
+    const sedsnet::SharedSlice<uint8_t> ack_wire = wire_format::pack_packet(ack.value());
     ASSERT_TRUE(router->rx_packed_queue_from_side(ack_wire.span(), side).is_ok());
     ASSERT_TRUE(router->process_all_queues_with_timeout(0).is_ok());
     EXPECT_FALSE(router->has_pending_reliable_tx_type(ty));

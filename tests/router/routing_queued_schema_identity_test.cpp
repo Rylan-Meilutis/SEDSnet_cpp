@@ -244,7 +244,7 @@ TEST(RoutingQueuedSchemaIdentity, RejectedFirstTemplateFrameIsRetriedSelfDescrib
     const RouterSideId a = tx->add_side_packed_with_options("wire", ok, opts);
     const RouterSideId b = rx->add_side_packed_with_options("wire", ok, opts);
     const Packet packet = make_packet(ty, radio, "BUSY_PEER", 1, {42});
-    const sedsnet::SharedBytes raw = wire_format::pack_packet(packet);
+    const sedsnet::SharedSlice<uint8_t> raw = wire_format::pack_packet(packet);
     const std::vector<uint8_t> raw_vec(raw.begin(), raw.end());
     auto same_as_raw = [&](const std::optional<router::SharedBytes>& got) {
         return got.has_value() && std::ranges::equal(std::span<const uint8_t>(*got), raw_vec);
@@ -375,7 +375,7 @@ TEST(RoutingQueuedSchemaIdentity, FrozenDeliveryContractBypassesDictionaryEvenFo
     auto packet = Packet::new_with_wire_contract(ty, std::span<const DataEndpoint>(&ep, 1), "GS", 1, 1, arc_bytes({1}),
                                                  std::nullopt, SharedSlice<uint64_t>::copy_from({Router::sender_hash("RF")}));
     ASSERT_TRUE(packet.is_ok());
-    const sedsnet::SharedBytes raw = wire_format::pack_packet(packet.value());
+    const sedsnet::SharedSlice<uint8_t> raw = wire_format::pack_packet(packet.value());
     auto p1 = router->item_service_priority(RouterItem::from_packet(packet.value()));
     ASSERT_TRUE(p1.is_ok());
     EXPECT_EQ(p1.value(), 254);

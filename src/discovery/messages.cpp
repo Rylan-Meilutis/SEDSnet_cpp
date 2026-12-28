@@ -20,7 +20,7 @@ size_t remaining(std::span<const uint8_t> payload, size_t cursor) {
 Result<Packet> discovery_packet(DataType ty, std::string_view sender, uint64_t timestamp_ms,
                                 std::vector<uint8_t> payload) {
     const DataEndpoint eps[] = {DataEndpoint::DISCOVERY};
-    return Packet::make(ty, eps, sender, timestamp_ms, SharedBytes::from_vector(std::move(payload)));
+    return Packet::make(ty, eps, sender, timestamp_ms, SharedSlice<uint8_t>::from_vector(std::move(payload)));
 }
 
 template <class T>

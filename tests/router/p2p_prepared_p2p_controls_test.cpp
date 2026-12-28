@@ -156,7 +156,7 @@ TEST(PreparedP2pControls, InconsistentPacketNameAndAddressNeverTouchSession) {
         auto outer = unwrap(Router::encode_p2p_stream_message("CLIENT_A", address, 91, 90, stream.span()));
         const DataEndpoint endpoints[] = {DataEndpoint::DISCOVERY};
         auto packet = unwrap(Packet::make(DataType::P2P_MESSAGE, endpoints, packet_name, 9000,
-                                          shared_bytes::convert<sedsnet::SharedBytes>(std::move(outer))));
+                                          shared_bytes::convert<sedsnet::SharedSlice<uint8_t>>(std::move(outer))));
         unwrap(receiver.dispatch_p2p_packet(packet));
         EXPECT_EQ(snapshot(receiver), before);
         EXPECT_EQ(calls->load(), 0u);

@@ -1106,23 +1106,23 @@ private:
 };
 
 template <class T>
-SharedBytes le(std::initializer_list<T> vals) {
+SharedSlice<uint8_t> le(std::initializer_list<T> vals) {
     std::vector<uint8_t> out;
     for (T v : vals) {
         uint8_t b[le_width_v<T>];
         write_le<T>(v, b);
         out.insert(out.end(), b, b + le_width_v<T>);
     }
-    return SharedBytes::from_vector(std::move(out));
+    return SharedSlice<uint8_t>::from_vector(std::move(out));
 }
 
-SharedBytes bytes(std::vector<uint8_t> v) { return SharedBytes::from_vector(std::move(v)); }
-SharedBytes str_bytes(std::string_view s) {
-    return SharedBytes::copy_from(std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(s.data()), s.size()));
+SharedSlice<uint8_t> bytes(std::vector<uint8_t> v) { return SharedSlice<uint8_t>::from_vector(std::move(v)); }
+SharedSlice<uint8_t> str_bytes(std::string_view s) {
+    return SharedSlice<uint8_t>::copy_from(std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(s.data()), s.size()));
 }
 
 Packet mk(DataType ty, std::initializer_list<DataEndpoint> eps, std::string_view sender, uint64_t ts, uint16_t nonce,
-          SharedBytes p) {
+          SharedSlice<uint8_t> p) {
     std::vector<DataEndpoint> e(eps);
     auto r = Packet::new_with_nonce(ty, e, sender, ts, nonce, std::move(p));
     if (r.is_err()) {
@@ -1133,7 +1133,7 @@ Packet mk(DataType ty, std::initializer_list<DataEndpoint> eps, std::string_view
 }
 
 Packet mk_span(DataType ty, std::span<const DataEndpoint> eps, std::string_view sender, uint64_t ts, uint16_t nonce,
-               SharedBytes p) {
+               SharedSlice<uint8_t> p) {
     auto r = Packet::new_with_nonce(ty, eps, sender, ts, nonce, std::move(p));
     if (r.is_err()) {
         ADD_FAILURE() << "new_with_nonce failed: " << r.error().to_string();
@@ -1149,7 +1149,7 @@ std::string debug_result(const Result<T>& r) {
     return "Ok(?)";
 }
 
-std::span<const uint8_t> opt_span(const std::optional<SharedBytes>& o) {
+std::span<const uint8_t> opt_span(const std::optional<SharedSlice<uint8_t>>& o) {
     return o ? o->span() : std::span<const uint8_t>();
 }
 
@@ -1358,7 +1358,7 @@ std::vector<std::string> build_golden() {
         auto r = pack_packet_with_wire_contract(pk, rel, sh, targets);
         if (r.is_err()) {
             ADD_FAILURE() << "pack_packet_with_wire_contract: " << r.error().to_string();
-            return SharedBytes();
+            return SharedSlice<uint8_t>();
         }
         return r.value();
     };
@@ -1400,7 +1400,7 @@ std::vector<std::string> build_golden() {
     em.frame_only("ack_only", pack_reliable_ack("GOLD_NODE", t_rel, 12345, 7));
     em.frame_only("ack_only_zero", pack_reliable_ack("GOLD_GS", t_rel, 0, 0));
     em.frame_only("ack_only_big", pack_reliable_ack("GOLD_GS", DataType::TELEMETRY_ERROR, UINT64_MAX, UINT32_MAX));
-    SharedBytes base_frame = pack_packet_with_reliable(rp9, ReliableHeader{0, 1, 0});
+    SharedSlice<uint8_t> base_frame = pack_packet_with_reliable(rp9, ReliableHeader{0, 1, 0});
     {
         std::vector<uint8_t> buf(base_frame.begin(), base_frame.end());
         auto r = rewrite_reliable_header(buf, RELIABLE_FLAG_UNORDERED, 2, 0);
@@ -1424,7 +1424,7 @@ std::vector<std::string> build_golden() {
         em.frame_only("rewrite_owned_unseq", opt_span(o.value()));
         em.line("OWNED some=" + some(o.value().has_value()));
     }
-    SharedBytes plain = pack_packet(cp);
+    SharedSlice<uint8_t> plain = pack_packet(cp);
     {
         auto o = rewrite_reliable_header_owned(plain, 0, 1, 0);
         EXPECT_TRUE(o.is_ok());
@@ -1443,7 +1443,7 @@ std::vector<std::string> build_golden() {
         EXPECT_TRUE(o3.is_ok());
         em.line("ORIGIN plain some=" + some(o3.value().has_value()));
         em.frame_only("with_origin_plain", opt_span(o3.value()));
-        SharedBytes ts_frame =
+        SharedSlice<uint8_t> ts_frame =
             pack_packet(mk(DataType::TIME_SYNC_ANNOUNCE, {ts_ep}, "GOLD_GS", 5, 1, le<uint64_t>({5, 6})));
         auto o4 = with_reliable_origin(ts_frame, ReliableOrigin{1, 1});
         EXPECT_TRUE(o4.is_ok());

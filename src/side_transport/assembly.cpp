@@ -120,7 +120,7 @@ Result<std::vector<uint8_t>> SideChunkAssembly::assemble() && {
     if (step < 128) step = 128;
     std::vector<uint8_t> out;
     if (eager) out.reserve(len);
-    std::vector<std::optional<SharedBytes>> fragments = std::move(received);
+    std::vector<std::optional<SharedSlice<uint8_t>>> fragments = std::move(received);
     received.clear();
     received_count = 0;
     std::array<uint8_t, 256> scratch{};
@@ -140,17 +140,17 @@ Result<std::vector<uint8_t>> SideChunkAssembly::assemble() && {
     size_t i = 0;
     while (i < fragments.size()) {
         if (!fragments[i]) return Err(TelemetryError::Unpack("side chunk gap"));
-        SharedBytes chunk = std::move(*fragments[i]);
+        SharedSlice<uint8_t> chunk = std::move(*fragments[i]);
         fragments[i].reset();
         ++i;
         if (chunk.size() <= scratch.size()) {
             size_t used = chunk.size();
             if (used) std::memcpy(scratch.data(), chunk.data(), used);
-            chunk = SharedBytes();
+            chunk = SharedSlice<uint8_t>();
             // Release up to two small payload allocations before growing the
             // output, rather than holding them beside both buffers.
             if (i < fragments.size() && fragments[i] && fragments[i]->size() <= scratch.size() - used) {
-                SharedBytes next = std::move(*fragments[i]);
+                SharedSlice<uint8_t> next = std::move(*fragments[i]);
                 fragments[i].reset();
                 ++i;
                 if (!next.empty()) std::memcpy(scratch.data() + used, next.data(), next.size());

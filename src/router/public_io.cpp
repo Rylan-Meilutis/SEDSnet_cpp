@@ -11,7 +11,7 @@ namespace sedsnet::router {
 namespace {
 
 SharedBytes copy_shared(std::span<const uint8_t> bytes) {
-    return shared_bytes::convert<SharedBytes>(sedsnet::SharedBytes::copy_from(bytes));
+    return shared_bytes::convert<SharedBytes>(sedsnet::SharedSlice<uint8_t>::copy_from(bytes));
 }
 
 }  // namespace
@@ -119,7 +119,7 @@ std::optional<wire_format::ReliableOrigin> Router::logged_origin(DataType ty) co
     return std::nullopt;
 }
 
-Result<sedsnet::SharedBytes> Router::stamp_reliable_origin_packed(sedsnet::SharedBytes bytes) const {
+Result<sedsnet::SharedSlice<uint8_t>> Router::stamp_reliable_origin_packed(sedsnet::SharedSlice<uint8_t> bytes) const {
     SEDS_TRY_ASSIGN(wire_format::RoutingFrameInfo info, wire_format::peek_routing_frame_info_unchecked(bytes.span()));
     if (info.origin(bytes.span()).has_value() || info.ack_only() || !type_carries_origin(info.envelope.ty)
         // A sealed frame's origin field is authenticated data: it keeps the
@@ -128,7 +128,7 @@ Result<sedsnet::SharedBytes> Router::stamp_reliable_origin_packed(sedsnet::Share
         info.envelope.source_address != packet::sender_address_u32(sender_arc().view())) {
         return bytes;
     }
-    SEDS_TRY_ASSIGN(std::optional<sedsnet::SharedBytes> stamped,
+    SEDS_TRY_ASSIGN(std::optional<sedsnet::SharedSlice<uint8_t>> stamped,
                     wire_format::with_reliable_origin(bytes.span(), next_reliable_origin()));
     if (stamped.has_value()) {
         return std::move(*stamped);
@@ -153,10 +153,10 @@ Result<void> Router::tx(Packet pkt) const {
     return tx_item(RouterTxItem::Broadcast{RouterItem::from_packet(std::move(pkt))});
 }
 
-Result<void> Router::tx_packed(sedsnet::SharedBytes pkt) const {
+Result<void> Router::tx_packed(sedsnet::SharedSlice<uint8_t> pkt) const {
     SEDS_TRY(ensure_application_origin_allowed());
     SEDS_TRY(wire_format::verify_frame_crc(pkt.span()));
-    SEDS_TRY_ASSIGN(sedsnet::SharedBytes stamped, stamp_reliable_origin_packed(std::move(pkt)));
+    SEDS_TRY_ASSIGN(sedsnet::SharedSlice<uint8_t> stamped, stamp_reliable_origin_packed(std::move(pkt)));
     SEDS_TRY(memory_admission::allow_drain(poll_discovery()));
     if (side_tx_active()) {
         return tx_queue_item(
@@ -199,10 +199,10 @@ Result<void> Router::try_tx_queue(Packet pkt) const {
 }
 #endif
 
-Result<void> Router::tx_packed_queue(sedsnet::SharedBytes data) const {
+Result<void> Router::tx_packed_queue(sedsnet::SharedSlice<uint8_t> data) const {
     SEDS_TRY(ensure_application_origin_allowed());
     SEDS_TRY(wire_format::verify_frame_crc(data.span()));
-    SEDS_TRY_ASSIGN(sedsnet::SharedBytes stamped, stamp_reliable_origin_packed(std::move(data)));
+    SEDS_TRY_ASSIGN(sedsnet::SharedSlice<uint8_t> stamped, stamp_reliable_origin_packed(std::move(data)));
     return tx_queue_item(
         RouterTxItem::Broadcast{RouterItem::from_packed(shared_bytes::convert<SharedBytes>(std::move(stamped)))});
 }

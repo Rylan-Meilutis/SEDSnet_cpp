@@ -120,14 +120,14 @@ struct Fixture {
         std::vector<uint8_t> payload(bytes, 0);
         for (size_t i = 0; i < 8; ++i) payload[i] = static_cast<uint8_t>(seq >> (8 * i));
         auto pkt = Packet::make(t, std::span<const DataEndpoint>(&ep, 1), "MPS_LOCAL", now.get(),
-                                sedsnet::SharedBytes::from_vector(std::move(payload)));
+                                sedsnet::SharedSlice<uint8_t>::from_vector(std::move(payload)));
         ASSERT_TRUE(router->tx(std::move(pkt).value()).is_ok());
     }
 
     /// A frame from the peer on `path` (liveness evidence for that link).
     void peer_frame(size_t path) {
         auto pkt = Packet::make(peer_ty, std::span<const DataEndpoint>(&peer_ep, 1), "MPS_PEER", now.get(),
-                                sedsnet::SharedBytes::from_vector(std::vector<uint8_t>(8, 0)))
+                                sedsnet::SharedSlice<uint8_t>::from_vector(std::vector<uint8_t>(8, 0)))
                        .value();
         (void)router->rx_packed_from_side(wire_format::pack_packet(pkt), sides[path]);
         (void)router->process_all_queues_with_timeout(0);
@@ -273,9 +273,9 @@ TEST(RoutingMultipathScheduling, OrderedStreamsKeepOnePathWhileFramesAreInFlight
         std::vector<uint8_t> payload;
         for (uint32_t i = 0; i < 240; ++i) payload.push_back(static_cast<uint8_t>((i * 2'654'435'761u) >> 13));
         auto pkt = Packet::make(t, std::span<const DataEndpoint>(&f.ep, 1), "MPS_LOCAL", 1,
-                                sedsnet::SharedBytes::from_vector(std::move(payload)))
+                                sedsnet::SharedSlice<uint8_t>::from_vector(std::move(payload)))
                        .value();
-        sedsnet::SharedBytes packed = wire_format::pack_packet(pkt);
+        sedsnet::SharedSlice<uint8_t> packed = wire_format::pack_packet(pkt);
         EXPECT_TRUE(packed.len() >= 240 && packed.len() <= 290) << packed.len();
         return RouterItem::from_packed(shared_bytes::convert<router::SharedBytes>(std::move(packed)));
     };

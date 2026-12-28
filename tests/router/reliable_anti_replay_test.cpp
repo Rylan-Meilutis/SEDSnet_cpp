@@ -126,7 +126,7 @@ std::vector<uint8_t> send(const Router& router, Wire& wire, std::string_view nam
     const DataEndpoint eps[] = {ep};
     uint8_t le[4] = {static_cast<uint8_t>(value), static_cast<uint8_t>(value >> 8), static_cast<uint8_t>(value >> 16),
                      static_cast<uint8_t>(value >> 24)};
-    auto pkt = Packet::make(ty, eps, name, uint64_t{value}, sedsnet::SharedBytes::copy_from(std::span<const uint8_t>(le, 4)));
+    auto pkt = Packet::make(ty, eps, name, uint64_t{value}, sedsnet::SharedSlice<uint8_t>::copy_from(std::span<const uint8_t>(le, 4)));
     if (pkt.is_err()) std::abort();
     if (router.tx(std::move(pkt).value()).is_err()) std::abort();
     std::lock_guard<std::mutex> lock(wire.mu);

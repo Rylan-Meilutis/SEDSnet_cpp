@@ -188,10 +188,10 @@ Result<void> Router::dispatch_direct_local_ordered(RouterItem data, bool ignore_
             {
                 budget = state.lock()->memory.max_queue_budget;
             }
-            SEDS_TRY_ASSIGN(std::optional<sedsnet::SharedBytes> raw_opt,
+            SEDS_TRY_ASSIGN(std::optional<sedsnet::SharedSlice<uint8_t>> raw_opt,
                             wire_format::payload_encoding_for_retention(bytes->span(), budget));
             if (!raw_opt) return Err(TelemetryError::Io("compressed local original not prepared"));
-            sedsnet::SharedBytes raw = std::move(*raw_opt);
+            sedsnet::SharedSlice<uint8_t> raw = std::move(*raw_opt);
             if (raw.len() > 0 && ((raw.span()[0] & 0x11) == 1)) {
                 return Err(TelemetryError::Io("compressed local original not prepared"));
             }

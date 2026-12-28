@@ -46,7 +46,7 @@ void sort_boards(std::vector<TopologyBoardNode>& boards) {
 Result<Packet> topology_packet(std::string_view sender, uint64_t timestamp_ms, std::vector<uint8_t> payload) {
     const DataEndpoint eps[] = {DataEndpoint::DISCOVERY};
     return Packet::make(DataType::DISCOVERY_TOPOLOGY, eps, sender, timestamp_ms,
-                        SharedBytes::from_vector(std::move(payload)));
+                        SharedSlice<uint8_t>::from_vector(std::move(payload)));
 }
 
 bool board_is_canonical(const TopologyBoardNode& board) {

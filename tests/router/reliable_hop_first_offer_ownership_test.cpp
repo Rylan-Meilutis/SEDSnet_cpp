@@ -46,7 +46,7 @@ RouterSideOptions reliable_opts() {
     return o;
 }
 
-sedsnet::SharedBytes le_u32(uint32_t v) {
+sedsnet::SharedSlice<uint8_t> le_u32(uint32_t v) {
     const uint8_t b[4] = {static_cast<uint8_t>(v), static_cast<uint8_t>(v >> 8), static_cast<uint8_t>(v >> 16),
                           static_cast<uint8_t>(v >> 24)};
     return bytes_of(b);
@@ -593,9 +593,9 @@ TEST(ReliableHopFirstOfferOwnership, ExactBoundReceiptDuringActiveOfferRetiresAf
                 uint64_t id = wire_format::packet_id_from_wire(wire).value();
                 RouterItem receipt =
                     peer->build_end_to_end_ack_data(id, Router::sender_hash("BOUND_ACTIVE_PUBLISHER")).value();
-                sedsnet::SharedBytes bytes = receipt.as_packet()
+                sedsnet::SharedSlice<uint8_t> bytes = receipt.as_packet()
                                                  ? wire_format::pack_packet(*receipt.as_packet())
-                                                 : sedsnet::SharedBytes::copy_from(receipt.as_packed()->span());
+                                                 : sedsnet::SharedSlice<uint8_t>::copy_from(receipt.as_packed()->span());
                 EXPECT_TRUE(n->rx_packed_from_side(bytes.span(), s).is_ok());
                 EXPECT_TRUE(n->process_rx_queue().is_ok());
                 EXPECT_EQ(stream_of(n->state.lock().get(), s, DataType::DISCOVERY_SCHEMA).sent.at(seq).first_offer,

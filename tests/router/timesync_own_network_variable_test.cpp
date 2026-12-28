@@ -39,7 +39,7 @@ std::pair<DataType, DataEndpoint> own_type() {
 
 Packet value(DataType ty, DataEndpoint endpoint, const std::string& sender, uint64_t timestamp, uint8_t byte) {
     const DataEndpoint endpoints[1] = {endpoint};
-    auto pkt = Packet::make(ty, endpoints, sender, timestamp, SharedBytes::from_vector(std::vector<uint8_t>{byte}));
+    auto pkt = Packet::make(ty, endpoints, sender, timestamp, SharedSlice<uint8_t>::from_vector(std::vector<uint8_t>{byte}));
     EXPECT_TRUE(pkt.is_ok());
     return std::move(pkt).value();
 }

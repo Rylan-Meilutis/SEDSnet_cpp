@@ -355,8 +355,8 @@ TEST(ReliableTests, ReliableOrderedDeliversInOrder) {
 
     Packet pkt1 = f32_packet("RELIABLE_TEST_DATA", {1.0f, 2.0f, 3.0f}, {DataEndpoint::named("SD_CARD")}, 0);
     Packet pkt2 = f32_packet("RELIABLE_TEST_DATA", {4.0f, 5.0f, 6.0f}, {DataEndpoint::named("SD_CARD")}, 0);
-    sedsnet::SharedBytes seq1 = wire_format::pack_packet_with_reliable(pkt1, wire_format::ReliableHeader{0, 1, 0});
-    sedsnet::SharedBytes seq2 = wire_format::pack_packet_with_reliable(pkt2, wire_format::ReliableHeader{0, 2, 0});
+    sedsnet::SharedSlice<uint8_t> seq1 = wire_format::pack_packet_with_reliable(pkt1, wire_format::ReliableHeader{0, 1, 0});
+    sedsnet::SharedSlice<uint8_t> seq2 = wire_format::pack_packet_with_reliable(pkt2, wire_format::ReliableHeader{0, 2, 0});
 
     // Out-of-order: seq2 arrives first, then seq1, then seq2 retransmit.
     ASSERT_TRUE(router->rx_packed_from_side(seq2.span(), side).is_ok());

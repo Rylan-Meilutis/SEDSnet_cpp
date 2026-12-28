@@ -177,7 +177,7 @@ TEST(SideBundleGolden, ChunkSequencesMatchUpstream) {
     const uint8_t gb[] = {'G', 'B'};
     for (size_t max : {24, 32, 64, 110, 128, 192, 1024, 4096}) {
         std::string k = "split." + std::to_string(max);
-        auto frames = SideTransportFrames::split(raw, max, gb);
+        auto frames = SideTransportFrames::split(shared_bytes::convert<SharedBytes>(raw), max, gb);
         ASSERT_TRUE(frames.is_ok());
         EXPECT_EQ(std::to_string(frames.value().progress_key()), G(k + ".key"));
         EXPECT_EQ(std::to_string(frames.value().wire_len()), G(k + ".wire_len"));
@@ -200,7 +200,7 @@ TEST(SideBundleGolden, ChunkSequencesMatchUpstream) {
         EXPECT_EQ(hex64(fnv(chunks)), G("spc." + std::to_string(max) + ".fnv"));
     }
     EXPECT_EQ(std::to_string(canonical_packet_progress_key(0x123456789ABCDEF0ull, 110)), G("progress.canonical"));
-    EXPECT_EQ(std::to_string(SideTransportFrames::single(raw).progress_key()), G("single.key"));
+    EXPECT_EQ(std::to_string(SideTransportFrames::single(shared_bytes::convert<SharedBytes>(raw)).progress_key()), G("single.key"));
 }
 
 TEST(SideBundleGolden, TemplatesFullAndCompactFrames) {

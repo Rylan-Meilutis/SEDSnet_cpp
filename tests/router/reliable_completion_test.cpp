@@ -105,7 +105,7 @@ Parent parent(RetryTrackerLimits limits) {
     DataType ty = DataType::named("GPS_DATA");
     const DataEndpoint eps[] = {DataEndpoint::named("RADIO")};
     std::vector<uint8_t> payload(12, 0);
-    auto packet = Packet::new_with_wire_contract(ty, eps, "GS", 1, 1, sedsnet::SharedBytes::from_vector(payload),
+    auto packet = Packet::new_with_wire_contract(ty, eps, "GS", 1, 1, sedsnet::SharedSlice<uint8_t>::from_vector(payload),
                                                  config::get_message_meta(ty).element,
                                                  SharedSlice<uint64_t>::copy_from({Router::sender_hash("FC")}));
     if (packet.is_err()) std::abort();
@@ -120,7 +120,7 @@ PackedWriteLease offered(const Router& router, const RetryTracker& t, const Rout
     IntentGuard intent = router.retry_intent(id, retry);
     const Packet* packet = item.as_packet();
     if (packet == nullptr) std::abort();  // panic!("packet fixture")
-    sedsnet::SharedBytes wire = wire_format::pack_packet(*packet);
+    sedsnet::SharedSlice<uint8_t> wire = wire_format::pack_packet(*packet);
     return t.offer(wire.span());
 }
 
@@ -201,13 +201,13 @@ TEST(ReliableCompletion, ChangedContractOrEncodedBytesNeverMatchCompletion) {
     const Packet* pk = p.item.as_packet();
     ASSERT_NE(pk, nullptr);
     auto changed = Packet::new_with_wire_contract(pk->data_type(), pk->endpoints(), pk->sender(), pk->timestamp(),
-                                                  pk->nonce(), sedsnet::SharedBytes::copy_from(pk->payload()),
+                                                  pk->nonce(), sedsnet::SharedSlice<uint8_t>::copy_from(pk->payload()),
                                                   pk->wire_shape(),
                                                   SharedSlice<uint64_t>::copy_from({Router::sender_hash("OTHER")}));
     ASSERT_TRUE(changed.is_ok());
     EXPECT_EQ(changed.value().packet_id(), p.id);
     EXPECT_FALSE(same_contract(p.id, p.item, wire_format::pack_packet(changed.value()).span()));
-    sedsnet::SharedBytes packed = wire_format::pack_packet(*pk);
+    sedsnet::SharedSlice<uint8_t> packed = wire_format::pack_packet(*pk);
     std::vector<uint8_t> wire(packed.span().begin(), packed.span().end());
     EXPECT_TRUE(canonical(wire));
     wire[0] |= 0x11;

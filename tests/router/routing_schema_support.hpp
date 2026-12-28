@@ -57,14 +57,14 @@ bool is_io_err_msg(const Result<T>& result, std::string_view msg) {
 }
 
 /// `crate::shared_bytes::convert(bytes)` into the router's queued bytes.
-inline router::SharedBytes router_bytes(sedsnet::SharedBytes bytes) {
+inline router::SharedBytes router_bytes(sedsnet::SharedSlice<uint8_t> bytes) {
     return shared_bytes::convert<router::SharedBytes>(std::move(bytes));
 }
 
 /// `Arc::<[u8]>::from(bytes)`.
-inline sedsnet::SharedBytes arc_bytes(std::span<const uint8_t> bytes) { return sedsnet::SharedBytes::copy_from(bytes); }
-inline sedsnet::SharedBytes arc_bytes(std::initializer_list<uint8_t> bytes) {
-    return sedsnet::SharedBytes::copy_from(std::span<const uint8_t>(bytes.begin(), bytes.size()));
+inline sedsnet::SharedSlice<uint8_t> arc_bytes(std::span<const uint8_t> bytes) { return sedsnet::SharedSlice<uint8_t>::copy_from(bytes); }
+inline sedsnet::SharedSlice<uint8_t> arc_bytes(std::initializer_list<uint8_t> bytes) {
+    return sedsnet::SharedSlice<uint8_t>::copy_from(std::span<const uint8_t>(bytes.begin(), bytes.size()));
 }
 
 /// `x.to_le_bytes()` of a u32 / u64.

@@ -16,12 +16,6 @@ SideRuntimeStatsInner& side_stats_entry(RouterInner& st, RouterSideId side) {
     return *slot;
 }
 
-/// The side transport port holds `Arc<[u8]>` frames; the router's
-/// `crate::SharedBytes` is arena-aware under `compact-packet-store`.
-sedsnet::SharedBytes to_frame_bytes(SharedBytes bytes) {
-    return shared_bytes::convert<sedsnet::SharedBytes>(std::move(bytes));
-}
-
 bool packed_handler(const RouterTxHandlerFn& handler) {
     return handler.as_packed() != nullptr || handler.as_packed_with_priority() != nullptr;
 }
@@ -75,7 +69,7 @@ Result<side_transport::SideTransportFrames> Router::split_side_transport_frame(R
     const SharedStr sender = sender_arc();
     const std::string_view text = sender.view();
     return side_transport::SideTransportFrames::split(
-        to_frame_bytes(std::move(frame)), max_frame_bytes,
+        std::move(frame), max_frame_bytes,
         std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(text.data()), text.size()));
 }
 
@@ -175,7 +169,7 @@ Result<side_transport::SideTransportFrames> Router::encode_side_transport_frames
     const uint64_t now_ms = clock->now_ms();
     SEDS_TRY_ASSIGN(SharedBytes raw, payload_for_transport_side_at(side, std::move(raw_in), now_ms));
     if (!opts.header_template_enabled && opts.max_frame_bytes == 0) {
-        return SideTransportFrames::single(to_frame_bytes(std::move(raw)));
+        return SideTransportFrames::single(std::move(raw));
     }
 
     const size_t raw_len = raw.len();
@@ -195,7 +189,7 @@ Result<side_transport::SideTransportFrames> Router::encode_side_transport_frames
     if (side_compact_bundle_active(side)) {
         auto st = state.lock();
         side_stats_entry(*st, side).note_side_transport_full(raw_len, raw_len);
-        return SideTransportFrames::single(to_frame_bytes(std::move(raw)));
+        return SideTransportFrames::single(std::move(raw));
     }
 #endif
 
@@ -206,7 +200,7 @@ Result<side_transport::SideTransportFrames> Router::encode_side_transport_frames
             auto st = state.lock();
             side_stats_entry(*st, side).note_side_transport_full(raw_len, raw_len);
         }
-        return SideTransportFrames::single(to_frame_bytes(std::move(raw)));
+        return SideTransportFrames::single(std::move(raw));
     }
 
     // The canonical bytes stay pinned for the rest of the encode (the
@@ -247,7 +241,7 @@ Result<side_transport::SideTransportFrames> Router::encode_side_transport_frames
             for (size_t i = 0; i < removed; ++i) side_stats_entry(**st, side).note_side_transport_template_eviction();
         }
         side_stats_entry(**st, side).note_side_transport_full(raw_len, raw_len);
-        return SideTransportFrames::single(to_frame_bytes(std::move(raw)));
+        return SideTransportFrames::single(std::move(raw));
     }
     // "dictionary frames are extracted"
     const side_transport::SideFrameParts parts = *extracted;
@@ -272,7 +266,7 @@ Result<side_transport::SideTransportFrames> Router::encode_side_transport_frames
                     auto relocked = state.lock();
                     side_stats_entry(*relocked, side).note_side_transport_full(raw_len, raw_len);
                 }
-                return SideTransportFrames::single(to_frame_bytes(std::move(raw)));
+                return SideTransportFrames::single(std::move(raw));
             }
             st.emplace(state.lock());
         }
@@ -344,7 +338,7 @@ Result<side_transport::SideTransportFrames> Router::encode_side_transport_frames
     if (effective_template_limit == 0) {
         // No dictionary this side can share: the canonical frame.
         side_stats_entry(inner, side).note_side_transport_full(raw_len, raw_len);
-        return SideTransportFrames::single(to_frame_bytes(std::move(raw)));
+        return SideTransportFrames::single(std::move(raw));
     }
     auto side_it = inner.side_transport.find(side);
     if (side_it == inner.side_transport.end()) return Err(TelemetryError::BadArg());
@@ -432,8 +426,8 @@ Result<side_transport::SideTransportFrames> Router::encode_side_transport_frames
         frame = shared_bytes::convert<SharedBytes>(
             side_transport::frame_with_crc_from_parts({head.as_slice(), parts.payload}));
     } else {
-        frame = shared_bytes::convert<SharedBytes>(side_transport::encode_full_frame(
-            raw_view, template_id, generation, static_cast<int64_t>(base - timestamp)));
+        frame = side_transport::encode_full_frame(
+            raw_view, template_id, generation, static_cast<int64_t>(base - timestamp));
     }
     const size_t wrapped_len = frame.len();
     if (opts.max_frame_bytes != 0 && wrapped_len > opts.max_frame_bytes) {
@@ -443,7 +437,7 @@ Result<side_transport::SideTransportFrames> Router::encode_side_transport_frames
     // One frame: its statistics are known before it is written.
     note_side_transport_frames_locked(inner, side, opts, raw_len, wrapped_len, 1, compact_payload_len);
     st.reset();
-    return SideTransportFrames::single(to_frame_bytes(std::move(frame)));
+    return SideTransportFrames::single(std::move(frame));
 }
 
 Result<side_transport::SideTransportFrames> Router::finish_side_transport_frames(
@@ -453,7 +447,7 @@ Result<side_transport::SideTransportFrames> Router::finish_side_transport_frames
         opts.max_frame_bytes != 0 && wrapped.len() > opts.max_frame_bytes
             ? split_side_transport_frame(side, std::move(wrapped), opts.max_frame_bytes)
             : Result<side_transport::SideTransportFrames>(
-                  side_transport::SideTransportFrames::single(to_frame_bytes(std::move(wrapped))));
+                  side_transport::SideTransportFrames::single(std::move(wrapped)));
     SEDS_TRY_ASSIGN(side_transport::SideTransportFrames frames, std::move(split));
     auto st = state.lock();
     note_side_transport_frames_locked(*st, side, opts, raw_len, frames.wire_len(), frames.len(), compact_payload_len);

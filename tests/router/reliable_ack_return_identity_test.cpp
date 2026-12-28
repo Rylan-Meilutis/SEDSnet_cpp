@@ -75,7 +75,7 @@ std::vector<SharedBytes> collect(side_transport::SideTransportFrames frames) {
     return out;
 }
 
-SharedBytes to_router_bytes(const sedsnet::SharedBytes& raw) { return shared_bytes::convert<SharedBytes>(raw); }
+SharedBytes to_router_bytes(const sedsnet::SharedSlice<uint8_t>& raw) { return shared_bytes::convert<SharedBytes>(raw); }
 
 DataType register_u8(std::string_view name, std::string_view description, DataEndpoint ep, ReliableMode mode,
                      uint8_t priority, size_t count = 1) {
@@ -87,7 +87,7 @@ DataType register_u8(std::string_view name, std::string_view description, DataEn
 }
 
 Packet make_packet(DataType ty, std::span<const DataEndpoint> eps, std::string_view sender, uint64_t ts,
-                   sedsnet::SharedBytes payload) {
+                   sedsnet::SharedSlice<uint8_t> payload) {
     auto p = Packet::make(ty, eps, sender, ts, std::move(payload));
     if (p.is_err()) std::abort();
     return std::move(p).value();
@@ -187,7 +187,7 @@ TEST(ReliableAckReturnIdentity, ZeroTemplateCapacityDoesNotRetainTimestampEntrie
     for (uint64_t index = 0; index < 32; ++index) {
         Packet packet = make_packet(ty, std::span<const DataEndpoint>(&radio, 1), "PEER" + std::to_string(index), index,
                                     filled(1, 0));
-        sedsnet::SharedBytes raw = wire_format::pack_packet(packet);
+        sedsnet::SharedSlice<uint8_t> raw = wire_format::pack_packet(packet);
         auto frames = tx->encode_side_transport_frames(a, opts, to_router_bytes(raw));
         ASSERT_TRUE(frames.is_ok());
         auto list = collect(std::move(frames).value());
@@ -220,7 +220,7 @@ TEST(ReliableAckReturnIdentity, ReliableControlSurvivesAMissingCompactDictionary
         RouterSideId b = rx->add_side_packed_with_options("wire", ok_sink, opts);
         Packet packet =
             make_packet(ty, message_meta(ty).endpoints_ref(), "GS", 100, filled(get_needed_message_size(ty), 0));
-        sedsnet::SharedBytes raw = wire_format::pack_packet(packet);
+        sedsnet::SharedSlice<uint8_t> raw = wire_format::pack_packet(packet);
         ASSERT_TRUE(tx->encode_side_transport_frames(a, opts, to_router_bytes(raw)).is_ok());
         // Lose the initial header (or restart the receiver), then send control.
         auto frames = tx->encode_side_transport_frames(a, opts, to_router_bytes(raw));
@@ -344,7 +344,7 @@ TEST(ReliableAckReturnIdentity, CompactLossMustNotChangePacketIdentity) {
         uint64_t timestamp = stamps[index];
         Packet pkt = make_packet(DataType::named("GPS_DATA"), std::span<const DataEndpoint>(&radio, 1), "VB", timestamp,
                                  filled(12, 0));
-        sedsnet::SharedBytes raw = wire_format::pack_packet(pkt);
+        sedsnet::SharedSlice<uint8_t> raw = wire_format::pack_packet(pkt);
         auto frames = tx->encode_side_transport_frames(a, opts, to_router_bytes(raw));
         ASSERT_TRUE(frames.is_ok());
         auto list = collect(std::move(frames).value());
@@ -413,22 +413,22 @@ TEST(ReliableAckReturnIdentity, WrappedAcksUseReservedHeadroomDuringMemoryPressu
     RouterSideId b = rx->add_side_packed_with_options("wire", ok_sink, small_p2p(0));
     DataEndpoint disc = DataEndpoint::DISCOVERY;
     Packet packet = make_packet(DataType::RELIABLE_ACK, std::span<const DataEndpoint>(&disc, 1), "GS", 100, filled(8, 0));
-    sedsnet::SharedBytes raw = wire_format::pack_packet(packet);
+    sedsnet::SharedSlice<uint8_t> raw = wire_format::pack_packet(packet);
     // Current senders use canonical ACKs; older peers can still wrap them.
     std::vector<uint8_t> body{1};
     body.insert(body.end(), raw.span().begin(), raw.span().end());
-    sedsnet::SharedBytes full = wrap_side_transport_frame(side_transport::SIDE_TRANSPORT_KIND_FULL, body);
+    SharedBytes full = wrap_side_transport_frame(side_transport::SIDE_TRANSPORT_KIND_FULL, body);
     auto tpl = side_transport::extract_side_header_template(raw.span());
     ASSERT_TRUE(tpl.is_ok());
-    sedsnet::SharedBytes compact = test_compact_frame(raw.span(), 1, tpl.value().timestamp);
+    SharedBytes compact = test_compact_frame(raw.span(), 1, tpl.value().timestamp);
     Packet ordinary_pkt =
         make_packet(DataType::DISCOVERY_SCHEMA, std::span<const DataEndpoint>(&disc, 1), "GS", 101, filled(32, 1));
-    sedsnet::SharedBytes ordinary = wire_format::pack_packet(ordinary_pkt);
+    sedsnet::SharedSlice<uint8_t> ordinary = wire_format::pack_packet(ordinary_pkt);
     ProbeReset reset;
     memory_admission::set_probe(&only_control);
     EXPECT_TRUE(rx->decode_side_transport_frame(b, ordinary.span()).is_err()) << "ordinary ingress must remain refused";
-    for (const sedsnet::SharedBytes* wire : {&raw, &full, &compact}) {
-        auto decoded = rx->decode_side_transport_frame(b, wire->span());
+    for (std::span<const uint8_t> wire : {raw.span(), full.span(), compact.span()}) {
+        auto decoded = rx->decode_side_transport_frame(b, wire);
         ASSERT_TRUE(decoded.is_ok() && decoded.value().has_value());
         EXPECT_TRUE(same_bytes(decoded.value()->span(), raw.span()));
         auto p = wire_format::unpack_packet(decoded.value()->span());

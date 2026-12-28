@@ -121,7 +121,7 @@ TEST(RoutingDiscoveryReliableTracking, RouteExpiryDoesNotAcknowledgeEitherReliab
         for (size_t i = 0; i < 8; ++i) id_bytes[i] = static_cast<uint8_t>(packet_id >> (8 * i));
         auto ack = Packet::make(DataType::RELIABLE_ACK, message_meta(DataType::RELIABLE_ACK).endpoints.span(),
                                 "E2EACK:DEST_A", 0,
-                                sedsnet::SharedBytes::copy_from(std::span<const uint8_t>(id_bytes)));
+                                sedsnet::SharedSlice<uint8_t>::copy_from(std::span<const uint8_t>(id_bytes)));
         ASSERT_TRUE(ack.is_ok());
         ASSERT_TRUE(router->rx_from_side(ack.value(), side).is_ok());
         EXPECT_EQ(pending_destination_count(*router, packet_id), std::optional<size_t>(1));
@@ -171,7 +171,7 @@ TEST(RoutingDiscoveryReliableTracking, InFlightEndToEndDestinationsSurviveRuntim
 
     const uint8_t payload[] = {1, 2, 3, 4};
     const Packet pkt = Packet::make(custom_ty, std::span<const DataEndpoint>(&radio, 1), "SRC", 0,
-                                    sedsnet::SharedBytes::copy_from(std::span<const uint8_t>(payload)))
+                                    sedsnet::SharedSlice<uint8_t>::copy_from(std::span<const uint8_t>(payload)))
                            .value();
     const uint64_t packet_id = pkt.packet_id();
     // This best-effort schema requests a receipt explicitly. Ordinary

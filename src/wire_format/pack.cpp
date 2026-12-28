@@ -18,7 +18,7 @@ WirePayload payload_for_encoding(const Packet& pkt, bool compression_allowed) {
     return payload_compression::compress_if_beneficial(pkt.payload());
 }
 
-SharedBytes pack_packet_inner(const Packet& pkt, std::optional<ReliableHeader> reliable) {
+SharedSlice<uint8_t> pack_packet_inner(const Packet& pkt, std::optional<ReliableHeader> reliable) {
     auto r = pack_packet_inner_with_contract(pkt, reliable, pkt.wire_shape(), pkt.wire_target_senders(), std::nullopt);
     if (r.is_err()) std::abort();  // "plaintext packet packing failed"
     return std::move(r).value();
@@ -26,18 +26,18 @@ SharedBytes pack_packet_inner(const Packet& pkt, std::optional<ReliableHeader> r
 
 }  // namespace
 
-SharedBytes pack_packet(const Packet& pkt) {
+SharedSlice<uint8_t> pack_packet(const Packet& pkt) {
     if (is_reliable_type(pkt.data_type())) {
         return pack_packet_with_reliable(pkt, ReliableHeader{RELIABLE_FLAG_UNSEQUENCED, 0, 0});
     }
     return pack_packet_inner(pkt, std::nullopt);
 }
 
-SharedBytes pack_packet_with_reliable(const Packet& pkt, ReliableHeader header) {
+SharedSlice<uint8_t> pack_packet_with_reliable(const Packet& pkt, ReliableHeader header) {
     return pack_packet_inner(pkt, header);
 }
 
-SharedBytes pack_reliable_ack(std::string_view sender, DataType ty, uint64_t timestamp_ms, uint32_t ack) {
+SharedSlice<uint8_t> pack_reliable_ack(std::string_view sender, DataType ty, uint64_t timestamp_ms, uint32_t ack) {
     uint32_t source_address = source_address_for_sender(sender);
     std::array<uint8_t, 48> scratch{};
     HeaderWriter out(scratch, 0);
@@ -52,36 +52,36 @@ SharedBytes pack_reliable_ack(std::string_view sender, DataType ty, uint64_t tim
 
 WirePayload payload_for_wire(const Packet& pkt) { return payload_for_encoding(pkt, true); }
 
-Result<SharedBytes> pack_packet_with_wire_contract(const Packet& pkt, std::optional<ReliableHeader> reliable,
+Result<SharedSlice<uint8_t>> pack_packet_with_wire_contract(const Packet& pkt, std::optional<ReliableHeader> reliable,
                                                    std::optional<MessageElement> shape,
                                                    std::span<const uint64_t> target_senders) {
     return pack_packet_inner_with_contract(pkt, reliable, shape, target_senders, std::nullopt);
 }
 
-Result<SharedBytes> pack_packet_inner_with_contract(const Packet& pkt, std::optional<ReliableHeader> reliable,
+Result<SharedSlice<uint8_t>> pack_packet_inner_with_contract(const Packet& pkt, std::optional<ReliableHeader> reliable,
                                                     std::optional<MessageElement> shape,
                                                     std::span<const uint64_t> target_senders,
                                                     std::optional<E2eSealConfig> e2e) {
-    return detail::with_packet_frame_parts<SharedBytes>(
+    return detail::with_packet_frame_parts<SharedSlice<uint8_t>>(
         pkt, reliable, shape, target_senders, e2e, true,
-        [](std::span<const uint8_t> header, std::span<const uint8_t> payload) -> Result<SharedBytes> {
+        [](std::span<const uint8_t> header, std::span<const uint8_t> payload) -> Result<SharedSlice<uint8_t>> {
             return join_frame_with_crc(header, payload);
         });
 }
 
-Result<SharedBytes> pack_routed_packet(const Packet& pkt, std::optional<ReliableHeader> reliable,
+Result<SharedSlice<uint8_t>> pack_routed_packet(const Packet& pkt, std::optional<ReliableHeader> reliable,
                                        std::optional<MessageElement> shape, std::span<const uint64_t> target_senders,
                                        std::optional<E2eSealConfig> e2e) {
-    return detail::with_packet_frame_parts<SharedBytes>(
+    return detail::with_packet_frame_parts<SharedSlice<uint8_t>>(
         pkt, reliable, shape, target_senders, e2e, false,
-        [](std::span<const uint8_t> header, std::span<const uint8_t> payload) -> Result<SharedBytes> {
+        [](std::span<const uint8_t> header, std::span<const uint8_t> payload) -> Result<SharedSlice<uint8_t>> {
             return join_frame_with_crc(header, payload);
         });
 }
 
-Result<std::optional<SharedBytes>> payload_encoding_for_side(std::span<const uint8_t> raw, bool allowed,
+Result<std::optional<SharedSlice<uint8_t>>> payload_encoding_for_side(std::span<const uint8_t> raw, bool allowed,
                                                              size_t max_decoded_bytes) {
-    using Out = std::optional<SharedBytes>;
+    using Out = std::optional<SharedSlice<uint8_t>>;
     if (raw.empty()) return Err(TelemetryError::Unpack("short prelude"));
     uint8_t flags = raw[0];
     bool compressed = (flags & FLAG_COMPRESSED_PAYLOAD) != 0;
@@ -147,8 +147,8 @@ Result<size_t> decoded_frame_upper_bound(std::span<const uint8_t> raw) {
     return raw.size() + logical;
 }
 
-Result<std::optional<SharedBytes>> payload_encoding_for_retention(std::span<const uint8_t> raw, size_t budget) {
-    if (!raw.empty() && (raw[0] & 0x10) != 0) return std::optional<SharedBytes>();
+Result<std::optional<SharedSlice<uint8_t>>> payload_encoding_for_retention(std::span<const uint8_t> raw, size_t budget) {
+    if (!raw.empty() && (raw[0] & 0x10) != 0) return std::optional<SharedSlice<uint8_t>>();
     return payload_encoding_for_side(raw, false, budget);
 }
 

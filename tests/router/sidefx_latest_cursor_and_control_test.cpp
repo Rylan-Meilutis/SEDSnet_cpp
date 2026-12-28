@@ -18,7 +18,7 @@ TEST(SidefxLatestCursorAndControl, scoped_packet_ids_match_public_and_wire_ident
             for (size_t index = 0; index < size; ++index) bytes[index] = static_cast<uint8_t>(index);
             const std::vector<DataEndpoint> eps = {other, ep, other};
             Packet original = must(Packet::new_with_nonce(ty, eps, "SOURCE", timestamp, 19,
-                                                          sedsnet::SharedBytes::from_vector(std::move(bytes))));
+                                                          sedsnet::SharedSlice<uint8_t>::from_vector(std::move(bytes))));
             const uint64_t expected = original.packet_id();
             // Parking moves the payload into the packet arena when it exists.
 #if SEDSNET_FEATURE_COMPACT_PACKET_STORE
@@ -67,7 +67,7 @@ TEST(SidefxLatestCursorAndControl, saturated_cursor_selection_and_scoped_ids_nev
         for (uint16_t nonce = 1; nonce <= 4; ++nonce) {
             const Packet plain = must(Packet::new_with_nonce(
                 original.data_type(), original.endpoints(), "SCOPED_CATALOG_" + std::to_string(nonce),
-                original.timestamp(), nonce, sedsnet::SharedBytes::copy_from(original.payload())));
+                original.timestamp(), nonce, sedsnet::SharedSlice<uint8_t>::copy_from(original.payload())));
             const uint64_t expected = plain.packet_id();
             auto payload = config::StandardSmallPayload::managed(packet_store::ParkedPayload(*stored));
             Packet managed = must(Packet::new_with_owned_wire_contract(
@@ -138,7 +138,7 @@ void fragmented_forwarding_control_and_latest_share_capacity(bool control_first)
     const Packet control = must(Packet::new_with_owned_wire_contract(
         control_ty, SharedSlice<DataEndpoint>::copy_from(std::span<const DataEndpoint>(&control_ep, 1)),
         SharedStr("SOURCE"), 0, 91,
-        config::StandardSmallPayload::from_arc(sedsnet::SharedBytes::from_vector(std::vector<uint8_t>(512, 0x33))),
+        config::StandardSmallPayload::from_arc(sedsnet::SharedSlice<uint8_t>::from_vector(std::vector<uint8_t>(512, 0x33))),
         MessageElement::Dynamic(MessageDataType::UInt8, MessageClass::Data),
         SharedSlice<uint64_t>::copy_from(std::span<const uint64_t>(&target, 1))));
     std::vector<CatalogRecord> expected_catalogs;
@@ -163,7 +163,7 @@ void fragmented_forwarding_control_and_latest_share_capacity(bool control_first)
     must(router->set_latest_value_side(side));
     const Packet fresh = must(Packet::new_with_nonce(fresh_ty, std::span<const DataEndpoint>(&fresh_ep, 1), "FC",
                                                      now->load(), 7,
-                                                     sedsnet::SharedBytes::from_vector(std::vector<uint8_t>(1024, 0x55))));
+                                                     sedsnet::SharedSlice<uint8_t>::from_vector(std::vector<uint8_t>(1024, 0x55))));
     // Earned credit is actual canonical admission, never seeded numerically.
     allowance->store(80);
     must(router->dispatch_tx_queue_with_timeout(1));

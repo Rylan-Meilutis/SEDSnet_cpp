@@ -149,11 +149,11 @@ void append_crc32(std::vector<uint8_t>& out) {
     push_le<uint32_t>(out, crc);
 }
 
-SharedBytes join_frame_with_crc(std::span<const uint8_t> header, std::span<const uint8_t> payload) {
+SharedSlice<uint8_t> join_frame_with_crc(std::span<const uint8_t> header, std::span<const uint8_t> payload) {
     return join_frame_parts_with_crc({header, payload});
 }
 
-SharedBytes join_frame_parts_with_crc(std::initializer_list<std::span<const uint8_t>> parts) {
+SharedSlice<uint8_t> join_frame_parts_with_crc(std::initializer_list<std::span<const uint8_t>> parts) {
     return side_transport::frame_with_crc_from_parts(parts);
 }
 

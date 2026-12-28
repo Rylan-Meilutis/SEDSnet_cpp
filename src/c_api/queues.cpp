@@ -75,7 +75,7 @@ extern "C" SedsResult seds_router_transmit_packed_message_queue(SedsRouter* r, c
     if (r == nullptr || bytes == nullptr) {
         return bad_arg();
     }
-    auto data = sedsnet::SharedBytes::copy_from(byte_span(bytes, len));
+    auto data = sedsnet::SharedSlice<uint8_t>::copy_from(byte_span(bytes, len));
     return as_result(ok_or_status(r->inner->tx_packed_queue(std::move(data))));
 }
 
@@ -83,7 +83,7 @@ extern "C" SedsResult seds_router_transmit_packed_message(SedsRouter* r, const u
     if (r == nullptr || bytes == nullptr) {
         return bad_arg();
     }
-    auto data = sedsnet::SharedBytes::copy_from(byte_span(bytes, len));
+    auto data = sedsnet::SharedSlice<uint8_t>::copy_from(byte_span(bytes, len));
     return as_result(ok_or_status(r->inner->tx_packed(std::move(data))));
 }
 

@@ -61,14 +61,15 @@ TEST(MemoryAdmission, ProbesGateWorkAndCountRejections) {
 }
 
 TEST(SharedBytes, EqualityAndOwnership) {
-    SharedBytes a = SharedBytes::copy_from({1, 2, 3});
+    using shared_bytes::convert;
+    SharedBytes a = convert<SharedBytes>(SharedSlice<uint8_t>::copy_from({1, 2, 3}));
     SharedBytes b = a;
-    SharedBytes c = SharedBytes::copy_from({1, 2, 3});
-    EXPECT_TRUE(same_owner(a, b));
-    EXPECT_FALSE(same_owner(a, c));
-    EXPECT_TRUE(equal_bytes(a, c).value());
+    SharedBytes c = convert<SharedBytes>(SharedSlice<uint8_t>::copy_from({1, 2, 3}));
+    EXPECT_TRUE(shared_bytes::same_owner(a, b));
+    EXPECT_FALSE(shared_bytes::same_owner(a, c));
+    EXPECT_TRUE(shared_bytes::equal_bytes(a, c).value());
     std::vector<uint8_t> big(100, 7);
-    EXPECT_FALSE(equal_bytes(a, SharedBytes::from_vector(big)).value());
+    EXPECT_FALSE(shared_bytes::equal_bytes(a, SharedBytes::from_vector(big)).value());
     EXPECT_EQ(SharedStr("abc"), "abc");
 }
 

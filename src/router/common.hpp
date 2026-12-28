@@ -45,8 +45,8 @@ using RouterSideId = size_t;
 using RouterSideOptions = routing_config::SideOptions;
 
 /// `crate::SharedBytes` (= `crate::shared_bytes::SharedBytes`): the router's
-/// queued wire bytes. Rust `Arc<[u8]>` is spelled `sedsnet::SharedBytes`.
-using SharedBytes = sedsnet::shared_bytes::SharedBytes;
+/// queued wire bytes. Rust `Arc<[u8]>` is spelled `sedsnet::SharedSlice<uint8_t>`.
+using SharedBytes = sedsnet::SharedBytes;
 
 /// `Box<T>` with Rust value semantics: owning, nullable (so it also stands
 /// for `Option<Box<T>>`), deep-copied by copy (`Box: Clone` when `T: Clone`)

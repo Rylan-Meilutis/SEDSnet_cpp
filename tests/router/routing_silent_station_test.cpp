@@ -103,7 +103,7 @@ struct Sim {
         uint8_t le[8];
         for (int i = 0; i < 8; ++i) le[i] = static_cast<uint8_t>(seq >> (8 * i));
         auto pkt = Packet::make(ty, std::span<const DataEndpoint>(&ep, 1), NAMES[node], seq,
-                                sedsnet::SharedBytes::copy_from(std::span<const uint8_t>(le, 8)))
+                                sedsnet::SharedSlice<uint8_t>::copy_from(std::span<const uint8_t>(le, 8)))
                        .value();
         (void)nodes[node]->tx_queue(std::move(pkt));
     }

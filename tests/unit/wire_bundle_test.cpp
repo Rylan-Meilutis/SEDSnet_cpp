@@ -38,7 +38,7 @@ struct NodeTableReset {
     ~NodeTableReset() { wire_bundle::set_node_table({}); }
 };
 
-Bytes vec(const SharedBytes& b) { return b.to_vec(); }
+Bytes vec(const SharedSlice<uint8_t>& b) { return b.to_vec(); }
 
 // ------------------------------------------------------------ compact bundles
 

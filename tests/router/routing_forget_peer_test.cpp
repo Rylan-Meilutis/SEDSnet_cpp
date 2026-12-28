@@ -39,8 +39,8 @@ std::pair<DataEndpoint, DataType> register_abort() {
     return {abort_ep, abort};
 }
 
-sedsnet::SharedBytes bytes_of(std::initializer_list<uint8_t> v) {
-    return sedsnet::SharedBytes::copy_from(std::span<const uint8_t>(v.begin(), v.size()));
+sedsnet::SharedSlice<uint8_t> bytes_of(std::initializer_list<uint8_t> v) {
+    return sedsnet::SharedSlice<uint8_t>::copy_from(std::span<const uint8_t>(v.begin(), v.size()));
 }
 
 std::map<uint64_t, RouterSideId> owners_on(std::span<const uint64_t> owners, RouterSideId side) {
@@ -104,7 +104,7 @@ TEST(RoutingForgetPeer, ForgettingAPeerRetiresItFromPendingFrames) {
     const uint64_t targets[] = {rf, Router::sender_hash("RRLS")};
     const Packet receipt =
         Packet::new_with_wire_contract(DataType::RELIABLE_ACK, message_meta(DataType::RELIABLE_ACK).endpoints_ref(),
-                                       "E2EACK:RF", 2, 3, sedsnet::SharedBytes::copy_from(std::span<const uint8_t>(le, 8)),
+                                       "E2EACK:RF", 2, 3, sedsnet::SharedSlice<uint8_t>::copy_from(std::span<const uint8_t>(le, 8)),
                                        std::nullopt, SharedSlice<uint64_t>::copy_from(std::span<const uint64_t>(targets)))
             .value();
     EXPECT_TRUE(node->handle_internal_reliable_packet(receipt, radio, true).is_ok());

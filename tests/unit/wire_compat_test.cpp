@@ -88,7 +88,7 @@ TEST(RelayWireCompatibility, LegacyCanonicalFramesKeepBytesAndIdentity) {
         EXPECT_EQ(hex(pack_packet(pkt.value())), row.wire_hex) << row.packet_id;
         // Rebuilt from its parts under the WIRE_SOURCE name, too.
         auto rebuilt = Packet::new_with_nonce(DataType(99), pkt.value().endpoints(), "WIRE_SOURCE", row.timestamp,
-                                              pkt.value().nonce(), SharedBytes::copy_from(pkt.value().payload()));
+                                              pkt.value().nonce(), SharedSlice<uint8_t>::copy_from(pkt.value().payload()));
         ASSERT_TRUE(rebuilt.is_ok());
         EXPECT_EQ(rebuilt.value().packet_id(), row.packet_id);
         EXPECT_EQ(hex(pack_packet(rebuilt.value())), row.wire_hex);
@@ -128,12 +128,12 @@ const OverheadSchema& overhead_schema() {
     return s;
 }
 
-SharedBytes words(std::initializer_list<uint64_t> values) {
+SharedSlice<uint8_t> words(std::initializer_list<uint64_t> values) {
     std::vector<uint8_t> out;
     for (uint64_t v : values) {
         for (int i = 0; i < 8; ++i) out.push_back(static_cast<uint8_t>(v >> (8 * i)));
     }
-    return SharedBytes::from_vector(std::move(out));
+    return SharedSlice<uint8_t>::from_vector(std::move(out));
 }
 
 TEST(WireOverheadReport, CanonicalFramesMatchUpstreamBytesAndBudgets) {
@@ -145,13 +145,13 @@ TEST(WireOverheadReport, CanonicalFramesMatchUpstreamBytesAndBudgets) {
         payload.insert(payload.end(), b, b + 4);
     }
     std::vector<DataEndpoint> sink{s.sink}, act{s.actuator}, ts{DataEndpoint::TIME_SYNC};
-    auto v = Packet::make(s.vector, sink, "NODE_A", NOW_MS, SharedBytes::from_vector(payload)).value().with_nonce(0).with_time_epoch(1);
+    auto v = Packet::make(s.vector, sink, "NODE_A", NOW_MS, SharedSlice<uint8_t>::from_vector(payload)).value().with_nonce(0).with_time_epoch(1);
     auto vf = pack_packet(v);
     EXPECT_EQ(hex(vf), "a0fbb8ac45e8dafee70301c593841180bcd9f29e3400000000c03f000010c00ae81c41838be693");
     EXPECT_EQ(v.packet_id(), 45573696746812000ull);
     EXPECT_LE(vf.size(), 39u) << "telemetry canonical frame grew";
 
-    auto cmd = Packet::make(s.command, act, "NODE_B", NOW_MS, SharedBytes::copy_from({1, 0})).value().with_nonce(0).with_time_epoch(1);
+    auto cmd = Packet::make(s.command, act, "NODE_B", NOW_MS, SharedSlice<uint8_t>::copy_from({1, 0})).value().with_nonce(0).with_time_epoch(1);
     EXPECT_EQ(hex(pack_packet_with_reliable(cmd, ReliableHeader{0, 42, 0})),
               "a29cb6bf268784e5da0d01d3b1961d80bcd9f29e34042a000001006c03330d");
     EXPECT_EQ(hex(pack_packet(cmd)), "a29cb6bf268784e5da0d01d3b1961d80bcd9f29e348000000100737af6b4");
@@ -159,7 +159,7 @@ TEST(WireOverheadReport, CanonicalFramesMatchUpstreamBytesAndBudgets) {
     EXPECT_EQ(hex(pack_reliable_ack("NODE_A", s.command, NOW_MS, 42)),
               "429cb6bf26e8dafee7030080bcd9f29e34092a036f9df2");
 
-    auto timesync = [&](DataType ty, SharedBytes p) {
+    auto timesync = [&](DataType ty, SharedSlice<uint8_t> p) {
         return Packet::make(ty, ts, "NODE_A", NOW_MS, std::move(p)).value().with_nonce(200).with_time_epoch(1);
     };
     auto announce = pack_packet(timesync(DataType::TIME_SYNC_ANNOUNCE, words({0x8000'0000'0001'0203ull, NOW_MS})));
@@ -199,7 +199,7 @@ TEST(DecodedPayloadMemory, DecodedPayloadIsRefusedBeforeLargeAllocationAndCanRet
     constexpr size_t PAYLOAD_LEN = 3600;
     std::vector<DataEndpoint> eps{DataEndpoint::DISCOVERY};
     for (const auto& payload : {xorshift_bytes(PAYLOAD_LEN, 42), std::vector<uint8_t>(PAYLOAD_LEN, 0)}) {
-        auto packet = Packet::make(DataType::DISCOVERY_SCHEMA, eps, "PEER", 1, SharedBytes::copy_from(payload));
+        auto packet = Packet::make(DataType::DISCOVERY_SCHEMA, eps, "PEER", 1, SharedSlice<uint8_t>::copy_from(payload));
         ASSERT_TRUE(packet.is_ok());
         auto wire = pack_packet(packet.value());
         {
@@ -225,7 +225,7 @@ TEST(PacketPackingMemory, IncompressibleSchemaPayloadStaysRawAndRoundTrips) {
     for (uint32_t seed : {0x12345678u, 0x5a5a1234u}) {
         auto payload = xorshift_bytes(3600, seed);
         auto packet = Packet::make(DataType::DISCOVERY_SCHEMA, eps, "GB", 1'790'705'000'000ull,
-                                   SharedBytes::copy_from(payload));
+                                   SharedSlice<uint8_t>::copy_from(payload));
         ASSERT_TRUE(packet.is_ok());
         auto packed = pack_packet(packet.value());
         EXPECT_GT(packed.size(), payload.size()) << "fixture payload must be incompressible";
@@ -243,7 +243,7 @@ TEST(PacketPackingMemory, IncompressibleUserPayloadStaysRawAndRoundTrips) {
         ReliableMode::None, 0);
     ASSERT_TRUE(ty.is_ok());
     auto payload = xorshift_bytes(3600, 0x77771234u);
-    auto packet = Packet::make(ty.value(), eps, "GB", 1'790'705'000'000ull, SharedBytes::copy_from(payload));
+    auto packet = Packet::make(ty.value(), eps, "GB", 1'790'705'000'000ull, SharedSlice<uint8_t>::copy_from(payload));
     ASSERT_TRUE(packet.is_ok());
     auto packed = pack_packet(packet.value());
     EXPECT_GT(packed.size(), payload.size()) << "fixture payload must be incompressible";

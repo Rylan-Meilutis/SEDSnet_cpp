@@ -395,7 +395,7 @@ RouterSideOptions fixture_options() {
 Packet telemetry_error_packet() {
     const DataEndpoint radio = DataEndpoint::named("RADIO");
     return Packet::make(DataType::TELEMETRY_ERROR, std::span<const DataEndpoint>(&radio, 1), "TRACE_SOURCE", 41,
-                        sedsnet::SharedBytes::from_vector(std::vector<uint8_t>(400, 'x')))
+                        sedsnet::SharedSlice<uint8_t>::from_vector(std::vector<uint8_t>(400, 'x')))
         .value();
 }
 

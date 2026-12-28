@@ -70,22 +70,22 @@ public:
             if (!data.empty()) std::memcpy(out.buf_.data(), data.data(), data.size());
         } else {
             out.kind_ = Kind::Heap;
-            out.heap_ = SharedBytes::copy_from(data);
+            out.heap_ = SharedSlice<uint8_t>::copy_from(data);
         }
         return out;
     }
     /// `SmallPayload::from_arc`: large values keep the supplied allocation.
-    static SmallPayload from_arc(SharedBytes data) {
+    static SmallPayload from_arc(SharedSlice<uint8_t> data) {
         if (data.size() <= kInlineCap) return make(data.span());
         SmallPayload out;
         out.kind_ = Kind::Heap;
         out.heap_ = std::move(data);
         return out;
     }
-    static SmallPayload from_vector(std::vector<uint8_t> data) { return from_arc(SharedBytes::from_vector(std::move(data))); }
+    static SmallPayload from_vector(std::vector<uint8_t> data) { return from_arc(SharedSlice<uint8_t>::from_vector(std::move(data))); }
     /// `SmallPayload::Heap(arc)` without the inline check (upstream builds the
     /// variant directly in places).
-    static SmallPayload heap_variant(SharedBytes data) {
+    static SmallPayload heap_variant(SharedSlice<uint8_t> data) {
         SmallPayload out;
         out.kind_ = Kind::Heap;
         out.heap_ = std::move(data);
@@ -158,12 +158,12 @@ public:
 #endif
 
     /// `to_arc`: inline payloads allocate, heap payloads share.
-    SharedBytes to_arc() const {
+    SharedSlice<uint8_t> to_arc() const {
         if (kind_ == Kind::Heap) return heap_;
-        return SharedBytes::copy_from(as_slice());
+        return SharedSlice<uint8_t>::copy_from(as_slice());
     }
     /// The shared heap storage (`SmallPayload::Heap(arc)`), when heap-backed.
-    const SharedBytes* heap() const { return kind_ == Kind::Heap ? &heap_ : nullptr; }
+    const SharedSlice<uint8_t>* heap() const { return kind_ == Kind::Heap ? &heap_ : nullptr; }
 #if SEDSNET_FEATURE_COMPACT_PACKET_STORE
     /// The parked payload (`SmallPayload::Managed(p)`), when managed.
     const packet_store::ParkedPayload* managed_payload() const {
@@ -197,7 +197,7 @@ public:
                 SEDS_TRY_ASSIGN(auto handle, store->store_shared(heap_));
                 managed_.emplace(std::move(handle));
                 kind_ = Kind::Managed;
-                heap_ = SharedBytes();
+                heap_ = SharedSlice<uint8_t>();
                 break;
             }
             case Kind::Inline: break;
@@ -236,7 +236,7 @@ public:
     }
 
     // SharedSlice<u8>-compatible accessors, so the arena-aware
-    // `shared_bytes::SharedBytes` (`SmallPayload<0>`) reads like `Arc<[u8]>`.
+    // `SharedBytes` (`SmallPayload<0>`) reads like `Arc<[u8]>`.
     std::span<const uint8_t> span() const { return as_slice(); }
     const uint8_t* begin() const { return as_slice().data(); }
     const uint8_t* end() const { return as_slice().data() + as_slice().size(); }
@@ -250,7 +250,7 @@ private:
     Kind kind_ = Kind::Inline;
     uint8_t len_ = 0;
     std::array<uint8_t, (kInlineCap == 0 ? 1 : kInlineCap)> buf_{};
-    SharedBytes heap_;
+    SharedSlice<uint8_t> heap_;
 #if SEDSNET_FEATURE_COMPACT_PACKET_STORE
     std::optional<packet_store::ParkedPayload> managed_;
 #endif
@@ -307,13 +307,13 @@ public:
         out.inner_ = SmallPayload<STANDARD_INLINE_CAPACITY>::make(data);
         return out;
     }
-    static StandardSmallPayload from_arc(SharedBytes data) {
+    static StandardSmallPayload from_arc(SharedSlice<uint8_t> data) {
         StandardSmallPayload out;
         out.inner_ = SmallPayload<STANDARD_INLINE_CAPACITY>::from_arc(std::move(data));
         return out;
     }
     static StandardSmallPayload from_vector(std::vector<uint8_t> data) {
-        return from_arc(SharedBytes::from_vector(std::move(data)));
+        return from_arc(SharedSlice<uint8_t>::from_vector(std::move(data)));
     }
 
     std::span<const uint8_t> as_slice() const { return inner_.as_slice(); }
@@ -324,8 +324,8 @@ public:
     bool empty() const { return inner_.empty(); }
     bool is_empty() const { return inner_.empty(); }
     bool is_inline() const { return inner_.is_inline(); }
-    SharedBytes to_arc() const { return inner_.to_arc(); }
-    const SharedBytes* heap() const { return inner_.heap(); }
+    SharedSlice<uint8_t> to_arc() const { return inner_.to_arc(); }
+    const SharedSlice<uint8_t>* heap() const { return inner_.heap(); }
     Result<void> read_range(size_t offset, std::span<uint8_t> out) const { return inner_.read_range(offset, out); }
 
     /// `ByteCost::byte_cost`: inline length, or
