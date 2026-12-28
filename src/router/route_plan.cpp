@@ -183,16 +183,21 @@ Result<RemoteSidePlan> Router::remote_side_plan_with_selection(const RouterItem&
         const std::optional<uint64_t> receipt = keyed->second;
         const uint64_t now_ms = clock->now_ms();
         std::optional<std::pair<RoutePlanFingerprint, uint32_t>> fingerprint;
+        std::optional<std::optional<RouterSideId>> cached;
         {
             auto st = state.lock();
-            if (auto side = cached_route_plan_locked(*st, key, receipt, now_ms)) {
-                RemoteSidePlan plan;
-                if (*side) plan.target.push_back(**side);
-                return plan;
-            }
-            if (!st->is_managed_variable(key.ty) && receipts_unfiltered(*st, receipt)) {
+            cached = cached_route_plan_locked(*st, key, receipt, now_ms);
+            if (!cached && !st->is_managed_variable(key.ty) && receipts_unfiltered(*st, receipt)) {
                 fingerprint = std::make_pair(route_plan_fingerprint(*st), st->forwarded_receipts.generation());
             }
+        }
+        if (cached) {
+#if SEDSNET_TEST_HOOKS
+            verify_cached_route_plan(data, exclude, select_routes, *cached);
+#endif
+            RemoteSidePlan plan;
+            if (*cached) plan.target.push_back(**cached);
+            return plan;
         }
         bool pure = true;
         SEDS_TRY_ASSIGN(RemoteSidePlan plan, remote_side_plan_uncached(data, exclude, select_routes, pure));
@@ -222,14 +227,37 @@ Result<std::pair<PlannedSides, lock::RouterMutex<RouterInner>::Guard>> Router::r
     const RouterItem& data, std::optional<RouterSideId> exclude) const {
     if (auto keyed = route_plan_key(data, exclude)) {
         const uint64_t now_ms = clock->now_ms();
-        auto st = state.lock();
-        if (auto side = cached_route_plan_locked(*st, keyed->first, keyed->second, now_ms)) {
-            return std::make_pair(PlannedSides::One(*side), std::move(st));
+        std::optional<lock::RouterMutex<RouterInner>::Guard> st(std::in_place, state.lock());
+        if (auto side = cached_route_plan_locked(**st, keyed->first, keyed->second, now_ms)) {
+#if SEDSNET_TEST_HOOKS
+            st.reset();
+            verify_cached_route_plan(data, exclude, true, *side);
+            st.emplace(state.lock());
+#endif
+            return std::make_pair(PlannedSides::One(*side), std::move(*st));
         }
     }
     SEDS_TRY_ASSIGN(RemoteSidePlan plan, remote_side_plan(data, exclude));
     return std::make_pair(PlannedSides::Many(std::move(plan.target)), state.lock());
 }
+
+#if SEDSNET_TEST_HOOKS
+// Tests recompute every cached plan the full way and require the same answer:
+// the existing suite then exercises the cache's invalidation.
+void Router::verify_cached_route_plan(const RouterItem& data, std::optional<RouterSideId> exclude, bool select_routes,
+                                      std::optional<RouterSideId> cached) const {
+    route_plan_test_counter::note_verified();
+    bool pure = true;
+    auto plan = remote_side_plan_uncached(data, exclude, select_routes, pure);
+    if (plan.is_err()) std::abort();  // "cached route plan has a full plan"
+    const std::vector<RouterSideId>& sides = plan.value().target;
+    if (!pure) std::abort();  // "cached route plan required a selection step"
+    std::optional<RouterSideId> first;
+    if (!sides.empty()) first = sides.front();
+    if (first != cached) std::abort();  // "cached route plan differs from the full plan"
+    if (sides.size() > 1) std::abort();  // "cached route plan lost a side"
+}
+#endif
 
 Result<RemoteSidePlan> Router::remote_side_plan_uncached(const RouterItem& data, std::optional<RouterSideId> exclude,
                                                          bool select_routes, bool& pure) const {

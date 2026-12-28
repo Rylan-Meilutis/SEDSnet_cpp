@@ -5,6 +5,7 @@
 #pragma once
 
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <map>
 #include <optional>
@@ -19,6 +20,18 @@ inline constexpr size_t ROUTE_PLAN_KEY_TARGETS = 4;
 inline constexpr size_t ROUTE_PLAN_KEY_LIST_BYTES = 16;
 inline constexpr size_t ROUTE_PLAN_KEY_ENDPOINTS = 4;
 inline constexpr size_t ROUTE_PLAN_SLOTS = 4;
+
+#if SEDSNET_TEST_HOOKS
+/// `#[cfg(test)] route_plan_test_counter`: counts cached route plans that
+/// tests re-derived and confirmed (`verify_cached_route_plan`).
+namespace route_plan_test_counter {
+inline std::atomic<size_t> VERIFIED{0};
+inline void note_verified() { VERIFIED.fetch_add(1, std::memory_order_relaxed); }
+inline size_t verified() { return VERIFIED.load(std::memory_order_relaxed); }
+/// Test convenience (not upstream): restart the count.
+inline void reset() { VERIFIED.store(0, std::memory_order_relaxed); }
+}  // namespace route_plan_test_counter
+#endif
 
 /// Everything a cacheable route plan depends on besides the frame and the
 /// clock (`RoutePlanFingerprint`).
