@@ -7,7 +7,7 @@
 
 #include "lib.hpp"
 #include "message_meta.hpp"
-#include "router.hpp"
+#include "router/constants.hpp"
 #include "routing_config.hpp"
 
 namespace sedsnet::binding_options {
