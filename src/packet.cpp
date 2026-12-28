@@ -119,7 +119,15 @@ Result<void> Packet::validate_target_contract_shape(const MessageElement& shape)
         size_t width = data_type_size(shape.data_type());
         if (width != 0 && shape.count > SIZE_MAX / width) return Err(TelemetryError::BadArg());
     }
+#if SEDSNET_FEATURE_COMPACT_PACKET_STORE
+    // Inspection pins an arena payload only for this call.
+    SEDS_TRY_ASSIGN(auto checked, payload_.with_slice([&](std::span<const uint8_t> bytes) {
+        return validate_payload_against_element(shape, bytes);
+    }));
+    return checked;
+#else
     return validate_payload_against_element(shape, payload());
+#endif
 }
 
 size_t Packet::queue_byte_cost_saturated() const {
@@ -139,5 +147,27 @@ bool operator==(const Packet& a, const Packet& b) {
            a.timestamp_ == b.timestamp_ && a.nonce_ == b.nonce_ && a.time_epoch() == b.time_epoch() &&
            a.payload_ == b.payload_ && a.wire_shape_ == b.wire_shape_;
 }
+
+#if SEDSNET_FEATURE_COMPACT_PACKET_STORE
+Result<StoredPacket> Packet::into_stored(const std::shared_ptr<packet_store::PacketStore>& store) && {
+    SEDS_TRY_ASSIGN(auto payload, store->store(this->payload()));
+    payload_ = config::StandardSmallPayload::make({});
+    return StoredPacket(std::move(*this), std::move(payload));
+}
+#if SEDSNET_FEATURE_COMPACT_PACKET_COMPRESSION
+Result<StoredPacket> Packet::into_stored_bounded(const std::shared_ptr<packet_store::PacketStore>& store,
+                                                 packet_store::BoundedPacketCodec& codec) && {
+    SEDS_TRY_ASSIGN(auto payload, codec.store(store, this->payload()));
+    payload_ = config::StandardSmallPayload::make({});
+    return StoredPacket(std::move(*this), std::move(payload));
+}
+Result<StoredPacket> Packet::into_stored_compressed(const std::shared_ptr<packet_store::PacketStore>& store,
+                                                    packet_store::PacketCodec& codec, std::span<uint8_t> scratch) && {
+    SEDS_TRY_ASSIGN(auto payload, codec.store(store, this->payload(), scratch));
+    payload_ = config::StandardSmallPayload::make({});
+    return StoredPacket(std::move(*this), std::move(payload));
+}
+#endif
+#endif
 
 }  // namespace sedsnet::packet

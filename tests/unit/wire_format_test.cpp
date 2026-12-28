@@ -130,8 +130,12 @@ TEST(PacketAccounting, CanonicalPacketCostPreservesActualInlineHeapFormulaAndWir
         Packet p = cost_packet(bytes);
         auto identity = std::make_pair(p.packet_id(), p.timestamp());
         SharedBytes wire = pack_packet(p);
+#if SEDSNET_FEATURE_COMPACT_PACKET_STORE
+        size_t payload_cost = p.payload_storage().is_inline() ? len : len + 2 * sizeof(void*);
+#else
         size_t payload_cost =
             p.payload_storage().is_inline() ? len : len + config::STANDARD_SMALL_PAYLOAD_BYTES;
+#endif
         size_t expected =
             packet::PACKET_STRUCT_BYTES + p.sender().size() + p.endpoints().size() * sizeof(DataEndpoint) + payload_cost;
         EXPECT_EQ(p.queue_byte_cost_saturated(), expected) << len;
@@ -145,6 +149,9 @@ TEST(PacketAccounting, CanonicalPacketCostPreservesActualInlineHeapFormulaAndWir
 // Values printed by upstream (64-bit host, default MAX_STACK_PAYLOAD = 64).
 TEST(PacketAccounting, CostsIdsAndFramePrefixesMatchUpstream) {
     if (sizeof(void*) != 8 || config::STACK_PAYLOAD_SIZE != 64) GTEST_SKIP() << "64-bit default layout only";
+#if SEDSNET_FEATURE_COMPACT_PACKET_STORE
+    GTEST_SKIP() << "values printed by a default (non-compact-store) upstream build";
+#endif
     EXPECT_EQ(packet::PACKET_STRUCT_BYTES, 160u);
     EXPECT_EQ(config::STANDARD_SMALL_PAYLOAD_BYTES, 72u);
     struct Row {

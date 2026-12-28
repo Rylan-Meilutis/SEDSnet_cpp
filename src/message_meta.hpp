@@ -10,7 +10,7 @@
 #include <string>
 
 #include "config/ids.hpp"
-#include "shared_bytes.hpp"
+#include "shared_slice.hpp"
 
 namespace sedsnet {
 
