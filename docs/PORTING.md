@@ -31,6 +31,9 @@ nodes interoperate on any link.
   `src/c_api/*.rs`, with `extern "C"` definitions of the functions
   `sedsnet.h` declares. Struct layouts come from the header itself.
 
+The router (src/router.rs + src/router/**) has its own file map and
+conventions on top of these rules: see docs/ROUTER_PORT.md.
+
 ## Type mapping
 
 | Rust | C++ |

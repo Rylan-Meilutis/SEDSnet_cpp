@@ -1,9 +1,18 @@
-// PARTIAL PORT: src/router/side_transport.rs — only the public
-// `SideTransportProfile` and `CompactTimestampOmissionPolicy` (needed by
-// routing_config::SideOptions) are ported. Still missing: the router's
-// per-side transport state (`SideTransportState`, template dictionaries,
-// chunk receive, compact encode/decode paths) and every other item.
-#pragma once
+// Port of src/router/side_transport.rs: side transport profiles and the
+// per-side transport/template state.
+//
+// `SideTransportProfile` and `CompactTimestampOmissionPolicy` are complete
+// here (routing_config::SideOptions needs them, so this header is also
+// included on its own by routing_config.hpp). `SideTransportState` is
+// declared below the `SEDSNET_ROUTER_TYPES` guard: router.hpp defines that
+// macro before including the router type headers. Its methods are
+// implemented in router/side_transport.cpp.
+//
+// Two include guards instead of `#pragma once`: routing_config.hpp pulls in
+// the profile types before router.hpp defines `SEDSNET_ROUTER_TYPES`, and
+// router.hpp then includes this header again for `SideTransportState`.
+#ifndef SEDSNET_ROUTER_SIDE_TRANSPORT_PROFILES
+#define SEDSNET_ROUTER_SIDE_TRANSPORT_PROFILES
 
 #include <algorithm>
 #include <cstdint>
@@ -94,3 +103,62 @@ private:
 };
 
 }  // namespace sedsnet::router
+
+#endif  // SEDSNET_ROUTER_SIDE_TRANSPORT_PROFILES
+
+#ifdef SEDSNET_ROUTER_TYPES
+#ifndef SEDSNET_ROUTER_SIDE_TRANSPORT_STATE
+#define SEDSNET_ROUTER_SIDE_TRANSPORT_STATE
+
+#include <map>
+#include <memory>
+
+#include "lock.hpp"
+#include "payload_codec.hpp"
+#include "router/common.hpp"
+#include "side_transport/assembly.hpp"
+#include "side_transport/template.hpp"
+#include "side_transport/tx_progress.hpp"
+
+namespace sedsnet::router {
+
+/// `SideTransportState` (`#[derive(Clone, Debug, Default)]`).
+struct SideTransportState {
+#if SEDSNET_FEATURE_STD
+    /// `Arc<ReentryGate>`; `Default` allocates a fresh gate.
+    std::shared_ptr<lock::ReentryGate> tx_callback_gate = std::make_shared<lock::ReentryGate>();
+#endif
+    Box<side_transport::SideTxProgress> tx_chunk_progress;
+    payload_codec::Ledger payload_codec;
+    uint64_t payload_codec_choice = 0;
+    std::map<uint64_t, uint32_t> tx_template_ids;
+    std::map<uint64_t, side_transport::SideHeaderTemplate> tx_templates;
+    /// Base timestamp of each transmit template.
+    std::map<uint32_t, uint64_t> tx_last_timestamps;
+    /// Generation last used for each template id (kept across eviction, so a
+    /// reused id always starts a new generation).
+    std::map<uint32_t, uint8_t> tx_template_gens;
+    std::map<uint32_t, uint8_t> tx_compact_uses;
+    std::map<uint64_t, uint32_t> rx_templates;
+    std::map<uint32_t, side_transport::SideHeaderTemplate> rx_templates_by_id;
+    /// Base timestamp and generation of each receive template
+    /// (`side_transport::pack_template_base`).
+    std::map<uint32_t, uint64_t> rx_last_timestamps;
+    std::map<uint32_t, side_transport::SideChunkAssembly> rx_chunks;
+    uint32_t rx_chunk_reclaims = 0;
+    size_t rx_chunk_bytes = 0;
+
+    // ---- router/side_transport.rs ----
+    std::optional<side_transport::SideChunkAssembly> take_chunk(uint32_t id, bool reclaimed);
+    void refresh_transmit_header_templates();
+    size_t tx_template_count() const;
+    size_t rx_template_count() const;
+    size_t trim_tx_templates_to(size_t limit);
+    bool insert_tx_template(side_transport::SideHeaderTemplate tmpl, uint32_t template_id, size_t max_templates);
+    bool insert_rx_template(uint32_t template_id, side_transport::SideHeaderTemplate tmpl, size_t max_templates);
+};
+
+}  // namespace sedsnet::router
+
+#endif  // SEDSNET_ROUTER_SIDE_TRANSPORT_STATE
+#endif  // SEDSNET_ROUTER_TYPES

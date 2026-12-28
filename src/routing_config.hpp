@@ -10,7 +10,7 @@
 #include "config/ids.hpp"
 #include "discovery.hpp"
 #include "fec.hpp"
-#include "router.hpp"
+#include "router/constants.hpp"
 
 namespace sedsnet::routing_config {
 
