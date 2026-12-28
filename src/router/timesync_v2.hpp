@@ -16,6 +16,7 @@
 #include <tuple>
 #include <utility>
 
+#include "i128_ops.hpp"
 #include "lock.hpp"
 #include "router/common.hpp"
 #include "router/queue_items.hpp"
@@ -128,6 +129,12 @@ inline std::atomic<uint16_t> TIMESYNC_NONCE{0};
 
 /// `next_timesync_nonce`.
 uint16_t next_timesync_nonce();
+
+#if SEDSNET_TEST_HOOKS
+/// Test only (`#[cfg(test)] seed_timesync_nonce`): restart the time sync
+/// nonce sequence at `seed`.
+inline void seed_timesync_nonce(uint16_t seed) { TIMESYNC_NONCE.store(seed, std::memory_order_relaxed); }
+#endif
 
 /// What a follower did with a target from its source (`Follow`).
 enum class Follow {
@@ -258,6 +265,51 @@ struct TimeSyncV2 {
 // ---- router/timesync_v2.rs (free functions) ----
 uint32_t frame_hash(std::span<const uint8_t> bytes);
 std::optional<std::tuple<DataType, uint32_t, uint64_t, uint64_t>> exchange_words(const RouterItem& data);
+
+/// Rust integer helpers the time sync files share (C++ only; no upstream
+/// item): `i64::saturating_*`, `wrapping_*`, `unsigned_abs`, `u64::abs_diff`.
+namespace ts_arith {
+inline int64_t sat_add_i64(int64_t a, int64_t b) {
+    int64_t out = 0;
+    if (__builtin_add_overflow(a, b, &out)) return b > 0 ? INT64_MAX : INT64_MIN;
+    return out;
+}
+inline int64_t sat_sub_i64(int64_t a, int64_t b) {
+    int64_t out = 0;
+    if (__builtin_sub_overflow(a, b, &out)) return b < 0 ? INT64_MAX : INT64_MIN;
+    return out;
+}
+inline int64_t sat_mul_i64(int64_t a, int64_t b) {
+    int64_t out = 0;
+    if (__builtin_mul_overflow(a, b, &out)) return ((a < 0) != (b < 0)) ? INT64_MIN : INT64_MAX;
+    return out;
+}
+inline int64_t wrap_add_i64(int64_t a, int64_t b) {
+    return static_cast<int64_t>(static_cast<uint64_t>(a) + static_cast<uint64_t>(b));
+}
+inline int64_t wrap_sub_i64(int64_t a, int64_t b) {
+    return static_cast<int64_t>(static_cast<uint64_t>(a) - static_cast<uint64_t>(b));
+}
+inline uint64_t unsigned_abs(int64_t v) {
+    return v < 0 ? static_cast<uint64_t>(0) - static_cast<uint64_t>(v) : static_cast<uint64_t>(v);
+}
+inline uint64_t abs_diff_u64(uint64_t a, uint64_t b) { return a > b ? a - b : b - a; }
+/// `(i128::from(ms) * 1_000_000).min(i128::from(i64::MAX)) as i64`.
+inline int64_t ms_to_ns_clamped(uint64_t ms) {
+    return ms > static_cast<uint64_t>(INT64_MAX) / 1'000'000 ? INT64_MAX : static_cast<int64_t>(ms * 1'000'000);
+}
+/// `v.min(i128::from(i64::MAX)) as i64` for a non-negative `v`.
+inline int64_t i128_nonneg_to_i64_clamped(const i128& v) {
+    auto fits = i128_to_i64(v);
+    return fits ? *fits : INT64_MAX;
+}
+/// `v.clamp(i128::from(i64::MIN), i128::from(i64::MAX)) as i64`.
+inline int64_t i128_clamp_to_i64(const i128& v) {
+    if (v < i128_from_i64(INT64_MIN)) return INT64_MIN;
+    if (v > i128_from_i64(INT64_MAX)) return INT64_MAX;
+    return i128_as_i64(v);
+}
+}  // namespace ts_arith
 
 }  // namespace sedsnet::router
 

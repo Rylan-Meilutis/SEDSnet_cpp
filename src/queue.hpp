@@ -365,7 +365,10 @@ public:
         for (auto ids : {front, back}) {
             size_t i = 0;
             for (; i + 4 <= ids.size(); i += 4) {
-                if ((ids[i] == id) | (ids[i + 1] == id) | (ids[i + 2] == id) | (ids[i + 3] == id)) return true;
+                if ((static_cast<int>(ids[i] == id) | static_cast<int>(ids[i + 1] == id) | static_cast<int>(ids[i + 2] == id) |
+                     static_cast<int>(ids[i + 3] == id)) != 0) {
+                    return true;
+                }
             }
             for (; i < ids.size(); ++i) {
                 if (ids[i] == id) return true;

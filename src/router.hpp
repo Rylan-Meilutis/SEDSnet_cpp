@@ -813,6 +813,10 @@ public:
     void clear_queues() const;
     void clear_rx_queue() const;
     void clear_tx_queue() const;
+#if SEDSNET_TEST_HOOKS
+    /// `#[cfg(test)] pop_transmit_queue_locked`.
+    static std::optional<TxWork> pop_transmit_queue_locked(RouterInner& st, uint64_t now_ms, bool control_only);
+#endif
     static std::optional<TxWork> pop_transmit_queue_skipping(RouterInner& st, uint64_t now_ms, bool control_only, PassBusySides& busy);
     Result<void> process_tx_queue_with_timeout_impl(uint32_t timeout_ms) const;
     Result<void> process_tx_queue_pass(uint32_t timeout_ms) const;
@@ -1007,6 +1011,10 @@ public:
     bool default_route_enabled(std::optional<RouterSideId> src, RouterSideId dst) const;
 
     // ---- router/side_frames.rs ----
+#if SEDSNET_TEST_HOOKS
+    /// `#[cfg(test)] send_side_frames_resumable`.
+    Result<void> send_side_frames_resumable(RouterSideId side, side_transport::SideTransportFrames frames, DynFnMut<Result<void>(std::span<const uint8_t>)> send) const;
+#endif
     Result<void> send_side_frames_resumable_with_service(RouterSideId side, side_transport::SideTransportFrames frames, EgressService service, DynFnMut<Result<void>(std::span<const uint8_t>)> send) const;
     Result<side_transport::SideTransportFrames> split_side_transport_frame(RouterSideId _side, SharedBytes frame, size_t max_frame_bytes) const;
     void note_payload_codec_packet(RouterSideId side, const Packet& pkt, bool accepted) const;
@@ -1037,6 +1045,14 @@ public:
 
     // ---- router/side_tx.rs ----
     uint8_t effective_transport_priority(DataType ty) const;
+#if SEDSNET_TEST_HOOKS && SEDSNET_FEATURE_STD
+    /// `#[cfg(all(test, feature = "std"))] call_side_tx_handler`.
+    Result<void> call_side_tx_handler(RouterSideId side, const RouterTxHandlerFn& handler, const RouterItem& data, bool relayed) const;
+    /// `#[cfg(all(test, feature = "std"))] call_side_tx_handler_with_progress`.
+    Result<void> call_side_tx_handler_with_progress(RouterSideId side, const RouterTxHandlerFn& handler, const RouterItem& data, bool relayed, bool& admitted) const;
+    /// `#[cfg(all(test, feature = "std"))] call_side_tx_handler_with_service`.
+    Result<void> call_side_tx_handler_with_service(RouterSideId side, const RouterTxHandlerFn& handler, const RouterItem& data, bool relayed, bool& admitted, EgressService service) const;
+#endif
     static bool canonical_catalog_stream(const Packet& packet, size_t max_frame_bytes);
     Result<void> call_side_tx_handler_admitted_with_service(const SideTxAdmission& admission, const RouterTxHandlerFn& handler, const RouterItem& data, bool relayed, bool& admitted, EgressService service) const;
     Result<std::optional<RouterItem>> adjust_reliable_for_side(RouterSideOptions opts, RouterItem data, bool preserve_end_to_end_ack) const;
@@ -1233,3 +1249,7 @@ public:
 };
 
 }  // namespace sedsnet::router
+
+// Member-template bodies of the receive path (see each header).
+#include "router/ingress.hpp"
+#include "router/public_io.hpp"
