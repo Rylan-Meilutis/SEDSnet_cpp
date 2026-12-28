@@ -18,8 +18,7 @@
 // Responder queueing becomes turnaround, not path delay. No frame grew.
 //
 // The `send_timesync_*` helpers take a router and queue through
-// `Router::log_ts`; they belong with the router port and are declared there
-// (see the TODO in protocol.cpp).
+// `Router::log_ts` (bodies in timesync/protocol_router.cpp).
 #pragma once
 
 #include <cstdint>
@@ -30,6 +29,10 @@
 
 #include "error.hpp"
 #include "packet.hpp"
+
+namespace sedsnet::router {
+class Router;
+}  // namespace sedsnet::router
 
 namespace sedsnet::timesync {
 
@@ -92,11 +95,21 @@ Result<Packet> build_timesync_announce(uint64_t priority, uint64_t time_ms);
 /// Builds a time sync announce packet with an explicit sender identifier.
 Result<Packet> build_timesync_announce_with_sender(std::string_view sender, uint64_t priority, uint64_t time_ms);
 
+/// Queues a time sync announce message through the router telemetry path.
+Result<void> send_timesync_announce(const router::Router& router, uint64_t priority, uint64_t time_ms);
+
 /// Builds a time sync request packet.
 Result<Packet> build_timesync_request(uint64_t seq, uint64_t t1_ms);
 
+/// Queues a time sync request message through the router telemetry path.
+Result<void> send_timesync_request(const router::Router& router, uint64_t seq, uint64_t t1_ms);
+
 /// Builds a time sync response packet.
 Result<Packet> build_timesync_response(uint64_t seq, uint64_t t1_ms, uint64_t t2_ms, uint64_t t3_ms);
+
+/// Queues a time sync response message through the router telemetry path.
+Result<void> send_timesync_response(const router::Router& router, uint64_t seq, uint64_t t1_ms, uint64_t t2_ms,
+                                    uint64_t t3_ms);
 
 /// Decodes a time sync announce packet into strongly typed fields.
 Result<TimeSyncAnnounceFields> decode_timesync_announce(const Packet& pkt);

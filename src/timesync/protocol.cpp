@@ -1,8 +1,6 @@
-// Port of src/timesync/protocol.rs.
-//
-// TODO(router): `send_timesync_announce`, `send_timesync_request` and
-// `send_timesync_response` queue through `Router::log_ts(ty, ts, &[u64])`;
-// they are router-facing and are ported with the router.
+// Port of src/timesync/protocol.rs. The router-facing `send_timesync_*`
+// helpers are in timesync/protocol_router.cpp, so this codec object does not
+// depend on the router.
 #if SEDSNET_FEATURE_TIMESYNC
 
 #include <vector>
