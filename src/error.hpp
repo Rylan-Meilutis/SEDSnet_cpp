@@ -169,6 +169,11 @@ struct ErrValue {
     TelemetryError error;
 };
 inline ErrValue Err(TelemetryError e) { return ErrValue{std::move(e)}; }
+/// What SEDS_TRY / SEDS_TRY_ASSIGN return: a reference to the failed
+/// result's error, copied straight into the caller's result (no temporary).
+struct ErrRef {
+    const TelemetryError& error;
+};
 
 /// `TelemetryResult<T>` = `Result<T, TelemetryError>`.
 namespace result_detail {
@@ -202,6 +207,7 @@ public:
     template <class U,
               std::enable_if_t<std::is_constructible_v<T, U&&> && !std::is_same_v<std::decay_t<U>, T> &&
                                    !std::is_same_v<std::decay_t<U>, ErrValue> &&
+                                   !std::is_same_v<std::decay_t<U>, ErrRef> &&
                                    !std::is_same_v<std::decay_t<U>, TelemetryError> &&
                                    !std::is_same_v<std::decay_t<U>, Result<T>>,
                                int> = 0>
@@ -209,6 +215,7 @@ public:
         ::new (static_cast<void*>(&val_)) T(std::forward<U>(v));
     }
     Result(ErrValue e) : ok_(false) { ::new (static_cast<void*>(&err_)) TelemetryError(std::move(e.error)); }  // NOLINT
+    Result(ErrRef e) : ok_(false) { ::new (static_cast<void*>(&err_)) TelemetryError(e.error); }  // NOLINT
     Result(TelemetryError e) : ok_(false) { ::new (static_cast<void*>(&err_)) TelemetryError(std::move(e)); }  // NOLINT
 
     Result(const Result&) requires kTrivialCopy = default;
@@ -260,16 +267,16 @@ public:
     bool is_err() const { return !ok_; }
     explicit operator bool() const { return is_ok(); }
 
-    T& value() & { return checked_val(); }
-    const T& value() const& { return const_cast<Result*>(this)->checked_val(); }
-    T value() && { return std::move(checked_val()); }
+    [[gnu::always_inline]] T& value() & { return checked_val(); }
+    [[gnu::always_inline]] const T& value() const& { return const_cast<Result*>(this)->checked_val(); }
+    [[gnu::always_inline]] T value() && { return std::move(checked_val()); }
     T* operator->() { return &checked_val(); }
     const T* operator->() const { return &const_cast<Result*>(this)->checked_val(); }
     T& operator*() & { return value(); }
     const T& operator*() const& { return value(); }
 
-    const TelemetryError& error() const& { return const_cast<Result*>(this)->checked_err(); }
-    TelemetryError error() && { return std::move(checked_err()); }
+    [[gnu::always_inline]] const TelemetryError& error() const& { return const_cast<Result*>(this)->checked_err(); }
+    [[gnu::always_inline]] TelemetryError error() && { return std::move(checked_err()); }
 
     std::optional<T> ok() const& {
         if (is_ok()) return value();
@@ -281,6 +288,11 @@ public:
     }
     T value_or(T fallback) const& { return is_ok() ? value() : std::move(fallback); }
 
+    // For SEDS_TRY / SEDS_TRY_ASSIGN, which have just checked the variant
+    // (Rust's `?` is a match, not a checked unwrap).
+    T&& unchecked_value() && { return std::move(val_); }
+    const TelemetryError& unchecked_error() const { return err_; }
+
 private:
     void destroy() {
         if constexpr (!kTrivialDtor) {
@@ -288,11 +300,11 @@ private:
             else err_.~TelemetryError();
         }
     }
-    T& checked_val() {
+    [[gnu::always_inline]] T& checked_val() {
         if (!ok_) result_detail::bad_access(true);
         return val_;
     }
-    TelemetryError& checked_err() {
+    [[gnu::always_inline]] TelemetryError& checked_err() {
         if (ok_) result_detail::bad_access(false);
         return err_;
     }
@@ -310,6 +322,7 @@ public:
     Result() = default;
     Result(ErrValue e) : err_(std::move(e.error)) {}  // NOLINT
     Result(TelemetryError e) : err_(std::move(e)) {}  // NOLINT
+    Result(ErrRef e) : err_(e.error) {}  // NOLINT
 
     bool is_ok() const { return !err_.has_value(); }
     bool is_err() const { return err_.has_value(); }
@@ -317,6 +330,7 @@ public:
     const TelemetryError& error() const& { return *err_; }
     TelemetryError error() && { return std::move(*err_); }
     void value() const {}
+    const TelemetryError& unchecked_error() const { return *err_; }
 
 private:
     std::optional<TelemetryError> err_;
@@ -335,7 +349,7 @@ inline Result<void> Ok() { return Result<void>(); }
     do {                                                              \
         auto&& seds_try_result_ = (expr);                             \
         if (seds_try_result_.is_err()) {                              \
-            return ::sedsnet::Err(std::move(seds_try_result_).error()); \
+            return ::sedsnet::ErrRef{seds_try_result_.unchecked_error()}; \
         }                                                             \
     } while (0)
 
@@ -345,6 +359,6 @@ inline Result<void> Ok() { return Result<void>(); }
 #define SEDS_TRY_ASSIGN_IMPL(tmp, lhs, expr)          \
     auto tmp = (expr);                                \
     if (tmp.is_err()) {                               \
-        return ::sedsnet::Err(std::move(tmp).error()); \
+        return ::sedsnet::ErrRef{tmp.unchecked_error()}; \
     }                                                 \
-    lhs = std::move(tmp).value()
+    lhs = std::move(tmp).unchecked_value()
