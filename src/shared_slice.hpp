@@ -80,6 +80,12 @@ public:
     operator std::span<const T>() const { return span(); }  // NOLINT(google-explicit-constructor)
     std::vector<T> to_vec() const { return std::vector<T>(begin(), end()); }
 
+#if SEDSNET_TEST_HOOKS
+    /// `Arc::downgrade` (test-only: upstream tests hold a `Weak` to observe
+    /// when the last owner drops).
+    std::weak_ptr<const T> downgrade() const { return ptr_; }
+#endif
+
     /// `Arc::ptr_eq`: same allocation (two empty slices compare equal, as
     /// Rust's empty `Arc<[T]>` share one dangling pointer).
     bool ptr_eq(const SharedSlice& other) const {
