@@ -23,7 +23,7 @@ using namespace sedsnet;
 using namespace sedsnet::side_transport;
 using sedsnet::test::Bytes;
 
-using Chunks = std::map<uint32_t, SideChunkAssembly>;
+using Chunks = OrdMap<uint32_t, SideChunkAssembly>;
 
 struct ProbeReset {
     ~ProbeReset() { memory_admission::set_probe(nullptr); }

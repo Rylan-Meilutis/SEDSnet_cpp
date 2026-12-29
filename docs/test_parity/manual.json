@@ -5,8 +5,5 @@
  "sedsnet_macros/src/tests.rs::normalize_base_schema_forces_non_link_local_endpoints": "not ported: tests the `sedsnet_macros` proc macro's compile-time schema merge; the port has no proc macros",
  "sedsnet_macros/src/tests.rs::normalize_base_schema_upgrades_legacy_broadcast_mode_never": "not ported: tests the `sedsnet_macros` proc macro's compile-time schema merge; the port has no proc macros",
  "sedsnet_macros/src/tests.rs::merge_ipc_overlay_rejects_endpoint_collisions": "not ported: tests the `sedsnet_macros` proc macro's compile-time schema merge; the port has no proc macros",
- "sedsnet_macros/src/tests.rs::merge_ipc_overlay_rejects_type_name_collisions": "not ported: tests the `sedsnet_macros` proc macro's compile-time schema merge; the port has no proc macros",
- "src/small_map.rs::randomized_btree_equivalence": "not ported: the port has no `SmallMap`; PORTING.md maps `OrdMap`/`OrdSet` to `std::map`/`std::set`, so the test would compare `std::map` with itself",
- "src/small_map.rs::entry_laziness_key_retention_and_borrow": "not ported: the port has no `SmallMap`; PORTING.md maps `OrdMap`/`OrdSet` to `std::map`/`std::set`",
- "src/small_map.rs::no_value_leaks": "not ported: the port has no `SmallMap`; PORTING.md maps `OrdMap`/`OrdSet` to `std::map`/`std::set`"
+ "sedsnet_macros/src/tests.rs::merge_ipc_overlay_rejects_type_name_collisions": "not ported: tests the `sedsnet_macros` proc macro's compile-time schema merge; the port has no proc macros"
 }

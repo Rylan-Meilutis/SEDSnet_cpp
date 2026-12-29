@@ -9,6 +9,7 @@
 // freshness, application authorization or a renewed caller deadline.
 // Upstream module gate: `#[cfg(feature = "std")]`.
 
+#include "small_map.hpp"
 #include <cstdlib>
 #include "platform.hpp"
 #include <tuple>
@@ -167,8 +168,8 @@ Expected<void, TryManagedBatchError> Router::refresh_managed_snapshot(PreparedMa
     if (this != prepared.router) return Out::err(TryManagedBatchError::WrongRouter);
     uint64_t registration_epoch = 0;
     uint64_t cache_epoch = 0;
-    std::set<uint32_t> types;
-    std::map<uint32_t, Box<ManagedVariableCacheEntry>> latest;
+    OrdSet<uint32_t> types;
+    OrdMap<uint32_t, Box<ManagedVariableCacheEntry>> latest;
     {
         auto st = state.lock();
         if (!st->local_services) return Out::err(TryManagedBatchError::OriginNotAllowed);

@@ -28,7 +28,9 @@ struct Slot {
     const DataTypeDefinition* definition = nullptr;
 };
 std::atomic<bool> busy{false};
-Slot slots[SLOTS];
+// Allocated on first use, as upstream's `Vec` of slots is (a failed
+// allocation leaves the cache disabled); no static RAM beyond the pointer.
+Slot* slots = nullptr;
 
 template <class F>
 bool with(F&& f) {
@@ -36,9 +38,11 @@ bool with(F&& f) {
     if (!busy.compare_exchange_strong(expected, true, std::memory_order_acquire, std::memory_order_relaxed)) {
         return false;
     }
-    f(slots);
+    if (slots == nullptr) slots = new (std::nothrow) Slot[SLOTS]();
+    const bool ran = slots != nullptr;
+    if (ran) f(slots);
     busy.store(false, std::memory_order_release);
-    return true;
+    return ran;
 }
 
 const DataTypeDefinition* lookup(DataType id, uint32_t generation) {

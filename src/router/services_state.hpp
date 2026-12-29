@@ -7,6 +7,7 @@
 // `NetworkVariablePermissions`) that `LocalServicesState` holds.
 #pragma once
 
+#include "small_map.hpp"
 #include <atomic>
 #include <cstdint>
 #include <map>
@@ -45,17 +46,17 @@ public:
     bool contains(uint32_t ty) const { return set_.count(ty) != 0; }
     size_t len() const { return set_.size(); }
     /// `iter`: the registered types in ascending order.
-    const std::set<uint32_t>& iter() const { return set_; }
+    const OrdSet<uint32_t>& iter() const { return set_; }
     /// `clear` (`#[cfg(test)]` upstream; always available here).
     void clear();
 #if SEDSNET_FEATURE_STD
-    std::set<uint32_t> snapshot() const { return set_; }
-    void swap_set(std::set<uint32_t>& other);
+    OrdSet<uint32_t> snapshot() const { return set_; }
+    void swap_set(OrdSet<uint32_t>& other);
 #endif
 
 private:
     ManagedTypes() = default;
-    std::set<uint32_t> set_;
+    OrdSet<uint32_t> set_;
     std::shared_ptr<std::atomic<uint32_t>> filter_;
 };
 
@@ -68,12 +69,12 @@ struct LocalServicesState {
     bool managed_registration_dirty = false;
 #endif
     ManagedTypes managed_variable_types;
-    std::map<uint32_t, NetworkVariablePermissions> managed_variable_permissions;
-    std::map<uint32_t, Box<ManagedVariableCacheEntry>> managed_variable_latest;
-    std::map<uint32_t, std::vector<NetworkVariableUpdateHandler>> network_variable_update_handlers;
-    std::map<P2pPort, std::vector<P2pPortHandler>> p2p_port_handlers;
-    std::map<P2pPort, std::vector<P2pStreamHandler>> p2p_stream_handlers;
-    std::map<P2pStreamId, P2pStreamSession> p2p_stream_sessions;
+    OrdMap<uint32_t, NetworkVariablePermissions> managed_variable_permissions;
+    OrdMap<uint32_t, Box<ManagedVariableCacheEntry>> managed_variable_latest;
+    OrdMap<uint32_t, std::vector<NetworkVariableUpdateHandler>> network_variable_update_handlers;
+    OrdMap<P2pPort, std::vector<P2pPortHandler>> p2p_port_handlers;
+    OrdMap<P2pPort, std::vector<P2pStreamHandler>> p2p_stream_handlers;
+    OrdMap<P2pStreamId, P2pStreamSession> p2p_stream_sessions;
     P2pStreamId next_p2p_stream_id = 0;
 
     explicit LocalServicesState(ManagedTypes types) : managed_variable_types(std::move(types)) {}
@@ -94,10 +95,10 @@ struct LocalServicesState {
 
 /// `ForwardedReceiptCache` (`#[derive(Default)]`).
 struct ForwardedReceiptCache {
-    std::map<uint64_t, std::set<uint64_t>> destinations;
+    OrdMap<uint64_t, OrdSet<uint64_t>> destinations;
     VecDeque<uint64_t> order;
     /// Receipt replays answered for a satisfied duplicate: (last ms, count).
-    std::map<uint64_t, std::pair<uint64_t, uint8_t>> replays;
+    OrdMap<uint64_t, std::pair<uint64_t, uint8_t>> replays;
 };
 
 /// A relay answers a duplicate whose every owner already acknowledged at most

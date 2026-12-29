@@ -69,7 +69,7 @@ std::pair<std::shared_ptr<Router>, uint64_t> end_to_end_node() {
     node->clear_queues();
     Packet packet = contract_packet();
     uint64_t id = packet.packet_id();
-    std::map<uint64_t, RouterSideId> dests{{1, 0}};
+    OrdMap<uint64_t, RouterSideId> dests{{1, 0}};
     EXPECT_TRUE(node->register_end_to_end_reliable_tx(RouterItem::from_packet(std::move(packet)), dests).is_ok());
     return {node, id};
 }

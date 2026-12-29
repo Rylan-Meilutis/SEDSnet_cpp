@@ -1,5 +1,6 @@
 // Port of src/router/services_state.rs: the managed-type registry and its
 // lock-free membership filter.
+#include "small_map.hpp"
 #include "router.hpp"
 
 namespace sedsnet::router {
@@ -46,7 +47,7 @@ void ManagedTypes::clear() {
 }
 
 #if SEDSNET_FEATURE_STD
-void ManagedTypes::swap_set(std::set<uint32_t>& other) {
+void ManagedTypes::swap_set(OrdSet<uint32_t>& other) {
     std::swap(set_, other);
     publish();
 }

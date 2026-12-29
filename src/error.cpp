@@ -81,7 +81,7 @@ bool operator==(const TelemetryError& a, const TelemetryError& b) {
 #endif
         case K::SizeMismatch:
         case K::TypeMismatch:
-            return a.expected_ == b.expected_ && a.got_ == b.got_;
+            return a.expected() == b.expected() && a.got() == b.got();
         case K::HandlerError:
         case K::Pack:
         case K::Unpack:

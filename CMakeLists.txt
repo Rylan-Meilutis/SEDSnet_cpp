@@ -96,6 +96,26 @@ option(SEDSNET_EMBEDDED_ALLOCATOR
   "Replace global operator new/delete with telemetryMalloc/telemetryFree (process-wide; default ON for bare-metal embedded builds)"
   ${_SEDSNET_BARE_METAL})
 
+# Whole-library link-time optimisation for bare-metal GCC builds, the
+# counterpart of upstream's release-embedded `lto = "fat"`: the sources are
+# compiled to GCC IR, then a post-build step runs LTO over the whole archive
+# as one relocatable link (`-r -flinker-output=nolto-rel`) and replaces the
+# archive's members with that single machine-code object. The firmware link
+# needs no -flto and no matching GCC, and --gc-sections still drops unused
+# functions (the object keeps one section per function). -fwhole-program
+# makes everything but the SEDSNET_EXPORT symbols (the C ABI and the global
+# operator new/delete) local, so single-use helpers inline and the rest can
+# be dropped, as in a Rust staticlib. The vendored zstd takes part too (as
+# IR, still compiled with its own size flags): its internal symbols become
+# local, unused paths and the per-file copies of its constant tables go, and
+# nothing in the firmware can clash with it.
+set(_SEDSNET_LTO_DEFAULT OFF)
+if(_SEDSNET_BARE_METAL AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
+  set(_SEDSNET_LTO_DEFAULT ON)
+endif()
+option(SEDSNET_EMBEDDED_LTO
+  "Bare-metal GCC: prelink the library with whole-archive LTO into one object (smaller flash)"
+  ${_SEDSNET_LTO_DEFAULT})
 if(SEDSNET_MAX_QUEUE_BUDGET STREQUAL "" AND NOT SEDSNET_MAX_QUEUE_SIZE STREQUAL "")
   set(SEDSNET_MAX_QUEUE_BUDGET "${SEDSNET_MAX_QUEUE_SIZE}")
 endif()
@@ -245,6 +265,9 @@ else()
       target_compile_options(sedsnet_zstd PRIVATE -flto -ffat-lto-objects)
     endif()
   endif()
+  if(SEDSNET_EMBEDDED_LTO AND NOT SEDSNET_ZSTD_LTO)
+    target_compile_options(sedsnet_zstd PRIVATE -flto)
+  endif()
   set(_SEDSNET_ZSTD_OBJECTS "$<TARGET_OBJECTS:sedsnet_zstd>")
 endif()
 
@@ -286,23 +309,6 @@ if(SEDSNET_EMBEDDED_BUILD AND CMAKE_CROSSCOMPILING AND NOT MSVC)
   endif()
 endif()
 
-# Whole-library link-time optimisation for bare-metal GCC builds, the
-# counterpart of upstream's release-embedded `lto = "fat"`: the sources are
-# compiled to GCC IR, then a post-build step runs LTO over the whole archive
-# as one relocatable link (`-r -flinker-output=nolto-rel`) and replaces the
-# archive's members with that single machine-code object. The firmware link
-# needs no -flto and no matching GCC, and --gc-sections still drops unused
-# functions (the object keeps one section per function). -fwhole-program
-# makes everything but the SEDSNET_EXPORT symbols (the C ABI and the global
-# operator new/delete) local, so single-use helpers inline and the rest can
-# be dropped, as in a Rust staticlib.
-set(_SEDSNET_LTO_DEFAULT OFF)
-if(_SEDSNET_BARE_METAL AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
-  set(_SEDSNET_LTO_DEFAULT ON)
-endif()
-option(SEDSNET_EMBEDDED_LTO
-  "Bare-metal GCC: prelink the library with whole-archive LTO into one object (smaller flash)"
-  ${_SEDSNET_LTO_DEFAULT})
 if(SEDSNET_EMBEDDED_LTO)
   if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     message(FATAL_ERROR "SEDSNET_EMBEDDED_LTO needs GCC (relocatable LTO link)")

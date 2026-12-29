@@ -2,6 +2,7 @@
 // slots.
 #pragma once
 
+#include "small_map.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -41,7 +42,7 @@ struct SideChunkAssembly {
     bool schema_progress_for(uint32_t address, uint64_t now) const;
 
     /// `oldest`: the least recently seen transfer other than `keep`.
-    static std::optional<std::pair<uint32_t, uint64_t>> oldest(const std::map<uint32_t, SideChunkAssembly>& chunks,
+    static std::optional<std::pair<uint32_t, uint64_t>> oldest(const OrdMap<uint32_t, SideChunkAssembly>& chunks,
                                                                std::optional<uint32_t> keep);
     /// `descriptor_bytes`.
     static size_t descriptor_bytes(uint16_t total);
@@ -79,13 +80,13 @@ struct SideChunkAssembly {
     }
 
     /// `remove`.
-    static std::optional<SideChunkAssembly> remove(std::map<uint32_t, SideChunkAssembly>& chunks, size_t& buffered,
+    static std::optional<SideChunkAssembly> remove(OrdMap<uint32_t, SideChunkAssembly>& chunks, size_t& buffered,
                                                    uint32_t id);
     /// `expire`: drop transfers idle for more than 2000 ms; returns how many.
-    static uint32_t expire(std::map<uint32_t, SideChunkAssembly>& chunks, size_t& buffered, uint64_t now);
+    static uint32_t expire(OrdMap<uint32_t, SideChunkAssembly>& chunks, size_t& buffered, uint64_t now);
     /// `make_room`: the cost of admitting a fragment, evicting the oldest
     /// other transfers as needed.
-    static Result<size_t> make_room(std::map<uint32_t, SideChunkAssembly>& chunks, size_t& buffered,
+    static Result<size_t> make_room(OrdMap<uint32_t, SideChunkAssembly>& chunks, size_t& buffered,
                                     uint32_t transfer_id, uint16_t index, uint16_t total, size_t payload_len,
                                     size_t budget);
 

@@ -1,4 +1,5 @@
 // Port of src/side_transport/assembly.rs.
+#include "small_map.hpp"
 #include "side_transport/assembly.hpp"
 
 #include <array>
@@ -16,7 +17,7 @@ bool SideChunkAssembly::schema_progress_for(uint32_t address, uint64_t now) cons
 }
 
 std::optional<std::pair<uint32_t, uint64_t>> SideChunkAssembly::oldest(
-    const std::map<uint32_t, SideChunkAssembly>& chunks, std::optional<uint32_t> keep) {
+    const OrdMap<uint32_t, SideChunkAssembly>& chunks, std::optional<uint32_t> keep) {
     std::optional<uint32_t> victim;
     uint64_t time = UINT64_MAX;
     // Ordered iteration already breaks equal-time ties by transfer ID.
@@ -40,7 +41,7 @@ size_t SideChunkAssembly::byte_cost() const {
                    sat_mul(received.capacity(), DESCRIPTOR_SLOT_BYTES));
 }
 
-std::optional<SideChunkAssembly> SideChunkAssembly::remove(std::map<uint32_t, SideChunkAssembly>& chunks,
+std::optional<SideChunkAssembly> SideChunkAssembly::remove(OrdMap<uint32_t, SideChunkAssembly>& chunks,
                                                            size_t& buffered, uint32_t id) {
     auto it = chunks.find(id);
     if (it == chunks.end()) return std::nullopt;
@@ -51,7 +52,7 @@ std::optional<SideChunkAssembly> SideChunkAssembly::remove(std::map<uint32_t, Si
     return value;
 }
 
-uint32_t SideChunkAssembly::expire(std::map<uint32_t, SideChunkAssembly>& chunks, size_t& buffered, uint64_t now) {
+uint32_t SideChunkAssembly::expire(OrdMap<uint32_t, SideChunkAssembly>& chunks, size_t& buffered, uint64_t now) {
     uint32_t reclaimed = 0;
     for (;;) {
         std::optional<uint32_t> found;
@@ -69,7 +70,7 @@ uint32_t SideChunkAssembly::expire(std::map<uint32_t, SideChunkAssembly>& chunks
     return reclaimed;
 }
 
-Result<size_t> SideChunkAssembly::make_room(std::map<uint32_t, SideChunkAssembly>& chunks, size_t& buffered,
+Result<size_t> SideChunkAssembly::make_room(OrdMap<uint32_t, SideChunkAssembly>& chunks, size_t& buffered,
                                             uint32_t transfer_id, uint16_t index, uint16_t total, size_t payload_len,
                                             size_t budget) {
     auto existing = chunks.find(transfer_id);

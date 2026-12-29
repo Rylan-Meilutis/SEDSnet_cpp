@@ -4,6 +4,7 @@
 // here; the other bodies are in router/route_plan.cpp.
 #pragma once
 
+#include "small_map.hpp"
 #include <array>
 #include <atomic>
 #include <cstdint>
@@ -115,7 +116,7 @@ struct RoutePlanCache {
 /// the generation; `touch` is the liveness-only exception.
 class DiscoveryRoutes {
 public:
-    using Map = std::map<RouterSideId, DiscoverySideState>;
+    using Map = OrdMap<RouterSideId, DiscoverySideState>;
 
     /// `Deref::deref`.
     const Map& get() const { return map_; }

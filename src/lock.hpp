@@ -144,6 +144,11 @@ public:
 
     RouterMutex() = default;
     explicit RouterMutex(T v) : value_(std::move(v)) {}
+    /// Builds the protected value in place (no move of a large `T`).
+    template <class... A>
+    explicit RouterMutex(std::in_place_t, A&&... args) : value_(std::forward<A>(args)...) {}
+    /// `Mutex::get_mut`: exclusive access through `&mut self`, no lock.
+    T& get_mut() { return value_; }
     /// `RouterMutex::constant`.
     static RouterMutex constant(T v) { return RouterMutex(std::move(v)); }
 

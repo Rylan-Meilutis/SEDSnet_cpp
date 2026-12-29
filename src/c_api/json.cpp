@@ -1,6 +1,7 @@
 // Port of src/c_api/json.rs: JSON rendering of topology, client and runtime
 // statistics snapshots for the C API. The output is byte-for-byte upstream's
 // (field order, number formatting, escaping).
+#include "small_map.hpp"
 #include "../c_api.hpp"
 
 #include <charconv>
@@ -66,7 +67,7 @@ void push_optional_num(std::string& out, const std::optional<T>& v) {
     }
 }
 
-using EndpointNames = std::map<DataEndpoint, std::string>;
+using EndpointNames = OrdMap<DataEndpoint, std::string>;
 
 EndpointNames endpoint_names() {
     EndpointNames names;

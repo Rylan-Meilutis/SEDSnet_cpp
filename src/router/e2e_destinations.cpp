@@ -1,5 +1,6 @@
 // Port of src/router/e2e_destinations.rs: end-to-end reliable TX tracking
 // and discovered destination selection.
+#include "small_map.hpp"
 #include <algorithm>
 #include <charconv>
 #include <deque>
@@ -53,10 +54,10 @@ void Router::remember_end_to_end_reliable_tx_locked(RouterInner& st, uint64_t pa
     order.push_back(packet_id);
 }
 
-Result<std::map<uint64_t, RouterSideId>> Router::expected_end_to_end_destinations_locked(
+Result<OrdMap<uint64_t, RouterSideId>> Router::expected_end_to_end_destinations_locked(
     const RouterInner& st, const RouterItem& data, std::optional<RouterSideId> exclude, bool managed,
     bool resolve_proxy_segment) const {
-    using Out = std::map<uint64_t, RouterSideId>;
+    using Out = OrdMap<uint64_t, RouterSideId>;
     SEDS_TRY_ASSIGN(auto route_info, item_route_info(data));
     const EndpointList& eps = route_info.first;
     const DataType ty = route_info.second;
@@ -308,7 +309,7 @@ void Router::retain_shortest_discovery_candidates_locked(const RouterInner& st,
                 }
                 if (hit) found = SIZE_MAX / 2;
             } else {
-                std::set<std::string_view> visited;
+                OrdSet<std::string_view> visited;
                 std::deque<std::pair<std::string_view, size_t>> pending;
                 pending.emplace_back(std::string_view(announcer), 0);
                 while (!pending.empty() && !found) {
@@ -347,7 +348,7 @@ void Router::retain_shortest_discovery_candidates_locked(const RouterInner& st,
     std::vector<std::optional<uint64_t>> route_targets;
     for (uint64_t target : target_senders.iter()) route_targets.emplace_back(target);
     if (target_senders.is_empty()) route_targets.emplace_back(std::nullopt);
-    std::set<RouterSideId> selected;
+    OrdSet<RouterSideId> selected;
     for (const std::optional<uint64_t>& target : route_targets) {
         std::vector<std::pair<RouterSideId, size_t>> distances;
         for (const DiscoveryCandidateMatch& candidate : matches) {
@@ -480,7 +481,7 @@ void Router::note_end_to_end_acked_destination_locked(RouterInner& st, uint64_t 
     }
     cache.order.push_back(packet_id);
 
-    std::set<uint64_t>& acked = cache.destinations[packet_id];
+    OrdSet<uint64_t>& acked = cache.destinations[packet_id];
     size_t sender_cap = std::max<size_t>(config::runtime_reliable_max_end_to_end_pending(), 1);
     if (acked.size() < sender_cap || acked.count(sender_hash) != 0) acked.insert(sender_hash);
 }

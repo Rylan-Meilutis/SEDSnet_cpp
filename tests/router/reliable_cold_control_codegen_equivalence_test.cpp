@@ -54,7 +54,7 @@ TEST(ReliableColdControlCodegenEquivalence, ByteFoldMatchesOriginalEmptyMixedKey
     auto state = n->state.lock();
     EXPECT_EQ(state->first_offer_bytes_used(), 0u);
     for (router::RouterSideId side : {router::RouterSideId{9}, router::RouterSideId{2}}) {
-        std::map<uint32_t, ReliableSent> sent;
+        OrdMap<uint32_t, ReliableSent> sent;
         struct Row {
             uint32_t seq;
             FirstHopOffer phase;
@@ -108,7 +108,7 @@ TEST(ReliableColdControlCodegenEquivalence, ActualReceiptScanMatchesOrderedCurso
     const Packet other = discovery::build_discovery_schema("CODEGEN_OTHER", 1001).value();
     const auto otherwire = wire_format::pack_packet_with_reliable(other, wire_format::ReliableHeader{0, 2, 0});
     const router::SharedBytes retained = shared(std::vector<uint8_t>(wire.span().begin(), wire.span().end()));
-    std::map<uint32_t, ReliableSent> sent;
+    OrdMap<uint32_t, ReliableSent> sent;
     struct Row {
         uint32_t seq;
         FirstHopOffer phase;

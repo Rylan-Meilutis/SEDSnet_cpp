@@ -803,7 +803,7 @@ inline void assert_two_selected_no_managed_cohort(const Fixture& f, const Packet
     const RouterItem data = RouterItem::from_packet(p);
     const RemoteSidePlan plan = unwrap(f.writer->remote_side_plan(data, std::nullopt));
     EXPECT_EQ(plan.target.size(), 2u) << "fixture must create two real selected application sides";
-    std::map<uint64_t, RouterSideId> pending;
+    OrdMap<uint64_t, RouterSideId> pending;
     {
         auto st = f.writer->state.lock();
         pending = unwrap(f.writer->expected_end_to_end_destinations_locked(*st, data, std::nullopt, false, false));

@@ -3,6 +3,7 @@
 // cross-checks of the kept bulk summaries are test-only and not part of the
 // library; its `fair_tag_test_switch` is honoured in SEDSNET_TEST_HOOKS
 // builds.)
+#include "small_map.hpp"
 #include "router.hpp"
 
 #include "admission_fairness.hpp"
@@ -81,7 +82,7 @@ std::optional<std::pair<RouterSideId, uint64_t>> RouterInner::schema_response_ow
     return std::nullopt;
 }
 
-void RouterInner::schema_response_owner_lost(std::map<RouterSideId, DiscoverySideThrottleState>& responses,
+void RouterInner::schema_response_owner_lost(OrdMap<RouterSideId, DiscoverySideThrottleState>& responses,
                                              std::optional<std::pair<RouterSideId, uint64_t>> owner) {
     if (!owner) return;
     auto it = responses.find(owner->first);
@@ -187,8 +188,8 @@ std::optional<bool> RouterInner::replay_is_queued(ReplayMarkerKey key) const {
     return sent->second.queued;
 }
 
-void RouterInner::set_replay_queued(std::map<std::pair<RouterSideId, uint32_t>, ReliableTxState>& hop,
-                                    std::map<uint64_t, std::unique_ptr<EndToEndReliableSent>>& end,
+void RouterInner::set_replay_queued(OrdMap<std::pair<RouterSideId, uint32_t>, ReliableTxState>& hop,
+                                    OrdMap<uint64_t, std::unique_ptr<EndToEndReliableSent>>& end,
                                     ReplayMarkerKey key, bool queued) {
     if (key.kind == ReplayMarkerKey::Kind::EndToEnd) {
         auto it = end.find(key.packet_id);

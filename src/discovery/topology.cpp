@@ -1,5 +1,6 @@
 // Port of src/discovery/topology.rs: topology boards (normalization,
 // merging, payload encode/decode, deltas and master election).
+#include "small_map.hpp"
 #include <algorithm>
 #include <map>
 
@@ -472,7 +473,7 @@ Result<std::vector<TopologyBoardNode>> decode_discovery_topology_payload(std::sp
 }
 
 std::string elect_discovery_master(std::string_view local_sender, std::span<const TopologyBoardNode> boards) {
-    std::map<std::string_view, std::vector<std::string_view>> nodes;
+    OrdMap<std::string_view, std::vector<std::string_view>> nodes;
     for (const auto& board : boards) {
         nodes[board.sender_id];
         for (const auto& peer : board.connections) {

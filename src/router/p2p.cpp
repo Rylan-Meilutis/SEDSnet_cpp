@@ -1,5 +1,6 @@
 // Port of src/router/p2p.rs: P2P message and stream encoding, decoding and
 // dispatch.
+#include "small_map.hpp"
 #include <cstdlib>
 #include "platform.hpp"
 
@@ -19,7 +20,7 @@ LocalServicesState& services_of(RouterInner& st) {
 }
 
 template <class T>
-std::vector<T> handlers_for(const std::map<P2pPort, std::vector<T>>& map, P2pPort port) {
+std::vector<T> handlers_for(const OrdMap<P2pPort, std::vector<T>>& map, P2pPort port) {
     auto it = map.find(port);
     return it == map.end() ? std::vector<T>{} : it->second;
 }

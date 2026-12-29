@@ -15,6 +15,7 @@
 // and the conventions (locking, callbacks, ownership).
 #pragma once
 
+#include "small_map.hpp"
 #include <array>
 #include <atomic>
 #include <cstddef>
@@ -372,10 +373,10 @@ public:
     // ---- router/e2e_ack.rs ----
     Result<void> release_ordered_successors() const;
     Result<void> reconcile_end_to_end_reliable_destinations_locked(RouterInner& st) const;
-    std::map<uint64_t, RouterSideId> active_end_to_end_destinations_locked(const RouterInner& st) const;
+    OrdMap<uint64_t, RouterSideId> active_end_to_end_destinations_locked(const RouterInner& st) const;
     static bool side_supports_end_to_end_tracking_locked(const RouterInner& st, RouterSideId side);
     static size_t frozen_owner_count(const RouterItem& data);
-    void filter_trackable_end_to_end_destinations_locked(const RouterInner& st, DataType ty, std::map<uint64_t, RouterSideId>& pending, bool frozen) const;
+    void filter_trackable_end_to_end_destinations_locked(const RouterInner& st, DataType ty, OrdMap<uint64_t, RouterSideId>& pending, bool frozen) const;
     bool side_has_multiple_announcers_locked(const RouterInner& st, RouterSideId side, uint64_t now_ms) const;
     Result<void> queue_end_to_end_reliable_ack_for_packet_id(uint64_t packet_id, std::string_view original_sender, bool called_from_queue) const;
     Result<RouterItem> build_end_to_end_ack_data(uint64_t packet_id, uint64_t original_sender_hash) const;
@@ -396,7 +397,7 @@ public:
 
     // ---- router/e2e_destinations.rs ----
     static void remember_end_to_end_reliable_tx_locked(RouterInner& st, uint64_t packet_id);
-    Result<std::map<uint64_t, RouterSideId>> expected_end_to_end_destinations_locked(const RouterInner& st, const RouterItem& data, std::optional<RouterSideId> exclude, bool managed, bool resolve_proxy_segment) const;
+    Result<OrdMap<uint64_t, RouterSideId>> expected_end_to_end_destinations_locked(const RouterInner& st, const RouterItem& data, std::optional<RouterSideId> exclude, bool managed, bool resolve_proxy_segment) const;
     std::vector<DiscoveryCandidateMatch> discovered_route_candidates_locked(const RouterInner& st, std::optional<RouterSideId> exclude, DataType ty, std::span<const DataEndpoint> eps, wire_format::TargetSenderSet target_senders, bool prefer_nonlocal, std::optional<std::string_view> preferred_timesync_source) const;
     static void retain_shortest_discovery_candidates_locked(const RouterInner& st, std::vector<DiscoveryCandidateMatch>& matches, std::span<const DataEndpoint> endpoints, wire_format::TargetSenderSet target_senders, uint64_t now_ms);
     std::vector<RouterSideId> select_endpoint_role_sides_locked(RouterInner& st, std::optional<RouterSideId> exclude, std::span<const DataEndpoint> endpoints, std::span<const DiscoveryCandidateMatch> matches, uint64_t now_ms, FrameHint hint) const;
@@ -510,7 +511,7 @@ public:
     bool relayed_copy_satisfied(RouterSideId side, const RouterItem& data, DataType ty) const;
     std::vector<RouterSideId> filter_end_to_end_satisfied_sides_locked(const RouterInner& st, const RouterItem& data, std::vector<RouterSideId> sides, std::span<const DataEndpoint> eps, DataType ty) const;
     void reconcile_forwarded_receipts_locked(RouterInner& st) const;
-    Result<bool> register_end_to_end_reliable_tx(const RouterItem& data, std::optional<std::map<uint64_t, RouterSideId>> destinations) const;
+    Result<bool> register_end_to_end_reliable_tx(const RouterItem& data, std::optional<OrdMap<uint64_t, RouterSideId>> destinations) const;
 #if SEDSNET_FEATURE_STD
     static bool is_urgent_item(const RouterItem& data);
 #endif

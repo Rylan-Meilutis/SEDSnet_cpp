@@ -40,7 +40,7 @@ constexpr EndpointDefinition kBuiltinEndpoints[] = {
 };
 
 // Dense by protocol identity: index == id (checked below).
-const DataTypeDefinition kBuiltinTypes[] = {
+constexpr DataTypeDefinition kBuiltinTypes[] = {
     {DataType::TELEMETRY_ERROR, "SEDSNET_ERROR", "", dyn(MDT::String, MessageClass::Error), kErrorEp, RM::None, 255, OFF},
     {DataType::RELIABLE_ACK, "SEDSNET_RELIABLE_ACK", "", stat(2, MDT::UInt32), kErrorEp, RM::None, 250, OFF},
     {DataType::RELIABLE_PACKET_REQUEST, "SEDSNET_RELIABLE_PACKET_REQUEST", "", stat(2, MDT::UInt32), kErrorEp, RM::None, 250, OFF},
