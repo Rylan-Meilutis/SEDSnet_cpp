@@ -8,7 +8,7 @@ integration test crates under `tests/` (including `tests/rust-system-test/`),
 plus the Python tests where they test library behaviour reachable through
 the C API (see the end of this file).
 
-1502 upstream Rust tests: 1485 ported, 17 not ported (each with
+1502 upstream Rust tests: 1488 ported, 14 not ported (each with
 its reason below).
 
 ## Where the ports live
@@ -582,9 +582,9 @@ prints any upstream test it cannot map. Do not edit it by hand.
 
 | upstream test | C++ port |
 | --- | --- |
-| `randomized_btree_equivalence` | not ported: the port has no `SmallMap`; PORTING.md maps `OrdMap`/`OrdSet` to `std::map`/`std::set`, so the test would compare `std::map` with itself |
-| `entry_laziness_key_retention_and_borrow` | not ported: the port has no `SmallMap`; PORTING.md maps `OrdMap`/`OrdSet` to `std::map`/`std::set` |
-| `no_value_leaks` | not ported: the port has no `SmallMap`; PORTING.md maps `OrdMap`/`OrdSet` to `std::map`/`std::set` |
+| `randomized_btree_equivalence` | `tests/unit/small_map_test.cpp:SmallMap.RandomizedBtreeEquivalence` |
+| `entry_laziness_key_retention_and_borrow` | `tests/unit/small_map_test.cpp:SmallMap.EntryLazinessKeyRetentionAndBorrow` |
+| `no_value_leaks` | `tests/unit/small_map_test.cpp:SmallMap.NoValueLeaks` |
 
 ### `src/small_payload.rs`
 

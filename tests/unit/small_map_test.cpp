@@ -1,5 +1,5 @@
-// Port of the tests in src/small_map.rs, run against SmallMap / SmallSet on
-// every build (upstream runs them on std test builds).
+// Port of upstream src/small_map.rs tests, run against SmallMap / SmallSet
+// on every build (upstream runs them on std test builds).
 #include <gtest/gtest.h>
 
 #include <map>
@@ -100,11 +100,20 @@ TEST(SmallMap, RandomizedBtreeEquivalence) {
     EXPECT_TRUE(same_entries(copy, b));
 }
 
-TEST(SmallMap, HeterogeneousLookupAndRelease) {
+TEST(SmallMap, EntryLazinessKeyRetentionAndBorrow) {
     SmallMap<std::string, int, std::less<>> m;
     m.insert_or_assign(std::string("hello"), 1);
-    auto r = m.try_emplace(std::string("hello"), 7);
+    // `entry(k).or_insert_with(..)` on a present key: nothing is built and
+    // the stored key and value are kept.
+    struct MustNotBuild {
+        operator int() const {
+            ADD_FAILURE() << "must not evaluate";
+            return 0;
+        }
+    };
+    auto r = m.try_emplace(std::string("hello"), MustNotBuild{});
     EXPECT_FALSE(r.second);
+    EXPECT_EQ(r.first->first, "hello");
     EXPECT_EQ(m.at(std::string_view("hello")), 1);
     m.find(std::string_view("hello"))->second += 1;
     EXPECT_EQ(m.find(std::string_view("hello"))->second, 2);

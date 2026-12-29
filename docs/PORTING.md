@@ -39,7 +39,8 @@ conventions on top of these rules: see docs/ROUTER_PORT.md.
 | `TelemetryResult<T>` / `TelemetryError` | `sedsnet::Result<T>` / `sedsnet::TelemetryError` (`src/error.hpp`), `SEDS_TRY` for `?` |
 | `Option<T>` | `std::optional<T>` |
 | `Vec<T>`, `VecDeque<T>` | `std::vector<T>`, `std::deque<T>` |
-| `BTreeMap`, `BTreeSet`, `OrdMap`, `OrdSet` | `std::map`, `std::set` (iteration order is observable on the wire) |
+| `BTreeMap`, `BTreeSet` | `std::map`, `std::set` (iteration order is observable on the wire) |
+| `OrdMap`, `OrdSet` | `sedsnet::OrdMap` / `OrdSet` (src/small_map.hpp): `std::map` / `std::set` on hosted builds, the sorted-vector `SmallMap` / `SmallSet` on embedded no-std builds, as upstream (same ascending order; `-DSEDSNET_SMALL_MAP=1` selects `SmallMap` on a host, as upstream's tests do) |
 | `HashMap`, `HashSet` | `std::unordered_map`, `std::unordered_set` only where order never leaks |
 | `Arc<T>`, `Arc<str>`, `Arc<[T]>` | `std::shared_ptr<const T>`, `SharedStr`, `SharedSlice<T>` (`src/shared_slice.hpp`); `Arc<[u8]>` is `SharedSlice<uint8_t>` |
 | `crate::SharedBytes` | `sedsnet::SharedBytes` (`src/shared_bytes.hpp`): the same type as `SharedSlice<uint8_t>` by default, `SmallPayload<0>` under `compact-packet-store`. Follow upstream's choice between the two exactly, and convert only where upstream calls `shared_bytes::convert` |

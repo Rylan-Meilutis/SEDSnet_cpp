@@ -105,11 +105,13 @@ TEST(TxPendingTypeMetadata, CachedTypeNativeRecordGrowthIsFullyCharged) {
     (void)stop;
     auto state = router->state.lock();
     const size_t charged = state->protected_metadata_bytes_used();
-    auto node = state->end_to_end_reliable_tx.extract(id);
-    ASSERT_FALSE(node.empty());
+    auto it = state->end_to_end_reliable_tx.find(id);
+    ASSERT_NE(it, state->end_to_end_reliable_tx.end());
+    auto owned = std::move(it->second);
+    state->end_to_end_reliable_tx.erase(it);
     const size_t released = charged - state->protected_metadata_bytes_used();
-    EXPECT_EQ(released, PENDING_TYPE_METADATA_BYTES + static_cast<size_t>(node.mapped()->completion_epoch != 0) * sizeof(uint64_t));
-    state->end_to_end_reliable_tx.insert(std::move(node));
+    EXPECT_EQ(released, PENDING_TYPE_METADATA_BYTES + static_cast<size_t>(owned->completion_epoch != 0) * sizeof(uint64_t));
+    state->end_to_end_reliable_tx.insert_or_assign(id, std::move(owned));
 }
 
 TEST(TxPendingTypeMetadata, RetainedPackedStopOwnerIsNotHidden) {
@@ -123,14 +125,15 @@ TEST(TxPendingTypeMetadata, IncrementalCacheBudgetIsReservedTransactionallyAndRe
     const auto [router, ty, unused, id] = retained(false);
     (void)unused;
     RouterItem data;
-    std::map<uint64_t, RouterSideId> destinations;
+    OrdMap<uint64_t, RouterSideId> destinations;
     RouterSideId side = 0;
     size_t original_budget = 0;
     {
         auto state = router->state.lock();
-        auto node = state->end_to_end_reliable_tx.extract(id);
-        ASSERT_FALSE(node.empty());
-        auto owner = std::move(node.mapped());
+        auto it = state->end_to_end_reliable_tx.find(id);
+        ASSERT_NE(it, state->end_to_end_reliable_tx.end());
+        auto owner = std::move(it->second);
+        state->end_to_end_reliable_tx.erase(it);
         side = owner->pending_destinations.begin()->second;
         original_budget = state->memory.max_queue_budget;
         data = std::move(owner->data);

@@ -200,7 +200,7 @@ Test-only upstream files get no .cpp: `router/hop_timeout_causal_tests.rs`,
 | `crate::SharedBytes` | `SharedBytes` (`router::SharedBytes` = `sedsnet::SharedBytes`, arena-aware under `compact-packet-store`) |
 | `Arc<[u8]>` | `sedsnet::SharedSlice<uint8_t>` (written fully qualified inside the router) |
 | `Arc<str>` | `SharedStr`; `Arc<[T]>` -> `SharedSlice<T>` |
-| `OrdMap`, `RouterMap`, `OrdSet` | `std::map`, `std::set` (also on embedded, where upstream uses a sorted-Vec `SmallMap`: same order) |
+| `OrdMap`, `RouterMap`, `OrdSet` | `OrdMap`, `OrdSet` (src/small_map.hpp): `std::map` / `std::set` on hosted builds, upstream's sorted-vector `SmallMap` / `SmallSet` on embedded no-std builds (same order; inserting or erasing invalidates references into the table, as with upstream's `Vec`) |
 | `VecDeque<T>` | `sedsnet::VecDeque<T>` (vec_deque.hpp, fallible reserve, same as the queues) |
 | `Option<&T>` / `Option<&mut T>` | `const T*` / `T*` |
 | `Option<NonZeroUsize>` | `std::optional<size_t>` holding the non-zero value |
