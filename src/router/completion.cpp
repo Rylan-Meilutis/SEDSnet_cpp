@@ -35,7 +35,7 @@ Result<void> RetryTracker::invalidate_generation() const {
 
 PackedWriteLease RetryTracker::offer(std::span<const uint8_t> bytes) const {
     // External payload ownership is allocated outside the tracker lock.
-    sedsnet::SharedBytes owned_bytes = sedsnet::SharedBytes::copy_from(bytes);
+    sedsnet::SharedSlice<uint8_t> owned_bytes = sedsnet::SharedSlice<uint8_t>::copy_from(bytes);
     auto l = inner_->ledger.lock();
     std::erase_if(l->pending, [](const std::weak_ptr<Write>& w) { return w.expired(); });
     std::optional<Intent> intent = INTENT;

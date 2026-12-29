@@ -47,7 +47,7 @@ Schema schema() {
     return Schema{ep, signal, candidate};
 }
 
-sedsnet::SharedBytes bytes_of(std::vector<uint8_t> v) { return sedsnet::SharedBytes::from_vector(std::move(v)); }
+sedsnet::SharedSlice<uint8_t> bytes_of(std::vector<uint8_t> v) { return sedsnet::SharedSlice<uint8_t>::from_vector(std::move(v)); }
 
 Packet packet(DataType ty, DataEndpoint ep) {
     const DataEndpoint eps[] = {ep};
@@ -116,7 +116,7 @@ TxQueued queued_item(RouterTxItem item, uint32_t accepted_type) {
 
 router::SharedBytes router_bytes(std::string_view text) {
     return shared_bytes::convert<router::SharedBytes>(
-        sedsnet::SharedBytes::from_vector(std::vector<uint8_t>(text.begin(), text.end())));
+        sedsnet::SharedSlice<uint8_t>::from_vector(std::vector<uint8_t>(text.begin(), text.end())));
 }
 
 TEST(PreparedQueue, AtomicQueueOldSeparateQueryCausalRetainsBothAfterInterleaving) {

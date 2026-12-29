@@ -44,7 +44,7 @@ TEST(SidePeek, APeekerClassifiesEveryFrameShapeASmallPacketSideEmits) {
     frames.push_back(wire_format::pack_reliable_ack("RRLS", small_type(), 5, 1).to_vec());
     types.push_back(small_type());
     auto large = wire_format::pack_packet(test::radio_packet(large_type(), "RRLS", 3000, Bytes(600, 'x'), 0));
-    auto chunks = side_transport::SideTransportFrames::split(large, 192, sender).value();
+    auto chunks = side_transport::SideTransportFrames::split(shared_bytes::convert<SharedBytes>(large), 192, sender).value();
     while (auto c = chunks.next()) {
         frames.push_back(c->to_vec());
         types.push_back(large_type());

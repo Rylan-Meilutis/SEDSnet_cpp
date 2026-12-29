@@ -28,7 +28,7 @@ std::vector<T> vec_of(std::span<const T> s) {
     return std::vector<T>(s.begin(), s.end());
 }
 
-SharedBytes bytes_of(const std::vector<uint8_t>& v) { return SharedBytes::copy_from(std::span<const uint8_t>(v)); }
+SharedSlice<uint8_t> bytes_of(const std::vector<uint8_t>& v) { return SharedSlice<uint8_t>::copy_from(std::span<const uint8_t>(v)); }
 
 Packet gps(std::vector<float> vals, std::vector<DataEndpoint> eps, uint64_t ts) {
     auto r = Packet::from_f32_slice(DataType::named("GPS_DATA"), std::span<const float>(vals), eps, ts);
@@ -101,7 +101,7 @@ const char* copy_telemetry_packet_raw(Packet* dest, const Packet* src) {
     if (dest == nullptr || src == nullptr) return "null packet";
     if (dest == src) return nullptr;
     std::vector<DataEndpoint> eps = vec_of(src->endpoints());
-    auto payload = SharedBytes::copy_from(src->payload());
+    auto payload = SharedSlice<uint8_t>::copy_from(src->payload());
     auto made = Packet::make(src->data_type(), eps, src->sender(), src->timestamp(), payload);
     if (made.is_err()) return "packet validation failed";
     *dest = made.value();
@@ -126,7 +126,7 @@ TEST(PacketMod, HelpersCopyTelemetryPacket) {
     EXPECT_EQ(copy_telemetry_packet_raw(&same, &same), nullptr);
 
     auto made = Packet::make(src.data_type(), src.endpoints(), src.sender(), src.timestamp(),
-                             SharedBytes::copy_from(src.payload()));
+                             SharedSlice<uint8_t>::copy_from(src.payload()));
     ASSERT_TRUE(made.is_ok());
     Packet dest = made.value();
     EXPECT_EQ(copy_telemetry_packet_raw(&dest, &src), nullptr);

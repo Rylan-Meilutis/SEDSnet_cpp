@@ -174,7 +174,7 @@ TEST(RoutingDiscoveryLivenessRoutes, OrdinaryNativeAndPackedTrafficRenewOnlyTheM
         now.set(i * 10'000);
         std::vector<uint8_t> zeros(12, 0);
         auto packet = Packet::make(ty, radio, "LIVE", i * 10'000,
-                                   sedsnet::SharedBytes::copy_from(std::span<const uint8_t>(zeros)))
+                                   sedsnet::SharedSlice<uint8_t>::copy_from(std::span<const uint8_t>(zeros)))
                           .value();
         if (i % 2 == 0) {
             EXPECT_TRUE(node->rx_from_side(packet, side).is_ok());
@@ -251,7 +251,7 @@ TEST(RoutingDiscoveryLivenessRoutes, CompactFramesRefreshLivePeerAtIngressWithou
     for (uint64_t i = 1; i <= 600; ++i) {
         now.set(i * 100);
         const uint8_t zero[] = {0};
-        auto pkt = Packet::make(ty, radio, "LIVE", i * 100, sedsnet::SharedBytes::copy_from(std::span<const uint8_t>(zero, 1)))
+        auto pkt = Packet::make(ty, radio, "LIVE", i * 100, sedsnet::SharedSlice<uint8_t>::copy_from(std::span<const uint8_t>(zero, 1)))
                        .value();
         auto raw = shared_bytes::convert<router::SharedBytes>(wire_format::pack_packet(pkt));
         auto frames = source->encode_side_transport_frames(tx, opts, std::move(raw));

@@ -1,12 +1,11 @@
 // C++ homes of Rust's shared immutable containers: `Arc<[T]>`
-// (SharedSlice<T>), `Arc<[u8]>` (SharedBytes) and `Arc<str>` (SharedStr).
-// C++-only header (split out of shared_bytes.hpp so error.hpp can use
-// SharedStr without depending on the packet arena).
+// (SharedSlice<T>, so `Arc<[u8]>` is `SharedSlice<uint8_t>`) and `Arc<str>`
+// (SharedStr). C++-only header (split out of shared_bytes.hpp so error.hpp
+// can use SharedStr without depending on the packet arena).
 //
-// Naming: in this port the root-level `sedsnet::SharedBytes` is always
-// Rust's `Arc<[u8]>`. Upstream's arena-aware `crate::shared_bytes::SharedBytes`
-// (which becomes `SmallPayload<0>` under `compact-packet-store`) is
-// `sedsnet::shared_bytes::SharedBytes`, declared in shared_bytes.hpp.
+// Upstream's `crate::SharedBytes` (`pub use shared_bytes::SharedBytes`,
+// which becomes `SmallPayload<0>` under `compact-packet-store`) is
+// `sedsnet::SharedBytes`, declared in shared_bytes.hpp.
 #pragma once
 
 #include <algorithm>
@@ -102,9 +101,6 @@ private:
     std::shared_ptr<const T> ptr_;
     size_t len_ = 0;
 };
-
-/// `Arc<[u8]>`.
-using SharedBytes = SharedSlice<uint8_t>;
 
 /// `Arc<str>`: immutable shared UTF-8 text.
 class SharedStr {

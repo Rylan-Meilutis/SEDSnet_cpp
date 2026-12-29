@@ -20,7 +20,7 @@ namespace sedsnet::side_transport {
 ///
 /// Byte accounting charges each descriptor slot `size_of::<Option<Arc<[u8]>>>()`
 /// as upstream does on this target (two pointer widths), not the size of the
-/// C++ `std::optional<SharedBytes>`, so receive budgets admit and evict
+/// C++ `std::optional<SharedSlice<uint8_t>>`, so receive budgets admit and evict
 /// exactly what a Rust node of the same pointer width would.
 struct SideChunkAssembly {
     /// Upstream `size_of::<Option<Arc<[u8]>>>()`: a fat pointer.
@@ -32,7 +32,7 @@ struct SideChunkAssembly {
     uint64_t last_seen_ms = 0;
     uint16_t total = 0;
     // One bounded descriptor allocation replaces repeated B-tree node growth.
-    std::vector<std::optional<SharedBytes>> received;
+    std::vector<std::optional<SharedSlice<uint8_t>>> received;
     uint16_t received_count = 0;
 
     /// `schema_progress_for`: unique admitted fragments already own the
@@ -54,7 +54,7 @@ struct SideChunkAssembly {
     /// fragment arrives.
     size_t byte_cost() const;
 
-    /// `insert_with`: `make() -> SharedBytes` runs only for a new fragment.
+    /// `insert_with`: `make() -> SharedSlice<uint8_t>` runs only for a new fragment.
     template <class Make>
     Result<size_t> insert_with(uint16_t index, uint64_t now_ms, Make&& make) {
         if (index >= total) return Err(TelemetryError::Unpack("invalid side chunk index"));
@@ -68,7 +68,7 @@ struct SideChunkAssembly {
             received.reserve(total);
             received.resize(total);
         }
-        SharedBytes bytes = make();
+        SharedSlice<uint8_t> bytes = make();
         size_t cost = sat_add(sat_add(bytes.size(), FRAGMENT_OVERHEAD), descriptor_cost);
         received[index] = std::move(bytes);
         received_count += 1;

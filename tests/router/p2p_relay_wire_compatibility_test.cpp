@@ -214,7 +214,7 @@ void assert_public_replay_statistics_partition_one_shared_queue() {
         reliable);
     relay.clear_queues();
     const DataEndpoint eps[] = {EP};
-    auto pkt = Packet::make(ty, eps, "PUBLISHER", 1000, sedsnet::SharedBytes::copy_from({uint8_t{7}}));
+    auto pkt = Packet::make(ty, eps, "PUBLISHER", 1000, sedsnet::SharedSlice<uint8_t>::copy_from({uint8_t{7}}));
     ASSERT_TRUE(pkt.is_ok());
     ASSERT_TRUE(relay.rx_from_side(input, std::move(pkt).value()).is_ok());
     ASSERT_TRUE(relay.drain_queues_with_timeout(0).is_ok());

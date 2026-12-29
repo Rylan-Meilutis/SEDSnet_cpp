@@ -84,7 +84,7 @@ Result<void> Router::handle_callback_error(const Packet& pkt, std::optional<Data
     const SharedStr sender = sender_arc();
     SEDS_TRY_ASSIGN(Packet error_pkt,
                     Packet::make(DataType::TELEMETRY_ERROR, recipients, sender.view(), packet_timestamp_ms(),
-                                 shared_bytes::convert<sedsnet::SharedBytes>(std::move(payload))));
+                                 shared_bytes::convert<sedsnet::SharedSlice<uint8_t>>(std::move(payload))));
 
     return emit_internal_tx(RouterTxItem(RouterTxItem::Broadcast{RouterItem::from_packet(std::move(error_pkt))}), false,
                             called_from_queue);

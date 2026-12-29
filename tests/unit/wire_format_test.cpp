@@ -51,7 +51,7 @@ TEST(WireFormatEnvelopeMemo, MemoizedEnvelopesMatchUncachedParses) {
     const float vals[] = {1.0f, 2.0f, 3.0f};
     DataEndpoint eps[] = {DataEndpoint::named("SD_CARD"), DataEndpoint::named("RADIO")};
     Packet pkt = Packet::from_f32_slice(DataType::named("GPS_DATA"), vals, eps, 1'234).value();
-    SharedBytes first = pack_packet(pkt);
+    SharedSlice<uint8_t> first = pack_packet(pkt);
     std::vector<uint8_t> copy = vec(first);
     TelemetryEnvelope uncached = [&] {
         auto data = admitted_data(first).value();
@@ -67,7 +67,7 @@ TEST(WireFormatEnvelopeMemo, MemoizedEnvelopesMatchUncachedParses) {
     EXPECT_EQ(info.envelope.into_owned(), uncached);
     EXPECT_EQ(packet_id_from_wire(copy).value(), pkt.packet_id());
     // A different timestamp shares the static header (and its memo).
-    SharedBytes later = pack_packet(Packet::from_f32_slice(DataType::named("GPS_DATA"), vals, eps, 1'235).value());
+    SharedSlice<uint8_t> later = pack_packet(Packet::from_f32_slice(DataType::named("GPS_DATA"), vals, eps, 1'235).value());
     EXPECT_EQ(owned(later).timestamp_ms, 1'235u);
     EXPECT_EQ(owned(first).timestamp_ms, 1'234u);
 }
@@ -80,7 +80,7 @@ TEST(WireFormatEnvelopeMemo, SchemaChangesRetireMemoizedEnvelopes) {
     const float vals[] = {4.0f, 5.0f, 6.0f};
     DataEndpoint eps[] = {DataEndpoint::named("SD_CARD")};
     Packet pkt = Packet::from_f32_slice(DataType::named("GPS_DATA"), vals, eps, 9'876).value();
-    SharedBytes bytes = pack_packet(pkt);
+    SharedSlice<uint8_t> bytes = pack_packet(pkt);
     auto full = admitted_data(bytes).value();
     auto data = full.first(parse_frame_header(full).value().static_end);
     std::optional<uint32_t> before;
@@ -114,7 +114,7 @@ TEST(WireFormatEnvelopeMemo, SchemaChangesRetireMemoizedEnvelopes) {
 Packet cost_packet(const std::vector<uint8_t>& bytes) {
     DataEndpoint eps[] = {DataEndpoint(900002)};
     return Packet::new_with_wire_contract(DataType(900001), eps, "cost-source", 12345, 71,
-                                          SharedBytes::from_vector(bytes),
+                                          SharedSlice<uint8_t>::from_vector(bytes),
                                           MessageElement::Static(bytes.size(), MessageDataType::UInt8,
                                                                  MessageClass::Data),
                                           SharedSlice<uint64_t>())
@@ -129,7 +129,7 @@ TEST(PacketAccounting, CanonicalPacketCostPreservesActualInlineHeapFormulaAndWir
         std::vector<uint8_t> bytes(len, 0x5a);
         Packet p = cost_packet(bytes);
         auto identity = std::make_pair(p.packet_id(), p.timestamp());
-        SharedBytes wire = pack_packet(p);
+        SharedSlice<uint8_t> wire = pack_packet(p);
 #if SEDSNET_FEATURE_COMPACT_PACKET_STORE
         size_t payload_cost = p.payload_storage().is_inline() ? len : len + 2 * sizeof(void*);
 #else
@@ -174,7 +174,7 @@ TEST(PacketAccounting, CostsIdsAndFramePrefixesMatchUpstream) {
         Packet p = cost_packet(std::vector<uint8_t>(row.len, 0x5a));
         EXPECT_EQ(p.queue_byte_cost_saturated(), row.cost) << row.len;
         EXPECT_EQ(p.packet_id(), row.id) << row.len;
-        SharedBytes wire = pack_packet(p);
+        SharedSlice<uint8_t> wire = pack_packet(p);
         EXPECT_EQ(test::hex(wire.span().first(std::min<size_t>(40, wire.size()))), row.prefix) << row.len;
     }
 }
@@ -203,11 +203,11 @@ TEST(Crc32Hook, FramesBuiltAndVerifiedThroughTheHookInteroperateWithSoftware) {
     test::ensure_common_test_schema();
     DataType ty = *DataType::try_named("BATTERY_STATUS");
     DataEndpoint eps[] = {*DataEndpoint::try_named("SD_CARD")};
-    Packet packet = Packet::make(ty, eps, "VB", 1234, SharedBytes::from_vector(std::vector<uint8_t>(8, 7))).value();
-    SharedBytes soft = pack_packet(packet);
+    Packet packet = Packet::make(ty, eps, "VB", 1234, SharedSlice<uint8_t>::from_vector(std::vector<uint8_t>(8, 7))).value();
+    SharedSlice<uint8_t> soft = pack_packet(packet);
     crc32::set_crc32_fn(reference_hook);
     size_t before = g_hook_calls;
-    SharedBytes hooked = pack_packet(packet);
+    SharedSlice<uint8_t> hooked = pack_packet(packet);
     EXPECT_EQ(vec(soft), vec(hooked));
     EXPECT_TRUE(peek_frame_info(soft).is_ok());
     std::vector<uint8_t> bad = vec(soft);
@@ -326,13 +326,13 @@ Packet make_message_packet(const std::vector<uint8_t>& payload, uint64_t ts) {
             .value();
     }();
     DataEndpoint eps[] = {DataEndpoint::named("SD_CARD")};
-    return Packet::make(ty, eps, "CMP_NODE", ts, SharedBytes::from_vector(payload)).value();
+    return Packet::make(ty, eps, "CMP_NODE", ts, SharedSlice<uint8_t>::from_vector(payload)).value();
 }
 
 TEST(CompressionMemory, CompressiblePayloadSetsCompressedFlagAndRoundtrips) {
     std::vector<uint8_t> payload(4096, 0);
     Packet pkt = make_message_packet(payload, 11);
-    SharedBytes wire = pack_packet(pkt);
+    SharedSlice<uint8_t> wire = pack_packet(pkt);
     EXPECT_EQ(wire[0] & FLAG_COMPRESSED_PAYLOAD, FLAG_COMPRESSED_PAYLOAD);
     EXPECT_EQ(vec(unpack_packet(wire).value().payload()), payload);
 }
@@ -341,7 +341,7 @@ TEST(CompressionMemory, BelowThresholdPayloadStaysUncompressedAndRoundtrips) {
     std::string s = "small-msg";
     std::vector<uint8_t> payload(s.begin(), s.end());
     Packet pkt = make_message_packet(payload, 22);
-    SharedBytes wire = pack_packet(pkt);
+    SharedSlice<uint8_t> wire = pack_packet(pkt);
     EXPECT_EQ(wire[0] & FLAG_COMPRESSED_PAYLOAD, 0);
     EXPECT_EQ(vec(unpack_packet(wire).value().payload()), payload);
 }
@@ -357,7 +357,7 @@ TEST(CompressionMemory, MixedPayloadWorkloadRoundtripsWithoutFailures) {
             }
         }
         Packet pkt = make_message_packet(payload, i);
-        SharedBytes wire = pack_packet(pkt);
+        SharedSlice<uint8_t> wire = pack_packet(pkt);
         auto decoded = unpack_packet(wire);
         ASSERT_TRUE(decoded.is_ok()) << i;
         ASSERT_EQ(vec(decoded.value().payload()), payload) << i;

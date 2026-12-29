@@ -217,8 +217,8 @@ Result<std::pair<std::optional<MessageElement>, std::span<const uint8_t>>> split
 uint32_t crc32_bytes(std::span<const uint8_t> data);
 /// `append_crc32` (test helper upstream).
 void append_crc32(std::vector<uint8_t>& out);
-SharedBytes join_frame_with_crc(std::span<const uint8_t> header, std::span<const uint8_t> payload);
-SharedBytes join_frame_parts_with_crc(std::initializer_list<std::span<const uint8_t>> parts);
+SharedSlice<uint8_t> join_frame_with_crc(std::span<const uint8_t> header, std::span<const uint8_t> payload);
+SharedSlice<uint8_t> join_frame_parts_with_crc(std::initializer_list<std::span<const uint8_t>> parts);
 /// `split_crc32`: (data, crc).
 Result<std::pair<std::span<const uint8_t>, uint32_t>> split_crc32(std::span<const uint8_t> buf);
 /// Number of CRC verifications on this thread (test instrumentation upstream).
@@ -406,8 +406,8 @@ struct ReliableSpan {
 };
 Result<std::optional<ReliableSpan>> reliable_header_span(std::span<const uint8_t> buf);
 Result<bool> rewrite_reliable_header(std::span<uint8_t> buf, uint8_t flags, uint32_t seq, uint32_t ack);
-Result<std::optional<SharedBytes>> with_reliable_origin(std::span<const uint8_t> buf, ReliableOrigin origin);
-Result<std::optional<SharedBytes>> rewrite_reliable_header_owned(std::span<const uint8_t> buf, uint8_t flags,
+Result<std::optional<SharedSlice<uint8_t>>> with_reliable_origin(std::span<const uint8_t> buf, ReliableOrigin origin);
+Result<std::optional<SharedSlice<uint8_t>>> rewrite_reliable_header_owned(std::span<const uint8_t> buf, uint8_t flags,
                                                                  uint32_t seq, uint32_t ack);
 /// `plain_packet_id` / `framed_packet_id`.
 std::optional<uint64_t> plain_packet_id(std::span<const uint8_t> buf, const RoutingFrameInfo& frame);
@@ -431,26 +431,26 @@ struct WirePayload {
     std::span<const uint8_t> bytes() const { return compressed ? std::span<const uint8_t>(owned) : view; }
 };
 
-SharedBytes pack_packet(const Packet& pkt);
-SharedBytes pack_packet_with_reliable(const Packet& pkt, ReliableHeader header);
-SharedBytes pack_reliable_ack(std::string_view sender, DataType ty, uint64_t timestamp_ms, uint32_t ack);
+SharedSlice<uint8_t> pack_packet(const Packet& pkt);
+SharedSlice<uint8_t> pack_packet_with_reliable(const Packet& pkt, ReliableHeader header);
+SharedSlice<uint8_t> pack_reliable_ack(std::string_view sender, DataType ty, uint64_t timestamp_ms, uint32_t ack);
 WirePayload payload_for_wire(const Packet& pkt);
 /// `pack_packet_with_wire_contract` (test helper upstream).
-Result<SharedBytes> pack_packet_with_wire_contract(const Packet& pkt, std::optional<ReliableHeader> reliable,
+Result<SharedSlice<uint8_t>> pack_packet_with_wire_contract(const Packet& pkt, std::optional<ReliableHeader> reliable,
                                                    std::optional<MessageElement> shape,
                                                    std::span<const uint64_t> target_senders);
 /// `pack_packet_inner_with_contract` (with optional E2E sealing).
-Result<SharedBytes> pack_packet_inner_with_contract(const Packet& pkt, std::optional<ReliableHeader> reliable,
+Result<SharedSlice<uint8_t>> pack_packet_inner_with_contract(const Packet& pkt, std::optional<ReliableHeader> reliable,
                                                     std::optional<MessageElement> shape,
                                                     std::span<const uint64_t> target_senders,
                                                     std::optional<E2eSealConfig> e2e);
-Result<SharedBytes> pack_routed_packet(const Packet& pkt, std::optional<ReliableHeader> reliable,
+Result<SharedSlice<uint8_t>> pack_routed_packet(const Packet& pkt, std::optional<ReliableHeader> reliable,
                                        std::optional<MessageElement> shape, std::span<const uint64_t> target_senders,
                                        std::optional<E2eSealConfig> e2e);
-Result<std::optional<SharedBytes>> payload_encoding_for_side(std::span<const uint8_t> raw, bool allowed,
+Result<std::optional<SharedSlice<uint8_t>>> payload_encoding_for_side(std::span<const uint8_t> raw, bool allowed,
                                                              size_t max_decoded_bytes);
 Result<size_t> decoded_frame_upper_bound(std::span<const uint8_t> raw);
-Result<std::optional<SharedBytes>> payload_encoding_for_retention(std::span<const uint8_t> raw, size_t budget);
+Result<std::optional<SharedSlice<uint8_t>>> payload_encoding_for_retention(std::span<const uint8_t> raw, size_t budget);
 /// `with_plain_packet_parts`: `consume(header, payload)`.
 template <class T, class Consume>
 Result<T> with_plain_packet_parts(const Packet& pkt, Consume&& consume);

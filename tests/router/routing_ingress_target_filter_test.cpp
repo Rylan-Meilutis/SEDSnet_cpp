@@ -44,12 +44,12 @@ Fixture fixture() {
     return f;
 }
 
-sedsnet::SharedBytes wire(const std::vector<std::string>& targets, std::optional<wire_format::ReliableHeader> reliable) {
+sedsnet::SharedSlice<uint8_t> wire(const std::vector<std::string>& targets, std::optional<wire_format::ReliableHeader> reliable) {
     const DataType ty = *DataType::try_named("BATTERY_STATUS");
     const DataEndpoint ep = *DataEndpoint::try_named("SD_CARD");
     const uint8_t payload[8] = {};
     auto packet = Packet::make(ty, std::span<const DataEndpoint>(&ep, 1), "VB", 1000,
-                               sedsnet::SharedBytes::copy_from(std::span<const uint8_t>(payload, 8)))
+                               sedsnet::SharedSlice<uint8_t>::copy_from(std::span<const uint8_t>(payload, 8)))
                       .value();
     std::vector<uint64_t> hashes;
     for (const auto& s : targets) hashes.push_back(Router::sender_hash(s));
@@ -128,7 +128,7 @@ TEST(RoutingIngressTargetFilter, RuntimeAddedSchemaAndUnsequencedReliableDataRem
                             .value();
     const uint8_t payload[4] = {};
     auto packet = Packet::make(ty, std::span<const DataEndpoint>(&ep, 1), "VB", 1000,
-                               sedsnet::SharedBytes::copy_from(std::span<const uint8_t>(payload, 4)))
+                               sedsnet::SharedSlice<uint8_t>::copy_from(std::span<const uint8_t>(payload, 4)))
                       .value();
     wire_format::ReliableHeader header;
     header.seq = 0;

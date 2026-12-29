@@ -150,7 +150,7 @@ TEST(SidefxLatestEvictionPolicy, reliable_managed_frozen_and_internal_owners_are
         EXPECT_FALSE(st->latest_data_eligible(packed(frozen), 0));
         Bytes broken = to_vec(std::span<const uint8_t>(wire_format::pack_packet(p)));
         broken[0] |= 0x10;
-        EXPECT_FALSE(st->latest_data_eligible(packed(sedsnet::SharedBytes::from_vector(broken)), 0));
+        EXPECT_FALSE(st->latest_data_eligible(packed(sedsnet::SharedSlice<uint8_t>::from_vector(broken)), 0));
     }
     must(router->enable_managed_variable(ty));
     EXPECT_FALSE(router->state.lock()->latest_data_eligible(data, 0));
@@ -228,7 +228,7 @@ TEST(SidefxLatestEvictionPolicy, partial_sdt_owner_resumes_exactly_while_pending
             payload.push_back(static_cast<uint8_t>(seed));
         }
         return RouterItem::from_packet(must(Packet::make(large_ty, std::span<const DataEndpoint>(&large_ep, 1), "GS",
-                                                         tick, sedsnet::SharedBytes::from_vector(payload))));
+                                                         tick, sedsnet::SharedSlice<uint8_t>::from_vector(payload))));
     };
     router->clear_tx_queue();
     must(router->set_latest_value_side(side));

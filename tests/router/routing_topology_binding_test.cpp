@@ -77,7 +77,7 @@ struct Fixture {
         const DataEndpoint discovery_ep = DataEndpoint::DISCOVERY;
         const auto packet = Packet::make(DataType::P2P_MESSAGE, std::span<const DataEndpoint>(&discovery_ep, 1),
                                          identity.sender, 0,
-                                         sedsnet::SharedBytes::copy_from(std::span<const uint8_t>(outer)))
+                                         sedsnet::SharedSlice<uint8_t>::copy_from(std::span<const uint8_t>(outer)))
                                 .value();
         const auto wire = wire_format::pack_packet(packet);
         ASSERT_TRUE(r->rx_packed_from_side(wire, side).is_ok());

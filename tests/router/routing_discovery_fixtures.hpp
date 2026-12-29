@@ -118,16 +118,16 @@ inline Packet f32_packet(DataType ty, std::vector<float> values, std::vector<Dat
 }
 
 /// `Arc::<[u8]>::from(bytes)`.
-inline sedsnet::SharedBytes shared(std::vector<uint8_t> bytes) {
-    return sedsnet::SharedBytes::copy_from(std::span<const uint8_t>(bytes));
+inline sedsnet::SharedSlice<uint8_t> shared(std::vector<uint8_t> bytes) {
+    return sedsnet::SharedSlice<uint8_t>::copy_from(std::span<const uint8_t>(bytes));
 }
-inline sedsnet::SharedBytes shared(std::string_view text) {
-    return sedsnet::SharedBytes::copy_from(
+inline sedsnet::SharedSlice<uint8_t> shared(std::string_view text) {
+    return sedsnet::SharedSlice<uint8_t>::copy_from(
         std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(text.data()), text.size()));
 }
 
 /// `f32` values as little-endian payload bytes.
-inline sedsnet::SharedBytes f32_le(std::initializer_list<float> values) {
+inline sedsnet::SharedSlice<uint8_t> f32_le(std::initializer_list<float> values) {
     std::vector<uint8_t> out;
     for (float v : values) {
         uint32_t bits = 0;
@@ -139,7 +139,7 @@ inline sedsnet::SharedBytes f32_le(std::initializer_list<float> values) {
 
 /// `Packet::new(ty, eps, sender, ts, payload).unwrap()`.
 inline Packet raw_packet(DataType ty, std::vector<DataEndpoint> eps, std::string_view sender, uint64_t ts,
-                         sedsnet::SharedBytes payload) {
+                         sedsnet::SharedSlice<uint8_t> payload) {
     auto pkt = Packet::make(ty, eps, sender, ts, std::move(payload));
     if (pkt.is_err()) std::abort();
     return std::move(pkt).value();

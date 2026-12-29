@@ -31,7 +31,7 @@ inline Result<void> ok_frame(std::span<const uint8_t>) { return Ok(); }
 inline RouterItem zero_packed(size_t len) {
     std::vector<uint8_t> zeros(len, 0);
     return RouterItem::from_packed(
-        shared_bytes::convert<router::SharedBytes>(sedsnet::SharedBytes::copy_from(std::span<const uint8_t>(zeros))));
+        shared_bytes::convert<router::SharedBytes>(sedsnet::SharedSlice<uint8_t>::copy_from(std::span<const uint8_t>(zeros))));
 }
 
 /// A disposable untracked `ToSide` queue entry.

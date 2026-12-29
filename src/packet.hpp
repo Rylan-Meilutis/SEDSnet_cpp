@@ -70,7 +70,7 @@ public:
     /// `new_with_wire_contract` (test helper upstream).
     static Result<Packet> new_with_wire_contract(DataType ty, std::span<const DataEndpoint> endpoints,
                                                  std::string_view sender, uint64_t timestamp, uint16_t nonce,
-                                                 SharedBytes payload, std::optional<MessageElement> wire_shape,
+                                                 SharedSlice<uint8_t> payload, std::optional<MessageElement> wire_shape,
                                                  SharedSlice<uint64_t> wire_target_senders);
     /// `new_with_owned_wire_contract`.
     static Result<Packet> new_with_owned_wire_contract(DataType ty, SharedSlice<DataEndpoint> endpoints,
@@ -80,14 +80,14 @@ public:
                                                        std::optional<SharedSlice<uint64_t>> wire_target_senders);
     /// `Packet::new` (Rust `new`): nonce from `next_packet_nonce_for`.
     static Result<Packet> make(DataType ty, std::span<const DataEndpoint> endpoints, std::string_view sender,
-                               uint64_t timestamp, SharedBytes payload);
+                               uint64_t timestamp, SharedSlice<uint8_t> payload);
     /// `new_local`.
     static Result<Packet> new_local(DataType ty, SharedSlice<DataEndpoint> endpoints, SharedStr sender,
                                     uint64_t timestamp, config::StandardSmallPayload payload);
     /// `new_with_nonce`.
     static Result<Packet> new_with_nonce(DataType ty, std::span<const DataEndpoint> endpoints,
                                          std::string_view sender, uint64_t timestamp, uint16_t nonce,
-                                         SharedBytes payload);
+                                         SharedSlice<uint8_t> payload);
 
     /// `from_prim_le_slice`: numeric values, little-endian, sender = runtime
     /// device identifier. `T` is one of the fixed-width integer/float types,

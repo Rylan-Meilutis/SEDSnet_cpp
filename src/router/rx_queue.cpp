@@ -16,7 +16,7 @@ namespace sedsnet::router {
 namespace {
 
 SharedBytes copy_shared(std::span<const uint8_t> bytes) {
-    return shared_bytes::convert<SharedBytes>(sedsnet::SharedBytes::copy_from(bytes));
+    return shared_bytes::convert<SharedBytes>(sedsnet::SharedSlice<uint8_t>::copy_from(bytes));
 }
 
 /// `small_sort::sort` + `Vec::dedup` + optional `retain(|ep| ep != failed)`.
@@ -334,7 +334,7 @@ Result<void> Router::handle_callback_error_from_env(const wire_format::Telemetry
 
     SEDS_TRY_ASSIGN(Packet error_pkt,
                     Packet::make(DataType::TELEMETRY_ERROR, recipients, env.sender.view(), env.timestamp_ms,
-                                 shared_bytes::convert<sedsnet::SharedBytes>(payload)));
+                                 shared_bytes::convert<sedsnet::SharedSlice<uint8_t>>(payload)));
     return emit_internal_tx(RouterTxItem::Broadcast{RouterItem::from_packet(std::move(error_pkt))}, false,
                             called_from_queue);
 }

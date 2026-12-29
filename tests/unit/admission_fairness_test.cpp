@@ -44,7 +44,7 @@ TEST(AdmissionFairness, ProtectedPacketsNeverBecomeBulkVictims) {
     const uint8_t ones[4] = {1, 1, 1, 1};
     auto make = [&](DataType ty) {
         const DataEndpoint eps[1] = {ep};
-        return Packet::make(ty, eps, "SOURCE", 1, SharedBytes::copy_from(ones)).value();
+        return Packet::make(ty, eps, "SOURCE", 1, SharedSlice<uint8_t>::copy_from(ones)).value();
     };
     Packet packet = make(plain);
     EXPECT_TRUE(packet_owner(packet, 0).has_value());
@@ -59,7 +59,7 @@ TEST(AdmissionFairness, ProtectedPacketsNeverBecomeBulkVictims) {
     EXPECT_FALSE(packed_owner(wire_format::pack_packet(rel).span(), 0).has_value());
     const DataEndpoint eps[1] = {ep};
     const uint64_t targets[1] = {42};
-    Packet frozen = Packet::new_with_wire_contract(plain, eps, "SOURCE", 1, 1, SharedBytes::copy_from(ones),
+    Packet frozen = Packet::new_with_wire_contract(plain, eps, "SOURCE", 1, 1, SharedSlice<uint8_t>::copy_from(ones),
                                                    std::nullopt, SharedSlice<uint64_t>::copy_from(targets))
                         .value();
     EXPECT_FALSE(packet_owner(frozen, 0).has_value());

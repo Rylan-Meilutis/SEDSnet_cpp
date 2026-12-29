@@ -19,8 +19,8 @@ namespace sedsnet::side_transport {
 
 /// `frame_with_crc_from_parts`: one allocation holding `parts` back to back,
 /// followed by the little-endian CRC-32 of all of them.
-SharedBytes frame_with_crc_from_parts(std::span<const std::span<const uint8_t>> parts);
-inline SharedBytes frame_with_crc_from_parts(std::initializer_list<std::span<const uint8_t>> parts) {
+SharedSlice<uint8_t> frame_with_crc_from_parts(std::span<const std::span<const uint8_t>> parts);
+inline SharedSlice<uint8_t> frame_with_crc_from_parts(std::initializer_list<std::span<const uint8_t>> parts) {
     return frame_with_crc_from_parts(std::span<const std::span<const uint8_t>>(parts.begin(), parts.size()));
 }
 
@@ -107,7 +107,7 @@ Result<std::tuple<uint32_t, uint8_t, size_t>> template_id_and_gen(std::span<cons
 
 /// `decode_full_frame`: template id, generation, base delta and the
 /// canonical frame with its own CRC32 (the FULL CRC32 is checked here).
-Result<std::tuple<uint32_t, uint8_t, int64_t, SharedBytes>> decode_full_frame(std::span<const uint8_t> bytes);
+Result<std::tuple<uint32_t, uint8_t, int64_t, SharedSlice<uint8_t>>> decode_full_frame(std::span<const uint8_t> bytes);
 
 /// `decode_full_frame_view`: like `decode_full_frame`, with a borrowed view
 /// of the canonical bytes followed by the FULL frame's own CRC32 in place of
@@ -116,7 +116,7 @@ Result<std::tuple<uint32_t, uint8_t, int64_t, std::span<const uint8_t>>> decode_
     std::span<const uint8_t> bytes);
 
 /// `canonical_from_full_view`.
-SharedBytes canonical_from_full_view(std::span<const uint8_t> view);
+SharedSlice<uint8_t> canonical_from_full_view(std::span<const uint8_t> view);
 
 /// `canonical_packet_progress_key`.
 uint64_t canonical_packet_progress_key(uint64_t packet_id, size_t max_frame_bytes);

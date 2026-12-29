@@ -76,7 +76,7 @@ Node node() {
 Packet packet(DataType ty, DataEndpoint ep, uint64_t time, uint8_t value) {
     const DataEndpoint eps[] = {ep};
     return Packet::new_with_nonce(ty, eps, "MANAGED_GENERIC_SOURCE", time, static_cast<uint16_t>(value),
-                                  sedsnet::SharedBytes::from_vector(std::vector<uint8_t>(48, value)))
+                                  sedsnet::SharedSlice<uint8_t>::from_vector(std::vector<uint8_t>(48, value)))
         .value();
 }
 
@@ -236,7 +236,7 @@ TEST(P2pPreparedManaged, RealPendingPacketAndUnknownPackedFenceWholeBatch) {
     TxQueued unknown;
     const uint8_t raw[] = {'u', 'n', 'k', 'n', 'o', 'w', 'n'};
     unknown.item = RouterTxItem(RouterTxItem::Broadcast{RouterItem::from_packed(
-        shared_bytes::convert<SharedBytes>(sedsnet::SharedBytes::copy_from(std::span<const uint8_t>(raw))))});
+        shared_bytes::convert<SharedBytes>(sedsnet::SharedSlice<uint8_t>::copy_from(std::span<const uint8_t>(raw))))});
     unknown.disposable = 0;
     unknown.ignore_local = false;
     unknown.priority = 0;
@@ -343,16 +343,16 @@ TEST(P2pPreparedManaged, OldPayloadRetiredOnlyAfterPreparedOwnerOutsideGuard) {
     auto s = schema();
     auto n = node();
     const Router& r = *n.r;
-    auto payload = sedsnet::SharedBytes::from_vector(std::vector<uint8_t>(4096, 41));
+    auto payload = sedsnet::SharedSlice<uint8_t>::from_vector(std::vector<uint8_t>(4096, 41));
     const DataEndpoint eps[] = {s.ep};
     Packet old = Packet::new_with_nonce(s.types[0], eps, "MANAGED_GENERIC_SOURCE", 1000, 21, payload).value();
     ASSERT_TRUE(r.seed_managed_variable(std::move(old)).is_ok());
     // NOT PORTED: upstream holds an `Arc::downgrade` of the payload and checks
     // the old map owner stays alive while the application guard is held and
-    // is freed once the preparation drops. `sedsnet::SharedBytes` exposes no
+    // is freed once the preparation drops. `sedsnet::SharedSlice<uint8_t>` exposes no
     // weak handle; the ownership hand-off (old map swapped into the
     // preparation) is checked below instead.
-    payload = sedsnet::SharedBytes();
+    payload = sedsnet::SharedSlice<uint8_t>();
     auto p = prepared(r, {packet(s.types[0], s.ep, 1001, 9)});
     std::mutex app_guard;
     {

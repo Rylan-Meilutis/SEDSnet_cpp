@@ -344,7 +344,7 @@ TEST(SidefxLatestCanonicalCatalog, invalid_packed_payload_cannot_displace_a_vali
     raw[0] |= 0x60;
     const uint32_t crc = crc32::crc32(raw);
     for (int i = 0; i < 4; ++i) raw.push_back(static_cast<uint8_t>(crc >> (8 * i)));
-    const RouterItem invalid = packed(sedsnet::SharedBytes::from_vector(raw));
+    const RouterItem invalid = packed(sedsnet::SharedSlice<uint8_t>::from_vector(raw));
     auto st = router->state.lock();
     must(st->push_transmit(queued(side, packet(ty, {ep}, "GS", 1, 1))));
     EXPECT_FALSE(st->latest_data_eligible(invalid, 0));

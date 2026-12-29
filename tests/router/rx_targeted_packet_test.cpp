@@ -27,7 +27,7 @@ TEST(RxTargetedPacket, IdenticalExistingTargetsWithoutInlineShapeRemainUnchanged
     const uint64_t target = Router::sender_hash("unshaped-target");
     auto original = Packet::new_with_wire_contract(
         DataType::named("GPS_DATA"), std::span<const DataEndpoint>(&endpoint, 1), "unshaped-origin", 1000, 9,
-        sedsnet::SharedBytes::copy_from(std::span<const uint8_t>(payload)), std::nullopt,
+        sedsnet::SharedSlice<uint8_t>::copy_from(std::span<const uint8_t>(payload)), std::nullopt,
         SharedSlice<uint64_t>::copy_from(std::span<const uint64_t>(&target, 1)));
     ASSERT_TRUE(original.is_ok());
     EXPECT_FALSE(original->wire_shape().has_value());

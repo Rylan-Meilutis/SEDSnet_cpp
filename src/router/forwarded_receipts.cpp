@@ -286,7 +286,7 @@ Result<bool> Router::register_end_to_end_reliable_tx(const RouterItem& data,
 #endif
     RouterItem retained;
     if (const SharedBytes* bytes = data.as_packed()) {
-        SEDS_TRY_ASSIGN(std::optional<sedsnet::SharedBytes> raw,
+        SEDS_TRY_ASSIGN(std::optional<sedsnet::SharedSlice<uint8_t>> raw,
                         wire_format::payload_encoding_for_retention(bytes->span(), st->memory.max_queue_budget));
         retained = RouterItem::from_packed(raw ? shared_bytes::convert<SharedBytes>(std::move(*raw)) : *bytes);
     } else {

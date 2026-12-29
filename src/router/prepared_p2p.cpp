@@ -61,7 +61,7 @@ Result<RouterItem> Router::prepared_p2p_frame(const AddressBookEntry& local, con
                         DataType::P2P_MESSAGE, SharedSlice<DataEndpoint>::copy_from({DataEndpoint::DISCOVERY}),
                         local.hostname, timestamp, packet::next_packet_nonce_for(timestamp),
                         config::StandardSmallPayload::from_arc(
-                            shared_bytes::convert<sedsnet::SharedBytes>(std::move(outer))),
+                            shared_bytes::convert<sedsnet::SharedSlice<uint8_t>>(std::move(outer))),
                         meta.element, SharedSlice<uint64_t>::copy_from({target})));
     stamp_reliable_origin(packet);
     std::optional<wire_format::ReliableHeader> reliable;
@@ -85,11 +85,11 @@ Result<RouterItem> Router::prepared_p2p_frame(const AddressBookEntry& local, con
     if (require_crypto && !e2e_crypto_supported()) return Err(TelemetryError::BadArg());
     std::optional<wire_format::E2eSealConfig> seal;
     if (require_crypto) seal = wire_format::E2eSealConfig{cfg.e2e_key_id()};
-    SEDS_TRY_ASSIGN(sedsnet::SharedBytes packed,
+    SEDS_TRY_ASSIGN(sedsnet::SharedSlice<uint8_t> packed,
                     wire_format::pack_routed_packet(packet, reliable, meta.element,
                                                     std::span<const uint64_t>(&target, 1), seal));
     SharedBytes bytes = shared_bytes::convert<SharedBytes>(std::move(packed));
-    SEDS_TRY_ASSIGN(std::optional<sedsnet::SharedBytes> raw,
+    SEDS_TRY_ASSIGN(std::optional<sedsnet::SharedSlice<uint8_t>> raw,
                     wire_format::payload_encoding_for_retention(bytes.span(), budget));
     if (raw.has_value()) bytes = shared_bytes::convert<SharedBytes>(std::move(*raw));
     RouterItem item = RouterItem::from_packed(std::move(bytes));

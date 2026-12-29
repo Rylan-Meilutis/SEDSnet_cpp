@@ -486,6 +486,6 @@ inline std::pair<DataType, DataEndpoint> flight_state() {
 }
 
 /// `Arc::<[u8]>::from([b])`.
-inline sedsnet::SharedBytes one_byte(uint8_t b) { return sedsnet::SharedBytes::copy_from({b}); }
+inline sedsnet::SharedSlice<uint8_t> one_byte(uint8_t b) { return sedsnet::SharedSlice<uint8_t>::copy_from({b}); }
 
 }  // namespace sedsnet::test::timesync_step_epoch

@@ -61,7 +61,7 @@ std::pair<DataType, DataEndpoint> schema(const std::string& name) {
 Packet byte_packet(DataType ty, DataEndpoint ep, uint64_t ts, uint8_t value) {
     const uint8_t b = value;
     return Packet::make(ty, std::span<const DataEndpoint>(&ep, 1), "CACHE_WRITER", ts,
-                        SharedBytes::copy_from(std::span<const uint8_t>(&b, 1)))
+                        SharedSlice<uint8_t>::copy_from(std::span<const uint8_t>(&b, 1)))
         .value();
 }
 

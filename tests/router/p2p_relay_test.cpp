@@ -83,7 +83,7 @@ size_t count_packed_frames_of_type(const std::vector<std::vector<uint8_t>>& fram
     return n;
 }
 
-sedsnet::SharedBytes bytes_of(std::initializer_list<uint8_t> b) { return sedsnet::SharedBytes::copy_from(b); }
+sedsnet::SharedSlice<uint8_t> bytes_of(std::initializer_list<uint8_t> b) { return sedsnet::SharedSlice<uint8_t>::copy_from(b); }
 
 RelaySideOptions unreliable_options() {
     RelaySideOptions opts{};
@@ -306,7 +306,7 @@ TEST(P2pRelay, PackedSideChunkingReassemblesForFixedSizeLinks) {
     std::vector<uint8_t> payload(180, 'R');
     const DataEndpoint eps[] = {DataEndpoint::named("SD_CARD")};
     auto pkt = Packet::make(DataType::TELEMETRY_ERROR, eps, "RELAY_CHUNK_SRC", 55,
-                            sedsnet::SharedBytes::from_vector(std::move(payload)));
+                            sedsnet::SharedSlice<uint8_t>::from_vector(std::move(payload)));
     ASSERT_TRUE(pkt.is_ok());
 
     ASSERT_TRUE(relay.rx_from_side(input_side, pkt.value().with_nonce(31)).is_ok());
@@ -677,7 +677,7 @@ TEST(P2pRelay, StandaloneRelayAdvancesWeightedRoutesOncePerPublication) {
     ASSERT_TRUE(relay.set_source_route_mode(ingress, RouteSelectionMode::Weighted).is_ok());
     for (uint64_t timestamp = 1; timestamp <= 4; ++timestamp) {
         auto pkt = Packet::make(ty, eps, "SOURCE", timestamp,
-                                sedsnet::SharedBytes::from_vector(std::vector<uint8_t>(16, 0)));
+                                sedsnet::SharedSlice<uint8_t>::from_vector(std::vector<uint8_t>(16, 0)));
         ASSERT_TRUE(pkt.is_ok());
         ASSERT_TRUE(relay.rx_from_side(ingress, std::move(pkt).value()).is_ok());
     }
@@ -711,7 +711,7 @@ TEST(P2pRelay, StandaloneRelayClockAllowanceIsCommittedOnlyAfterHandoff) {
             }
             const DataEndpoint eps[] = {DataEndpoint::TIME_SYNC};
             auto pkt = Packet::make(DataType::TIME_SYNC_ANNOUNCE, eps, "GS", stamp,
-                                    sedsnet::SharedBytes::from_vector(std::move(payload)));
+                                    sedsnet::SharedSlice<uint8_t>::from_vector(std::move(payload)));
             if (pkt.is_err()) std::abort();
             return std::move(pkt).value();
         };

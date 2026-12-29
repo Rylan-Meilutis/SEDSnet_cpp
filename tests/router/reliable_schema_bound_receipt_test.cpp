@@ -176,7 +176,7 @@ TEST(ReliableSchemaBoundReceipt, InvalidSchemaKeepsOneReservedOwnerAndLaterGoodR
     auto malformed_pkt =
         Packet::make(DataType::DISCOVERY_SCHEMA, discovery_ep, "SCHEMA_A", 1001, bytes_of(junk));
     ASSERT_TRUE(malformed_pkt.is_ok());
-    sedsnet::SharedBytes malformed =
+    sedsnet::SharedSlice<uint8_t> malformed =
         wire_format::pack_packet_with_reliable(malformed_pkt.value(), wire_format::ReliableHeader{0, 1, 0});
     EXPECT_TRUE(recv->rx_packed_from_side(malformed.span(), side).is_err());
     uint64_t token;
@@ -257,7 +257,7 @@ TEST(ReliableSchemaBoundReceipt, ValidMaxSequenceDoesNotBecomeAModeSentinel) {
     auto packet = discovery::build_discovery_schema("SCHEMA_A", 1003);
     ASSERT_TRUE(packet.is_ok());
     uint64_t id = packet.value().packet_id();
-    sedsnet::SharedBytes wire =
+    sedsnet::SharedSlice<uint8_t> wire =
         wire_format::pack_packet_with_reliable(packet.value(), wire_format::ReliableHeader{0, UINT32_MAX, 0});
     ASSERT_TRUE(recv->rx_packed_from_side(wire.span(), side).is_ok());
     ASSERT_TRUE(recv->process_all_queues().is_ok());

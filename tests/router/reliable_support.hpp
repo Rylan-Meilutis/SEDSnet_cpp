@@ -72,19 +72,19 @@ inline size_t count_packed_frames_of_type(const std::vector<std::vector<uint8_t>
 }
 
 /// `Arc<[u8]>` from a byte list.
-inline sedsnet::SharedBytes bytes_of(std::span<const uint8_t> data) { return sedsnet::SharedBytes::copy_from(data); }
+inline sedsnet::SharedSlice<uint8_t> bytes_of(std::span<const uint8_t> data) { return sedsnet::SharedSlice<uint8_t>::copy_from(data); }
 
 /// `Arc<[u8]>` of `n` copies of `value`.
-inline sedsnet::SharedBytes filled(size_t n, uint8_t value) {
+inline sedsnet::SharedSlice<uint8_t> filled(size_t n, uint8_t value) {
     std::vector<uint8_t> v(n, value);
-    return sedsnet::SharedBytes::from_vector(std::move(v));
+    return sedsnet::SharedSlice<uint8_t>::from_vector(std::move(v));
 }
 
 /// The little-endian bytes of a `u64` (`to_le_bytes`).
-inline sedsnet::SharedBytes le_u64(uint64_t value) {
+inline sedsnet::SharedSlice<uint8_t> le_u64(uint64_t value) {
     std::vector<uint8_t> v(8);
     for (size_t i = 0; i < 8; ++i) v[i] = static_cast<uint8_t>(value >> (8 * i));
-    return sedsnet::SharedBytes::from_vector(std::move(v));
+    return sedsnet::SharedSlice<uint8_t>::from_vector(std::move(v));
 }
 
 /// Upstream's `#[cfg(test)] Router::send_reliable_to_side_with_progress`.

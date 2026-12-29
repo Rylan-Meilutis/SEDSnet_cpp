@@ -207,7 +207,7 @@ TEST(RoutingDiscoveryLivenessTransfers, QueueServiceExpiresIncompleteTransfersWi
         assembly.last_seen_ms = 0;
         assembly.total = 2;
         assembly.received_count = 1;
-        assembly.received.push_back(sedsnet::SharedBytes::copy_from(std::span<const uint8_t>(fragment)));
+        assembly.received.push_back(sedsnet::SharedSlice<uint8_t>::copy_from(std::span<const uint8_t>(fragment)));
         assembly.received.push_back(std::nullopt);
         st->side_transport.at(side)->rx_chunks.emplace(7, std::move(assembly));
         // `SideTransportState::refresh_rx_chunk_bytes` (cfg(test) upstream).
@@ -401,12 +401,14 @@ TEST(RoutingDiscoveryLivenessTransfers, ChunkedSchemaResumesAfterTransportBackpr
         for (size_t i = 0; i < payload.size(); ++i) payload[i] = static_cast<uint8_t>(i % 251);
         const DataEndpoint discovery_ep[] = {DataEndpoint::DISCOVERY};
         Packet packet = Packet::make(DataType::DISCOVERY_SCHEMA, discovery_ep, "GB", 100,
-                                     sedsnet::SharedBytes::copy_from(std::span<const uint8_t>(payload)))
+                                     sedsnet::SharedSlice<uint8_t>::copy_from(std::span<const uint8_t>(payload)))
                             .value();
         const auto raw = wire_format::pack_packet(packet);
         const uint8_t gb[] = {'G', 'B'};
         const auto expected = collect_frames(
-            side_transport::SideTransportFrames::split(raw, 128, std::span<const uint8_t>(gb, 2)).value());
+            side_transport::SideTransportFrames::split(shared_bytes::convert<router::SharedBytes>(raw), 128,
+                                                       std::span<const uint8_t>(gb, 2))
+                .value());
         const RouterItem item = packed_input ? RouterItem::from_packed(shared_bytes::convert<router::SharedBytes>(raw))
                                              : RouterItem::from_packet(packet);
         const router::RouterTxHandlerFn handler = node->state.lock()->sides.get()[side]->tx_handler;

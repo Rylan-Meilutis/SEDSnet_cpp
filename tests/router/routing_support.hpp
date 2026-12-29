@@ -126,7 +126,7 @@ inline size_t count_packets_of_type(const std::vector<Packet>& pkts, DataType ty
 
 /// Upstream `canonical_frame_with_payload`: a valid canonical frame carrying
 /// `payload` incompressible bytes derived from `fill`.
-inline sedsnet::SharedBytes canonical_frame_with_payload(size_t payload, uint8_t fill) {
+inline sedsnet::SharedSlice<uint8_t> canonical_frame_with_payload(size_t payload, uint8_t fill) {
     ensure_common_test_schema();
     const DataEndpoint ep = *DataEndpoint::try_named("SD_CARD");
     const std::string name = "TEST_CANONICAL_BYTES_" + std::to_string(payload);
@@ -147,7 +147,7 @@ inline sedsnet::SharedBytes canonical_frame_with_payload(size_t payload, uint8_t
         b = static_cast<uint8_t>(seed);
     }
     auto packet = Packet::make(*ty, std::span<const DataEndpoint>(&ep, 1), "TEST", 1,
-                               sedsnet::SharedBytes::copy_from(std::span<const uint8_t>(bytes)));
+                               sedsnet::SharedSlice<uint8_t>::copy_from(std::span<const uint8_t>(bytes)));
     if (packet.is_err()) std::abort();
     return wire_format::pack_packet(packet.value());
 }

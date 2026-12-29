@@ -147,11 +147,11 @@ private:
 };
 
 /// `Arc::<[u8]>::from(bytes)`.
-inline sedsnet::SharedBytes bytes_of(std::initializer_list<uint8_t> bytes) {
-    return sedsnet::SharedBytes::copy_from(std::span<const uint8_t>(bytes.begin(), bytes.size()));
+inline sedsnet::SharedSlice<uint8_t> bytes_of(std::initializer_list<uint8_t> bytes) {
+    return sedsnet::SharedSlice<uint8_t>::copy_from(std::span<const uint8_t>(bytes.begin(), bytes.size()));
 }
-inline sedsnet::SharedBytes bytes_of(const std::vector<uint8_t>& bytes) {
-    return sedsnet::SharedBytes::copy_from(std::span<const uint8_t>(bytes));
+inline sedsnet::SharedSlice<uint8_t> bytes_of(const std::vector<uint8_t>& bytes) {
+    return sedsnet::SharedSlice<uint8_t>::copy_from(std::span<const uint8_t>(bytes));
 }
 
 /// Upstream `Router::send_reliable_to_side` (`#[cfg(test)]` in

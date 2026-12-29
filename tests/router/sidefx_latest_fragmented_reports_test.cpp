@@ -47,7 +47,7 @@ TEST(SidefxLatestFragmentedReports, startup_optin_fixed_time_late_fragmented_fre
     EXPECT_GT(f.router->state.lock()->latest_turn_credit, 0) << "accepted canonical frames really earned the fresh turn";
     auto [ty, ep] = schema("CAPACITY_STARTUP_LATE_FRAGMENTED_FRESH", ReliableMode::None, 0);
     const Packet original = must(Packet::new_with_nonce(ty, std::span<const DataEndpoint>(&ep, 1), "FC", f.now->load(),
-                                                        7, sedsnet::SharedBytes::from_vector(Bytes(1024, 0x55))));
+                                                        7, sedsnet::SharedSlice<uint8_t>::from_vector(Bytes(1024, 0x55))));
     EXPECT_TRUE(must(f.router->queue_latest_egress(f.side, std::nullopt, RouterItem::from_packet(original))));
     auto receiver = f.receiver("GS");
     const RouterSideId input = receiver->add_side_packed_with_options("finite-radio", ok_handler, f.options);
@@ -88,7 +88,7 @@ TEST(SidefxLatestFragmentedReports, partially_admitted_report_with_three_catalog
     EXPECT_EQ(f.router->state.lock()->latest_turn_credit, 0) << "policy enable does not invent credit";
     auto [ty, ep] = schema("CAPACITY_PARTIAL_THREE_FRESH", ReliableMode::None, 0);
     const Packet original = must(Packet::new_with_nonce(ty, std::span<const DataEndpoint>(&ep, 1), "FC", f.now->load(),
-                                                        7, sedsnet::SharedBytes::from_vector(Bytes(1024, 0x55))));
+                                                        7, sedsnet::SharedSlice<uint8_t>::from_vector(Bytes(1024, 0x55))));
     EXPECT_TRUE(must(f.router->queue_latest_egress(f.side, std::nullopt, RouterItem::from_packet(original))));
     auto receiver = f.receiver("GS");
     const RouterSideId input = receiver->add_side_packed_with_options("finite-radio", ok_handler, f.options);

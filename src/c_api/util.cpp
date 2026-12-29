@@ -54,7 +54,7 @@ std::optional<Packet> view_to_packet(const SedsPacketView& view) {
     // Keep the C view honest
     if (view.data_size != view.payload_len) return std::nullopt;
 
-    auto payload = SharedBytes::copy_from(bytes);
+    auto payload = SharedSlice<uint8_t>::copy_from(bytes);
 
     // A nonzero epoch on a view passed in is stated (a stamp taken in that
     // epoch); 0 leaves it to the router, which fills in its current epoch.

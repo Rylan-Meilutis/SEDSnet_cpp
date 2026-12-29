@@ -22,7 +22,7 @@ size_t remaining(std::span<const uint8_t> payload, size_t cursor) {
 size_t sat_add(size_t a, size_t b) { return a > SIZE_MAX - b ? SIZE_MAX : a + b; }
 size_t sat_mul(size_t a, size_t b) { return (b != 0 && a > SIZE_MAX / b) ? SIZE_MAX : a * b; }
 
-Result<Packet> schema_packet(std::string_view sender, uint64_t timestamp_ms, SharedBytes payload) {
+Result<Packet> schema_packet(std::string_view sender, uint64_t timestamp_ms, SharedSlice<uint8_t> payload) {
     const DataEndpoint eps[] = {DataEndpoint::DISCOVERY};
     return Packet::make(DataType::DISCOVERY_SCHEMA, eps, sender, timestamp_ms, std::move(payload));
 }
@@ -158,7 +158,7 @@ Result<Packet> build_discovery_schema(std::string_view sender, uint64_t timestam
 #if SEDSNET_FEATURE_STD
     return build_discovery_schema_from_owned_snapshot(sender, timestamp_ms, config::export_schema());
 #else
-    SEDS_TRY_ASSIGN(SharedBytes payload, config::encode_embedded_schema_payload());
+    SEDS_TRY_ASSIGN(SharedSlice<uint8_t> payload, config::encode_embedded_schema_payload());
     return schema_packet(sender, timestamp_ms, std::move(payload));
 #endif
 }
@@ -194,7 +194,7 @@ Result<Packet> build_discovery_schema_from_snapshot(std::string_view sender, uin
         push_le<uint32_t>(payload, static_cast<uint32_t>(ty.endpoints.size()));
         for (DataEndpoint ep : ty.endpoints) push_le<uint32_t>(payload, ep.as_u32());
     }
-    return schema_packet(sender, timestamp_ms, SharedBytes::from_vector(std::move(payload)));
+    return schema_packet(sender, timestamp_ms, SharedSlice<uint8_t>::from_vector(std::move(payload)));
 }
 
 Result<Packet> build_discovery_schema_from_owned_snapshot(std::string_view sender, uint64_t timestamp_ms,
@@ -222,7 +222,7 @@ Result<Packet> build_discovery_schema_from_owned_snapshot(std::string_view sende
         push_le<uint32_t>(payload, static_cast<uint32_t>(ty.endpoints.size()));
         for (DataEndpoint ep : ty.endpoints) push_le<uint32_t>(payload, ep.as_u32());
     }
-    return schema_packet(sender, timestamp_ms, SharedBytes::from_vector(std::move(payload)));
+    return schema_packet(sender, timestamp_ms, SharedSlice<uint8_t>::from_vector(std::move(payload)));
 }
 
 Result<OwnedRuntimeSchemaSnapshot> decode_discovery_schema(const Packet& pkt) {

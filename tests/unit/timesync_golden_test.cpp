@@ -171,7 +171,7 @@ void wire_section(std::vector<std::string>& out) {
                                                            {DataType::TIME_SYNC_RESPONSE, "S"}};
         for (auto [ty, name] : types) {
             const DataEndpoint eps[1] = {DataEndpoint::TIME_SYNC};
-            auto p = Packet::make(ty, eps, "W", 1, SharedBytes::copy_from(payload));
+            auto p = Packet::make(ty, eps, "W", 1, SharedSlice<uint8_t>::copy_from(payload));
             std::string line;
             if (p.is_err()) {
                 line = "new=" + err(p.error());

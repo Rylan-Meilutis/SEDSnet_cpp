@@ -135,8 +135,9 @@ Result<SharedBytes> reconstruct_side_compact_frame(const SideHeaderTemplate& tmp
     SEDS_TRY_ASSIGN(auto fields_tuple, compact_fields(tmpl, bytes, off, base));
     auto& [flags, fields, payload_off] = fields_tuple;
     size_t crc_at = bytes.size() - wire_format::CRC32_BYTES;
-    return frame_with_crc_from_parts({std::span<const uint8_t>(&flags, 1), tmpl.header(), fields.as_slice(),
-                                      bytes.subspan(payload_off, crc_at - payload_off)});
+    return shared_bytes::convert<SharedBytes>(
+        frame_with_crc_from_parts({std::span<const uint8_t>(&flags, 1), tmpl.header(), fields.as_slice(),
+                                   bytes.subspan(payload_off, crc_at - payload_off)}));
 }
 
 }  // namespace sedsnet::side_transport

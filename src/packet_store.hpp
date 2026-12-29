@@ -99,7 +99,7 @@ public:
     /// Coalesce parking of shared Arc owners into one arena handle. The address
     /// is a hint only: content is compared so allocator address reuse cannot
     /// alias unrelated payloads.
-    Result<StoredBytes> store_shared(const SharedBytes& bytes);
+    Result<StoredBytes> store_shared(const SharedSlice<uint8_t>& bytes);
     void compact();
     StoreStats stats() const;
 

@@ -27,7 +27,7 @@ using sedsnet::packet::sender_address_u32;
 using sedsnet::test::hex;
 using sedsnet::test::unhex;
 
-std::vector<uint8_t> to_vec(const SharedBytes& b) { return std::vector<uint8_t>(b.begin(), b.end()); }
+std::vector<uint8_t> to_vec(const SharedSlice<uint8_t>& b) { return std::vector<uint8_t>(b.begin(), b.end()); }
 
 void ensure_endpoint_id(uint32_t id, const char* name) {
     if (!DataEndpoint::try_from_u32(id)) {
@@ -84,7 +84,7 @@ TEST(PacketIdentity, EndpointOrderAndDuplicatesDoNotChangeWireReceiptIdentity) {
     for (const auto& selection : {std::vector<DataEndpoint>{endpoints[2], endpoints[0], endpoints[1]},
                                   std::vector<DataEndpoint>{endpoints[1], endpoints[2], endpoints[0], endpoints[1]}}) {
         auto packet = Packet::new_with_nonce(ty, selection, ref.sender(), ref.timestamp(), ref.nonce(),
-                                             SharedBytes::copy_from(ref.payload()));
+                                             SharedSlice<uint8_t>::copy_from(ref.payload()));
         ASSERT_TRUE(packet.is_ok()) << packet.error().to_string();
         auto wire = pack_packet(packet.value());
         EXPECT_EQ(packet.value().packet_id(), ref.packet_id());
@@ -112,7 +112,7 @@ Packet sender_packet(std::string_view sender) {
     register_sender_schema();
     std::vector<DataEndpoint> eps{DataEndpoint(180)};
     auto r = Packet::new_with_nonce(DataType(180), eps, sender, 200, 9,
-                                    SharedBytes::copy_from({1, 2, 3, 4, 5, 6, 7, 8}));
+                                    SharedSlice<uint8_t>::copy_from({1, 2, 3, 4, 5, 6, 7, 8}));
     EXPECT_TRUE(r.is_ok());
     return r.is_ok() ? r.value() : Packet();
 }

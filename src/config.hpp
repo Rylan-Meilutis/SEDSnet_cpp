@@ -216,7 +216,7 @@ Result<bool> remove_data_type_by_name(std::string_view name);
 #if !SEDSNET_FEATURE_STD
 /// `encode_embedded_schema_payload` (embedded only; the schema advertisement
 /// payload, version 3).
-Result<SharedBytes> encode_embedded_schema_payload();
+Result<SharedSlice<uint8_t>> encode_embedded_schema_payload();
 #endif
 
 // -----------------------------------------------------------------------------

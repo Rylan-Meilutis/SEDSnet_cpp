@@ -791,15 +791,15 @@ public:
     wire_format::ReliableOrigin next_reliable_origin() const;
     void stamp_reliable_origin(Packet& pkt) const;
     std::optional<wire_format::ReliableOrigin> logged_origin(DataType ty) const;
-    Result<sedsnet::SharedBytes> stamp_reliable_origin_packed(sedsnet::SharedBytes bytes) const;
+    Result<sedsnet::SharedSlice<uint8_t>> stamp_reliable_origin_packed(sedsnet::SharedSlice<uint8_t> bytes) const;
     Result<void> ensure_application_origin_allowed() const;
     Result<void> tx(Packet pkt) const;
-    Result<void> tx_packed(sedsnet::SharedBytes pkt) const;
+    Result<void> tx_packed(sedsnet::SharedSlice<uint8_t> pkt) const;
     Result<void> tx_queue(Packet pkt) const;
 #if SEDSNET_FEATURE_STD
     Result<void> try_tx_queue(Packet pkt) const;
 #endif
-    Result<void> tx_packed_queue(sedsnet::SharedBytes data) const;
+    Result<void> tx_packed_queue(sedsnet::SharedSlice<uint8_t> data) const;
     template <class T> Result<void> log_dispatch(DataType ty, std::span<const T> data, std::optional<uint64_t> timestamp, bool queued) const;
     template <class T> Result<void> log(DataType ty, std::span<const T> data) const;
     template <class T> Result<void> log_queue(DataType ty, std::span<const T> data) const;

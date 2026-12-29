@@ -36,7 +36,7 @@ Packet data_packet(uint16_t nonce) {
     EXPECT_TRUE(ty.is_ok());
     std::vector<uint8_t> payload(24, 'A');
     auto pkt = Packet::new_with_nonce(ty.value(), endpoints, "HOST", 1'793'000'000'000ULL, nonce,
-                                      SharedBytes::from_vector(std::move(payload)));
+                                      SharedSlice<uint8_t>::from_vector(std::move(payload)));
     EXPECT_TRUE(pkt.is_ok());
     return std::move(pkt).value();
 }

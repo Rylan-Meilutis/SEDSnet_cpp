@@ -419,7 +419,7 @@ TEST(RoutingDiscoveryQueueService, OneBestEffortPublicationAdvancesWeightedRoute
 
 #if SEDSNET_FEATURE_TIMESYNC
 // `crate::router::encode_slice_le(&[1u64, network_ms])` as the payload.
-sedsnet::SharedBytes announce_words(uint64_t network_ms) {
+sedsnet::SharedSlice<uint8_t> announce_words(uint64_t network_ms) {
     const uint64_t words[] = {1, network_ms};
     return router::encode_slice_le<uint64_t>(std::span<const uint64_t>(words));
 }

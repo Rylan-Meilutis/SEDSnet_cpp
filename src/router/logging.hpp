@@ -28,7 +28,7 @@ struct LeBytes {
 
 /// `encode_slice_le` (`pub(crate)`).
 template <class T>
-sedsnet::SharedBytes encode_slice_le(std::span<const T> data);
+sedsnet::SharedSlice<uint8_t> encode_slice_le(std::span<const T> data);
 
 /// `make_error_payload`.
 SharedBytes make_error_payload(std::string_view msg);

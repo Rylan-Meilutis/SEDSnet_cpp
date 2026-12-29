@@ -197,7 +197,7 @@ TEST(RxSchemaBoundReceipt, InvalidSchemaKeepsOneReservedOwnerAndLaterGoodRetrySu
     const uint8_t garbage[3] = {255, 7, 0};
     auto malformed_pkt =
         Packet::make(DataType::DISCOVERY_SCHEMA, std::span<const DataEndpoint>(&discovery_ep, 1), "SCHEMA_A", 1001,
-                     sedsnet::SharedBytes::copy_from(std::span<const uint8_t>(garbage, 3)));
+                     sedsnet::SharedSlice<uint8_t>::copy_from(std::span<const uint8_t>(garbage, 3)));
     ASSERT_TRUE(malformed_pkt.is_ok());
     const auto malformed = wire_format::pack_packet_with_reliable(*malformed_pkt, wire_format::ReliableHeader{0, 1, 0});
     EXPECT_TRUE(r.node->rx_packed_from_side(malformed.span(), r.side).is_err());

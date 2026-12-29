@@ -61,7 +61,7 @@ TEST(DataConversionTypes, DataAsBoolDecodesNonzero) {
     EXPECT_EQ(decoded.value(), std::vector<bool>{true});
 
     // Nonzero bytes decode as true, zero as false.
-    auto raw = Packet::new_with_nonce(bool_ty, eps, "IDT", 1, 0, SharedBytes::copy_from({0, 1}));
+    auto raw = Packet::new_with_nonce(bool_ty, eps, "IDT", 1, 0, SharedSlice<uint8_t>::copy_from({0, 1}));
     ASSERT_TRUE(raw.is_ok());
     EXPECT_EQ(raw.value().data_as_bool().value(), (std::vector<bool>{false, true}));
 }

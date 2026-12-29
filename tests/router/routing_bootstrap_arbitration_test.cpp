@@ -196,7 +196,7 @@ ModelResult model_profile(uint64_t period, bool latest_enabled, uint64_t data_st
                 const auto [ty, ep] = flows[i];
                 std::vector<uint8_t> payload(i == 0 ? 12 : 24, static_cast<uint8_t>(i));
                 Packet packet = Packet::make(ty, std::span<const DataEndpoint>(&ep, 1), "FC", ms,
-                                             sedsnet::SharedBytes::copy_from(std::span<const uint8_t>(payload)))
+                                             sedsnet::SharedSlice<uint8_t>::copy_from(std::span<const uint8_t>(payload)))
                                     .value();
                 if (latest_enabled) {
 #if SEDSNET_FEATURE_LATEST_VALUE_EGRESS
@@ -210,7 +210,7 @@ ModelResult model_profile(uint64_t period, bool latest_enabled, uint64_t data_st
         if (ms % 2000 == 0) {
             const uint8_t one[] = {1};
             Packet packet = Packet::make(command.first, std::span<const DataEndpoint>(&command.second, 1), "GS", ms,
-                                         sedsnet::SharedBytes::copy_from(std::span<const uint8_t>(one, 1)))
+                                         sedsnet::SharedSlice<uint8_t>::copy_from(std::span<const uint8_t>(one, 1)))
                                 .value();
             control_offers.emplace_back(ms, packet.packet_id());
             emit(std::nullopt, std::move(packet));

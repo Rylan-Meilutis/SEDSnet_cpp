@@ -170,7 +170,7 @@ TEST(PacketStore, RandomizedReuseCompactionAndPinningPreserveEveryLivePayload) {
 
 TEST(PacketStore, SharedOwnersUseOneArenaAllocation) {
     auto store = mk(256, 8, 256);
-    std::optional<SharedBytes> original = SharedBytes::from_vector(fill(100, 7));
+    std::optional<SharedSlice<uint8_t>> original = SharedSlice<uint8_t>::from_vector(fill(100, 7));
     std::optional<StoredBytes> a = store->store_shared(*original).value();
     std::optional<StoredBytes> b = store->store_shared(*original).value();
     EXPECT_EQ(store->stats().live_handles, 1u);
@@ -187,7 +187,7 @@ TEST(PacketStore, SharedOwnersUseOneArenaAllocation) {
 
 TEST(PacketStore, ConcurrentSharedParkingCoalescesAtomically) {
     auto store = mk(4096, 16, 4096);
-    SharedBytes source = SharedBytes::from_vector(fill(1000, 5));
+    SharedSlice<uint8_t> source = SharedSlice<uint8_t>::from_vector(fill(1000, 5));
     std::barrier sync(4);
     std::vector<std::optional<StoredBytes>> handles(4);
     std::vector<std::thread> workers;
@@ -221,10 +221,10 @@ TEST(PacketStore, ArenaPressureDoesNotPreventRetainedWorkFromDraining) {
 
 TEST(PacketStore, ReusedSourceAddressCannotAliasDifferentContent) {
     auto store = mk(256, 8, 256);
-    std::optional<SharedBytes> first = SharedBytes::from_vector(fill(80, 1));
+    std::optional<SharedSlice<uint8_t>> first = SharedSlice<uint8_t>::from_vector(fill(80, 1));
     StoredBytes a = store->store_shared(*first).value();
     first.reset();
-    SharedBytes second = SharedBytes::from_vector(fill(80, 2));
+    SharedSlice<uint8_t> second = SharedSlice<uint8_t>::from_vector(fill(80, 2));
     // Model allocator address reuse deterministically.
     store->state().lock()->slots[*a.slot()].source = reinterpret_cast<uintptr_t>(second.data());
     StoredBytes b = store->store_shared(second).value();
@@ -260,11 +260,11 @@ TEST(PacketStore, ArenaAwareEqualityAndOwnership) {
     auto store = mk(256, 8, SIZE_MAX);
     auto a = shared_bytes::SharedBytes::managed(ParkedPayload(put(store, fill(40, 3))));
     auto b = a;  // clone: same slot
-    auto c = shared_bytes::convert<shared_bytes::SharedBytes>(SharedBytes::from_vector(fill(40, 3)));
+    auto c = shared_bytes::convert<shared_bytes::SharedBytes>(SharedSlice<uint8_t>::from_vector(fill(40, 3)));
     EXPECT_TRUE(shared_bytes::same_owner(a, b));
     EXPECT_FALSE(shared_bytes::same_owner(a, c));
     EXPECT_TRUE(shared_bytes::equal_bytes(a, c).value());
-    auto d = shared_bytes::convert<shared_bytes::SharedBytes>(SharedBytes::from_vector(fill(40, 4)));
+    auto d = shared_bytes::convert<shared_bytes::SharedBytes>(SharedSlice<uint8_t>::from_vector(fill(40, 4)));
     EXPECT_FALSE(shared_bytes::equal_bytes(c, d).value());
     EXPECT_EQ(store->stats().pinned_bytes, 0u);
 }
@@ -276,7 +276,7 @@ TEST(PacketStore, QueueParkingKeepsOwnedHeapWhenArenaCannotFit) {
         auto store = mk(capacity, handles, 512);
         std::optional<StoredBytes> held;
         if (hold) held = put(store, fill(128, 9));
-        SharedBytes bytes = SharedBytes::from_vector(fill(80, 7));
+        SharedSlice<uint8_t> bytes = SharedSlice<uint8_t>::from_vector(fill(80, 7));
         const uint8_t* pointer = bytes.data();
         auto payload = SmallPayload<16>::heap_variant(bytes);
         ASSERT_TRUE(payload.park_for_queue_in_store(store));
@@ -297,7 +297,7 @@ TEST(PacketStore, PacketParksInDefaultStoreAndReleasesPin) {
     auto store = mk(4096, 16, 4096);
     set_default_store(store);
     const DataEndpoint eps[1] = {DataEndpoint::TELEMETRY_ERROR};
-    Packet p = Packet::make(DataType::TELEMETRY_ERROR, eps, "PARK", 1, SharedBytes::from_vector(fill(200, 'A'))).value();
+    Packet p = Packet::make(DataType::TELEMETRY_ERROR, eps, "PARK", 1, SharedSlice<uint8_t>::from_vector(fill(200, 'A'))).value();
     const size_t heap_cost = p.queue_byte_cost_saturated();
     ASSERT_TRUE(p.park_for_queue());
     EXPECT_EQ(store->stats().live_bytes, 200u);
@@ -376,7 +376,7 @@ TEST(PacketStoreCodec, CodecRequiresAnExplicitWorkspaceBudget) {
 
 TEST(PacketStoreCodec, ConsumingPacketReleasesOriginalPayloadAndReadsAFieldWithoutACache) {
     auto store = mk(8192, 32, 8192);
-    SharedBytes original = SharedBytes::from_vector(fill(4096, 'A'));
+    SharedSlice<uint8_t> original = SharedSlice<uint8_t>::from_vector(fill(4096, 'A'));
     const DataEndpoint eps[1] = {DataEndpoint::TELEMETRY_ERROR};
     Packet packet = Packet::make(DataType::TELEMETRY_ERROR, eps, "FIELD", 123, original).value();
     auto codec = PacketCodec::make(128, SIZE_MAX).value();
@@ -441,7 +441,7 @@ TEST(PacketStoreCodec, BoundedPacketConversionReleasesOriginalAndHasNoDecodeCach
     auto store = mk(8192, 8, 8192);
     const DataEndpoint eps[1] = {DataEndpoint::TELEMETRY_ERROR};
     Packet packet =
-        Packet::make(DataType::TELEMETRY_ERROR, eps, "BOUNDED", 123, SharedBytes::from_vector(fill(4096, 'A'))).value();
+        Packet::make(DataType::TELEMETRY_ERROR, eps, "BOUNDED", 123, SharedSlice<uint8_t>::from_vector(fill(4096, 'A'))).value();
     std::optional<packet::StoredPacket> stored = std::move(packet).into_stored_bounded(store, codec).value();
     size_t occupied = store->stats().live_bytes;
     EXPECT_TRUE(stored->payload_is_compressed());

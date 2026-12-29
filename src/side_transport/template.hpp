@@ -25,7 +25,7 @@ struct SideHeaderTemplate {
     uint8_t base_flags = 0;
     /// The canonical static header after the flags byte: type, source,
     /// epoch, endpoints and contract (`Arc<[u8]>`, shared by clones).
-    SharedBytes header_;
+    SharedSlice<uint8_t> header_;
 
     std::span<const uint8_t> header() const { return header_.span(); }
 
@@ -58,7 +58,7 @@ struct SideHeaderTemplateView {
 
     /// `into_owned`.
     SideHeaderTemplate into_owned() const {
-        return SideHeaderTemplate{hash, base_flags, SharedBytes::copy_from(header)};
+        return SideHeaderTemplate{hash, base_flags, SharedSlice<uint8_t>::copy_from(header)};
     }
 };
 

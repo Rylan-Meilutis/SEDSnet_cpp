@@ -197,8 +197,8 @@ Test-only upstream files get no .cpp: `router/hop_timeout_causal_tests.rs`,
 | Rust | C++ |
 | --- | --- |
 | `RouterSideId` | `size_t` (router/common.hpp) |
-| `crate::SharedBytes` | `router::SharedBytes` = `shared_bytes::SharedBytes` (arena-aware under `compact-packet-store`) |
-| `Arc<[u8]>` | `sedsnet::SharedBytes` (written fully qualified inside the router) |
+| `crate::SharedBytes` | `SharedBytes` (`router::SharedBytes` = `sedsnet::SharedBytes`, arena-aware under `compact-packet-store`) |
+| `Arc<[u8]>` | `sedsnet::SharedSlice<uint8_t>` (written fully qualified inside the router) |
 | `Arc<str>` | `SharedStr`; `Arc<[T]>` -> `SharedSlice<T>` |
 | `OrdMap`, `RouterMap`, `OrdSet` | `std::map`, `std::set` (also on embedded, where upstream uses a sorted-Vec `SmallMap`: same order) |
 | `VecDeque<T>` | `sedsnet::VecDeque<T>` (vec_deque.hpp, fallible reserve, same as the queues) |

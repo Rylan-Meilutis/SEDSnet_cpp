@@ -17,10 +17,10 @@ constexpr uint32_t UTC_REPORT_OFFSET_BITS = 41;
 constexpr uint64_t V2_TIME_MASK = (1ULL << 56) - 1;
 
 /// `router::encode_slice_le` for `u64` words.
-SharedBytes encode_u64_words_le(std::span<const uint64_t> words) {
+SharedSlice<uint8_t> encode_u64_words_le(std::span<const uint64_t> words) {
     std::vector<uint8_t> buf(words.size() * 8);
     for (size_t i = 0; i < words.size(); ++i) write_le<uint64_t>(words[i], buf.data() + i * 8);
-    return SharedBytes::from_vector(std::move(buf));
+    return SharedSlice<uint8_t>::from_vector(std::move(buf));
 }
 
 Result<std::vector<uint64_t>> decode_u64_payload(const Packet& pkt, DataType expected_ty, size_t expected_words) {
@@ -100,7 +100,7 @@ Result<Packet> build_timesync_announce(uint64_t priority, uint64_t time_ms) {
 
 Result<Packet> build_timesync_announce_with_sender(std::string_view sender, uint64_t priority, uint64_t time_ms) {
     const uint64_t words[2] = {priority, time_ms};
-    SharedBytes payload = encode_u64_words_le(words);
+    SharedSlice<uint8_t> payload = encode_u64_words_le(words);
     const DataEndpoint endpoints[1] = {DataEndpoint::TIME_SYNC};
     return Packet::make(DataType::TIME_SYNC_ANNOUNCE, endpoints, sender, time_ms, std::move(payload));
 }

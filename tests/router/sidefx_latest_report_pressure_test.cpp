@@ -36,7 +36,7 @@ TEST(SidefxLatestReportPressure, partially_admitted_large_report_finishes_before
     const Packet schema_packet = unpack(captured_local_gs());
     auto [ty, ep] = schema("LATEST_LARGE_MARKED_OWNER", ReliableMode::None, 0);
     const Packet original = must(Packet::new_with_nonce(ty, std::span<const DataEndpoint>(&ep, 1), "FC", 0, 7,
-                                                        sedsnet::SharedBytes::from_vector(Bytes(1024, 0x55))));
+                                                        sedsnet::SharedSlice<uint8_t>::from_vector(Bytes(1024, 0x55))));
     must(router->emit_internal_tx(RouterTxItem::ToSide{std::nullopt, side, RouterItem::from_packet(schema_packet)},
                                   true, true));
     must(router->queue_latest_egress(side, std::nullopt, RouterItem::from_packet(original)));
@@ -241,7 +241,7 @@ TEST(SidefxLatestReportPressure, late_fragmented_fresh_report_survives_four_exis
     EXPECT_EQ(f.router->state.lock()->latest_turn_credit, 0) << "policy enable does not invent credit";
     auto [ty, ep] = schema("CAPACITY_LATE_FRAGMENTED_FRESH", ReliableMode::None, 0);
     const Packet original = must(Packet::new_with_nonce(ty, std::span<const DataEndpoint>(&ep, 1), "FC", f.now->load(),
-                                                        7, sedsnet::SharedBytes::from_vector(Bytes(1024, 0x55))));
+                                                        7, sedsnet::SharedSlice<uint8_t>::from_vector(Bytes(1024, 0x55))));
     EXPECT_TRUE(must(f.router->queue_latest_egress(f.side, std::nullopt, RouterItem::from_packet(original))));
     auto receiver = f.receiver("GS");
     const RouterSideId input = receiver->add_side_packed_with_options("finite-radio", ok_handler, f.options);

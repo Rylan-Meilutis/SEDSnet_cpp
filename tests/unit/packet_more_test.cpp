@@ -87,12 +87,12 @@ TEST(PacketMore, PacketValidateRejectsEmptyEndpointsAndSizeMismatch) {
     test::ensure_common_test_schema();
     DataType ty = DataType::named("GPS_DATA");
     size_t need = concrete_len_for_test(ty);
-    auto r = Packet::make(ty, {}, "x", 0, SharedBytes::from_vector(std::vector<uint8_t>(need, 0)));
+    auto r = Packet::make(ty, {}, "x", 0, SharedSlice<uint8_t>::from_vector(std::vector<uint8_t>(need, 0)));
     ASSERT_TRUE(r.is_err());
     EXPECT_TRUE(r.error().is(TelemetryError::Kind::EmptyEndpoints)) << r.error().to_string();
 
     std::vector<DataEndpoint> eps{DataEndpoint::named("SD_CARD")};
-    r = Packet::make(ty, eps, "x", 0, SharedBytes::from_vector(std::vector<uint8_t>(need + 1, 0)));
+    r = Packet::make(ty, eps, "x", 0, SharedSlice<uint8_t>::from_vector(std::vector<uint8_t>(need + 1, 0)));
     ASSERT_TRUE(r.is_err());
     EXPECT_TRUE(r.error().is(TelemetryError::Kind::SizeMismatch)) << r.error().to_string();
 }
@@ -198,7 +198,7 @@ TEST(PacketMore, CompactReliableAckAndOwnedRewriteRoundtrip) {
     auto rewritten = wf::rewrite_reliable_header_owned(fixed, 0, 4, 0);
     ASSERT_TRUE(rewritten.is_ok());
     ASSERT_TRUE(rewritten.value().has_value()) << "reliable header present";
-    const SharedBytes& rw = *rewritten.value();
+    const SharedSlice<uint8_t>& rw = *rewritten.value();
     EXPECT_LT(rw.size(), fixed.size());
     auto info = wf::peek_frame_info(rw);
     ASSERT_TRUE(info.is_ok());

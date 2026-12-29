@@ -135,7 +135,7 @@ struct Fixture {
         const uint64_t now = clock->fetch_add(1) + 1;
         const uint8_t payload[] = {value};
         return Packet::make(ty, std::span<const DataEndpoint>(&ep, 1), nodes[0]->sender_arc().view(), now,
-                            sedsnet::SharedBytes::copy_from(std::span<const uint8_t>(payload, 1)))
+                            sedsnet::SharedSlice<uint8_t>::copy_from(std::span<const uint8_t>(payload, 1)))
             .value()
             .with_nonce(nonce);
     }

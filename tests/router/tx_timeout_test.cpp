@@ -184,7 +184,7 @@ TEST(TxTimeout, ProcessAllQueuesTimeoutDoesNotStarveRxAfterSlowTx) {
     const DataEndpoint radio[] = {DataEndpoint::named("RADIO")};
     auto discovery_pkt = discovery::build_discovery_announce("REMOTE_NODE", 0, radio);
     ASSERT_TRUE(discovery_pkt.is_ok());
-    const sedsnet::SharedBytes discovery_bytes = wire_format::pack_packet(discovery_pkt.value());
+    const sedsnet::SharedSlice<uint8_t> discovery_bytes = wire_format::pack_packet(discovery_pkt.value());
     ASSERT_TRUE(router->rx_packed_queue_from_side(discovery_bytes.span(), side_remote).is_ok());
 
     ASSERT_TRUE(router->process_all_queues_with_timeout(2).is_ok());

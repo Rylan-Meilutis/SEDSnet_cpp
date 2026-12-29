@@ -94,10 +94,10 @@ TEST(RxIsrQueue, PushIsPrioritizedAndClearEmpties) {
     const uint8_t low_bytes[3] = {1, 2, 3};
     const uint8_t high_bytes[3] = {4, 5, 6};
     RouterRxItem low{std::nullopt, RouterItem::from_packed(shared_bytes::convert<SharedBytes>(
-                                       sedsnet::SharedBytes::copy_from(std::span<const uint8_t>(low_bytes, 3)))),
+                                       sedsnet::SharedSlice<uint8_t>::copy_from(std::span<const uint8_t>(low_bytes, 3)))),
                      1};
     RouterRxItem high{std::nullopt, RouterItem::from_packed(shared_bytes::convert<SharedBytes>(
-                                        sedsnet::SharedBytes::copy_from(std::span<const uint8_t>(high_bytes, 3)))),
+                                        sedsnet::SharedSlice<uint8_t>::copy_from(std::span<const uint8_t>(high_bytes, 3)))),
                       200};
     ASSERT_TRUE(queue.push_back_prioritized(low).is_ok());
     ASSERT_TRUE(queue.push_back_prioritized(high).is_ok());

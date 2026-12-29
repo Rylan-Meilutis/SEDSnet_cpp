@@ -83,10 +83,10 @@ void peers(const Router& n, RouterSideId s) {
     n.clear_queues();
 }
 
-sedsnet::SharedBytes u32_payload(uint32_t value) {
+sedsnet::SharedSlice<uint8_t> u32_payload(uint32_t value) {
     const uint8_t le[4] = {static_cast<uint8_t>(value), static_cast<uint8_t>(value >> 8),
                            static_cast<uint8_t>(value >> 16), static_cast<uint8_t>(value >> 24)};
-    return sedsnet::SharedBytes::copy_from(std::span<const uint8_t>(le, 4));
+    return sedsnet::SharedSlice<uint8_t>::copy_from(std::span<const uint8_t>(le, 4));
 }
 
 struct Writer {
@@ -292,7 +292,7 @@ TEST(RxNetworkControlReceipt, MalformedSelfGetAndSchemaNeverReceiveBoundReceipts
     const uint8_t garbage[3] = {255, 7, 0};
     for (DataType ty : {DataType::MANAGED_VARIABLE_REQUEST, DataType::DISCOVERY_SCHEMA}) {
         auto packet = Packet::make(ty, std::span<const DataEndpoint>(&discovery_ep, 1), "SELF_INVALID_WRITER", 1002,
-                                   sedsnet::SharedBytes::copy_from(std::span<const uint8_t>(garbage, 3)));
+                                   sedsnet::SharedSlice<uint8_t>::copy_from(std::span<const uint8_t>(garbage, 3)));
         ASSERT_TRUE(packet.is_ok());
         const uint64_t id = packet->packet_id();
         const auto bytes = wire_format::pack_packet_with_reliable(*packet, wire_format::ReliableHeader{0, 1, 0});

@@ -19,7 +19,7 @@ DataType pick_any_type() {
 }
 
 /// A zeroed payload of valid length for the given type.
-sedsnet::SharedBytes payload_for(DataType ty) { return bytes_of(std::vector<uint8_t>(test_payload_len_for(ty), 0)); }
+sedsnet::SharedSlice<uint8_t> payload_for(DataType ty) { return bytes_of(std::vector<uint8_t>(test_payload_len_for(ty), 0)); }
 
 std::string debug_error(const TelemetryError& e) {
     std::string out;

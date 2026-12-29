@@ -84,7 +84,7 @@ TEST(CrossBindingVectors, PlaintextFramesRoundTripByteForByte) {
         // Rebuild from the inputs alone.
         DataEndpoint eps[] = {DataEndpoint::named("XB_SINK")};
         auto rebuilt = Packet::new_with_nonce(DataType::named("XB_PLAIN"), eps, "XB_TX", std::stoull(row[3]), 0,
-                                              SharedBytes::from_vector(test::unhex(row[4])));
+                                              SharedSlice<uint8_t>::from_vector(test::unhex(row[4])));
         ASSERT_TRUE(rebuilt.is_ok());
         rebuilt.value().set_reliable_origin(packet->reliable_origin());
         EXPECT_EQ(test::hex(wire_format::pack_packet(rebuilt.value()).span()), row[5]);
@@ -114,7 +114,7 @@ TEST(CrossBindingVectors, SealedFramesMatchWithRegisteredKeys) {
         EXPECT_EQ(packet->timestamp(), std::stoull(row[3]));
         DataEndpoint eps[] = {DataEndpoint::named("XB_SINK")};
         auto rebuilt = Packet::new_with_nonce(DataType::named("XB_SECRET"), eps, "XB_TX", std::stoull(row[3]), 0,
-                                              SharedBytes::from_vector(test::unhex(row[4])));
+                                              SharedSlice<uint8_t>::from_vector(test::unhex(row[4])));
         ASSERT_TRUE(rebuilt.is_ok());
         rebuilt.value().set_reliable_origin(packet->reliable_origin());
         auto sealed = wire_format::pack_routed_packet(

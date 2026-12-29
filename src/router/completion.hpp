@@ -73,7 +73,7 @@ struct RetryTrackerLimits {
 struct History {
     uint64_t parent = 0;
     uint64_t birth = 0;
-    sedsnet::SharedBytes bytes;
+    sedsnet::SharedSlice<uint8_t> bytes;
 };
 
 inline constexpr uint8_t ADMITTED = 1;
@@ -84,7 +84,7 @@ inline constexpr uint8_t DISCARDED = 16;
 
 /// `Write`: one logical transport write.
 struct Write {
-    sedsnet::SharedBytes bytes;
+    sedsnet::SharedSlice<uint8_t> bytes;
     uint64_t fence = 0;
     uint64_t parent = 0;
     uint64_t birth = 0;
