@@ -191,10 +191,11 @@ list(REMOVE_DUPLICATES _SEDSNET_FEATURES)
 # ------------------------------------------------------------------
 # Library
 # ------------------------------------------------------------------
-# zstd: upstream builds zstd (zstd-sys, zstd 1.5.x-1.6.0) into its static
-# library, so the port builds the vendored 1.5.7 into libsedsnet.a the same way. A system zstd
-# can be used instead with SEDSNET_SYSTEM_ZSTD=ON.
-option(SEDSNET_SYSTEM_ZSTD "Link a system zstd instead of the vendored zstd 1.5.7" OFF)
+# zstd: upstream builds zstd from source (zstd-sys 2.2, zstd 1.6.0) into its
+# static library, so the port builds the same vendored release into
+# libsedsnet.a with the same flags. A system zstd can be used instead with
+# SEDSNET_SYSTEM_ZSTD=ON.
+option(SEDSNET_SYSTEM_ZSTD "Link a system zstd instead of the vendored zstd 1.6.0" OFF)
 set(_SEDSNET_ZSTD_LINK "")
 set(_SEDSNET_ZSTD_OBJECTS "")
 if(SEDSNET_SYSTEM_ZSTD)
@@ -223,6 +224,23 @@ else()
   target_compile_definitions(sedsnet_zstd PRIVATE
     ZSTD_LEGACY_SUPPORT=0 ZSTD_DISABLE_ASM=1)
   set_target_properties(sedsnet_zstd PROPERTIES POSITION_INDEPENDENT_CODE ${_SEDSNET_PIC} C_VISIBILITY_PRESET hidden)
+  # zstd-sys 2.2 `stack_probe_flags`: probe large stack frames so they cannot
+  # step over a thread's guard page. Not on Windows (always probed), Apple
+  # or wasm; GCC on aarch64 also gets the 4 KiB guard size. Each flag is used
+  # only if the compiler accepts it, and the second only with the first.
+  if(NOT WIN32 AND NOT APPLE AND NOT EMSCRIPTEN AND NOT MSVC)
+    include(CheckCCompilerFlag)
+    check_c_compiler_flag(-fstack-clash-protection SEDSNET_HAVE_STACK_CLASH_PROTECTION)
+    if(SEDSNET_HAVE_STACK_CLASH_PROTECTION)
+      target_compile_options(sedsnet_zstd PRIVATE -fstack-clash-protection)
+      if(CMAKE_C_COMPILER_ID STREQUAL "GNU" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
+        check_c_compiler_flag(--param=stack-clash-protection-guard-size=12 SEDSNET_HAVE_STACK_CLASH_GUARD_SIZE)
+        if(SEDSNET_HAVE_STACK_CLASH_GUARD_SIZE)
+          target_compile_options(sedsnet_zstd PRIVATE --param=stack-clash-protection-guard-size=12)
+        endif()
+      endif()
+    endif()
+  endif()
   if(SEDSNET_FORCE_RELEASE AND NOT MSVC)
     target_compile_options(sedsnet_zstd PRIVATE -O2)
   endif()

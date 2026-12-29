@@ -97,8 +97,8 @@ What a bare-metal build does by default (none of it changes behaviour):
   paths and a 1 KiB decoder literal buffer (`SEDSNET_EMBEDDED_CFLAGS_AUTO=0`
   turns this off). Frames are unchanged; the decoder context, and so what
   `seds_zstd_workspace_sizes` reports, shrinks as it does upstream (exact
-  sizes follow the zstd release: upstream resolves zstd-sys at build time,
-  currently zstd 1.6.0, the port vendors 1.5.7). With `SEDSNET_EMBEDDED_LTO`
+  sizes follow the zstd release; the port vendors zstd 1.6.0, the release
+  upstream's zstd-sys 2.2 builds). With `SEDSNET_EMBEDDED_LTO`
   zstd is compiled to GCC IR too and goes through the same prelink, so its
   symbols are local to the library (no clash with a firmware's own zstd)
   and its per-file copies of constant tables are merged.
@@ -144,23 +144,26 @@ what each library pulls in. Flash is text + data, in bytes.
 
 | Configuration | C++ text | C++ data | C++ bss | Rust text | Rust data | Rust bss | C++ flash / Rust flash | C++ RAM / Rust RAM |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| default (`embedded`) | 360978 | 136 | 1076 | 362214 | 180 | 1088 | 0.996 | 0.956 |
-| fec-xor (+ `SEDSNET_FEC_XOR`) | 369882 | 136 | 1076 | 370382 | 180 | 1088 | 0.999 | 0.956 |
-| board (+ `FEC_XOR`, `COMPACT_BUNDLE`) | 374666 | 136 | 1084 | 374878 | 180 | 1096 | 0.999 | 0.956 |
-| batch (+ `COMPACT_BUNDLE`, `BATCH_DELTA`) | 376882 | 276 | 1088 | 377542 | 320 | 1100 | 0.998 | 0.961 |
-| zstd-workspace (+ `ZSTD_WORKSPACE`) | 370362 | 140 | 1108 | 368246 | 188 | 1100 | 1.006 | 0.969 |
-| zstd-workspace-lean (+ `ZSTD_WORKSPACE`, `ZSTD_LEAN`) | 362498 | 140 | 1108 | 359458 | 188 | 1100 | 1.008 | 0.969 |
+| default (`embedded`) | 362650 | 136 | 1076 | 362214 | 180 | 1088 | 1.001 | 0.956 |
+| fec-xor (+ `SEDSNET_FEC_XOR`) | 371578 | 136 | 1076 | 370382 | 180 | 1088 | 1.003 | 0.956 |
+| board (+ `FEC_XOR`, `COMPACT_BUNDLE`) | 376346 | 136 | 1084 | 374878 | 180 | 1096 | 1.004 | 0.956 |
+| batch (+ `COMPACT_BUNDLE`, `BATCH_DELTA`) | 378554 | 276 | 1088 | 377542 | 320 | 1100 | 1.003 | 0.961 |
+| zstd-workspace (+ `ZSTD_WORKSPACE`) | 371130 | 140 | 1108 | 368246 | 188 | 1100 | 1.008 | 0.969 |
+| zstd-workspace-lean (+ `ZSTD_WORKSPACE`, `ZSTD_LEAN`) | 362894 | 140 | 1108 | 359458 | 188 | 1100 | 1.009 | 0.969 |
 
 Flash is text + data and RAM is static RAM (data + bss). Measured with
 arm-none-eabi-gcc 13.3.1 (STM32CubeCLT 1.20.0) and rustc 1.99.1
-on upstream 6b8f12a (zstd-sys 2.2.1, zstd 1.6.0 upstream; the port
-vendors zstd 1.5.7).
+on upstream 6b8f12a. Both libraries build zstd 1.6.0 with the same flags
+(upstream through zstd-sys 2.2.1, the port from its vendored copy).
 
 Where zstd is only linked for packet compression the C++ library uses
-0.25 to 1.3 KB less flash than upstream's. With the zstd workspace it uses
-2.1 to 3.0 KB more, because zstd 1.5.7's static-context path costs about
-3 KB more than upstream's 1.6.0. Static RAM is 40 to 56 bytes less in every
-configuration. Feature gates remove their code as upstream's do; each option
+0.4 to 1.4 KB (0.1 to 0.4 %) more flash than upstream's, and with the zstd
+workspace 2.8 to 3.4 KB (0.8 to 0.9 %) more. Static RAM is 40 to 56 bytes
+less in every configuration. Moving to upstream's zstd cost the port about
+1.7 KB in the default configuration: 0.65 KB for zstd 1.6.0 over 1.5.7 and
+1 KB for `-fstack-clash-protection`, which zstd-sys 2.2 adds on every target
+but Apple, Windows and wasm, bare-metal ARM included, so upstream's
+firmware carries the same probes. Feature gates remove their code as upstream's do; each option
 adds about the same number of bytes in both builds. Both firmwares leave
 `printf`-family code out (`--gc-sections` drops the one `snprintf` user,
 packet text formatting, when the firmware does not call it).
@@ -185,6 +188,7 @@ wire output:
 | single 1 KiB CRC-32 table | 353,442 |
 | merge of the test-parity work (allocation fixes in the library) | 353,714 |
 | 8 KiB slicing-by-8 CRC-32 table restored for throughput | 360,978 |
+| zstd 1.6.0 and zstd-sys 2.2's stack-probe flag, as upstream builds zstd | 362,650 |
 
 Static RAM was 2112 bytes (data + bss) against upstream's 1280: the
 built-in type table (836 bytes) had a dynamic initialiser and lived in

@@ -10,9 +10,10 @@
 // builders); decode-side tests mutate the golden bytes, so encoder
 // differences (zstd) cannot mask decoder differences.
 //
-// zstd: upstream links zstd 1.5.7, this port the system libzstd, so
-// zstd-coded batches may differ byte for byte. Those are checked for decode
-// equality both ways; the number of byte-identical zstd batches is printed.
+// zstd: the golden zstd-coded batches come from an upstream build whose
+// zstd release may differ from the one linked here, so they may differ byte
+// for byte. Those are checked for decode equality both ways; the number of
+// byte-identical zstd batches is printed.
 #include <gtest/gtest.h>
 
 #include <cstdio>
@@ -550,7 +551,7 @@ TEST(SideBundleGolden, BatchesMatchUpstream) {
         }
     }
 #if SEDSNET_FEATURE_BATCH_ZSTD
-    std::printf("[ zstd ] %zu of %zu zstd-coded batches byte-identical to upstream (zstd 1.5.7)\n", zstd_same,
+    std::printf("[ zstd ] %zu of %zu zstd-coded batches byte-identical to upstream\n", zstd_same,
                 zstd_total);
 #endif
     auto refs = test::spans(frames);
