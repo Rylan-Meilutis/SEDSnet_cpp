@@ -451,6 +451,9 @@ std::vector<std::string> run_script() {
 
 TEST(SchemaRegistryScript, MatchesUpstreamTranscriptInFreshProcess) {
     if (sizeof(void*) != 8) GTEST_SKIP() << "byte costs are pinned for 64-bit targets";
+#if !SEDSNET_FEATURE_STD && defined(SEDSNET_EMBEDDED_SCHEMA_HEADER)
+    GTEST_SKIP() << "the embedded transcript was recorded with an empty flash catalog";
+#endif
     GTEST_FLAG_SET(death_test_style, "threadsafe");
     EXPECT_EXIT(
         {

@@ -62,6 +62,32 @@ take the board hooks upstream's embedded build takes (`telemetryMalloc`,
 `scripts/check_embedded.sh` cross-builds, link-checks and size-compares them
 against upstream's Rust staticlib. See `docs/EMBEDDED.md`.
 
+### Embedded schema catalog
+
+Embedded builds have no runtime JSON seeding; as with upstream's build.rs,
+the application schema is compiled into a flash catalog at build time.
+`scripts/gen_embedded_schema.py` (Python 3, standard library only) is a port
+of build.rs `generate_embedded_schema`: the same id resolution, ordering,
+metadata (descriptions are dropped; `broadcast_mode: "Never"` means
+link-local) and the same validation failures, which stop the build.
+`cmake/EmbeddedSchema.cmake` picks the schema, first match wins:
+
+1. `SEDSNET_EMBEDDED_SCHEMA_PATH` (CMake cache variable, else the environment
+   variable of that name, read at configure time, as build.rs reads it);
+2. `SEDSNET_SCHEMA_PATH`. This is a port convenience: upstream's CMake passes
+   that variable only to the hosted runtime seeding, and its embedded catalog
+   ignores it;
+3. `telemetry_config.json` in the root of this tree, as upstream reads it
+   from its crate root (firmware projects drop theirs there; it is
+   gitignored);
+4. otherwise the catalog is empty (upstream's behaviour without a file).
+
+The header is generated in the build tree, and editing the JSON or the
+script regenerates it. Hosted builds are unaffected: they keep runtime
+seeding through `SEDSNET_SCHEMA_PATH` / `SEDSNET_IPC_SCHEMA_PATH`.
+`tests/c-schema-dump/` checks the result against upstream's embedded library
+byte for byte.
+
 ## Use from CMake
 
 ```cmake

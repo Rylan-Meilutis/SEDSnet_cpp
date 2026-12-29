@@ -77,6 +77,9 @@ copying host memory, so big-endian hosts produce the same bytes.
 - Acceptance: upstream's own C programs in `c-system-test/` and
   `c-example-code/` (copied unmodified) must build and pass against this
   library, and `tests/interop/` runs live Rust <-> C++ peers.
+- Build-time generators: upstream's build.rs embedded catalog is
+  `scripts/gen_embedded_schema.py` (wired by `cmake/EmbeddedSchema.cmake`);
+  keep it in step with build.rs and check it with `tests/c-schema-dump/`.
 
 ## Building
 

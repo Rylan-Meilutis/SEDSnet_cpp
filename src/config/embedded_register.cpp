@@ -1,13 +1,16 @@
 // Port of src/config/embedded_register.rs: no_std registration entry points
 // and the compiled built-in catalog.
 //
-// TODO(embedded catalog): upstream's build.rs generates
+// Embedded catalog: upstream's build.rs generates
 // `EMBEDDED_SCHEMA_ENDPOINTS` / `EMBEDDED_SCHEMA_TYPES` from
-// telemetry_config.json (or SEDSNET_EMBEDDED_SCHEMA_PATH). The C++ build has
-// no generator yet: define SEDSNET_EMBEDDED_SCHEMA_HEADER to a header that
-// defines `kEmbeddedSchemaEndpoints` / `kEmbeddedSchemaTypes` (sorted by id,
-// in namespace sedsnet::config::embedded), otherwise the flash catalog is
-// empty (upstream's behaviour without a telemetry_config.json).
+// telemetry_config.json (or SEDSNET_EMBEDDED_SCHEMA_PATH). Here
+// scripts/gen_embedded_schema.py writes the same tables as
+// `kEmbeddedSchemaEndpoints` / `kEmbeddedSchemaTypes` (sorted by id), and
+// cmake/EmbeddedSchema.cmake points SEDSNET_EMBEDDED_SCHEMA_HEADER at the
+// generated header, which is included below inside namespace
+// sedsnet::config::embedded. Without a schema the macro is undefined and the
+// flash catalog is empty (upstream's behaviour without a
+// telemetry_config.json).
 #include "config/embedded_store.hpp"
 
 #if !SEDSNET_FEATURE_STD

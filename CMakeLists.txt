@@ -518,3 +518,5 @@ if(SEDSNET_ENABLE_RUST_INTEROP)
   enable_testing()
   add_subdirectory(tests/interop)
 endif()
+
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbeddedSchema.cmake")
