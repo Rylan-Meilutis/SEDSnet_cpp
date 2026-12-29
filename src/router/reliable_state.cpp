@@ -3,6 +3,7 @@
 #include <new>
 
 #include "router.hpp"
+#include "router/test_hooks.hpp"
 
 namespace sedsnet::router {
 
@@ -16,6 +17,9 @@ Result<std::unique_ptr<EndToEndReliableSent>> EndToEndReliableSent::try_box(EndT
 }
 
 Result<void> ReliableLocalAdmissionGuard::check_locked(const RouterInner& state) const {
+#if SEDSNET_TEST_HOOKS && SEDSNET_FEATURE_STD
+    LOCAL_ADMISSION_CHECKS += 1;
+#endif
     auto it = state.reliable_return_routes.find(packet_id);
     if (it != state.reliable_return_routes.end() && it->second.local_admission_token == token &&
         !it->second.admission_cancelled) {

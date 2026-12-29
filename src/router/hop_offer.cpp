@@ -1,6 +1,7 @@
 // Port of src/router/hop_offer.rs: hop ownership, first-hop offers and
 // packed side frame offers.
 #include "router.hpp"
+#include "router/test_hooks.hpp"
 
 #include <bit>
 #include <climits>
@@ -127,6 +128,10 @@ Result<void> Router::send_reliable_to_admitted_side_impl(const SideTxAdmission& 
                                           auto st = state.lock();
                                           return !side_has_multiple_announcers_locked(*st, side, clock->now_ms());
                                       }();
+
+#if SEDSNET_TEST_HOOKS && SEDSNET_FEATURE_STD
+    managed_order_side_gate_causal::observe(*this, "hop_decision");
+#endif
 
     if (!packed_handler(handler)) {
         return call_side_tx_handler_admitted_with_service(admission, handler, data, relayed, admitted, service);
