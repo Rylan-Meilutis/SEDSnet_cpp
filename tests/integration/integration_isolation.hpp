@@ -12,8 +12,15 @@
 
 namespace sedsnet::integration_test {
 
+/// Set SEDSNET_TEST_NO_ISOLATION=1 to run the body in-process instead, for
+/// debugging: a death test reports only the child's exit status, not its
+/// assertion messages.
 template <class Body>
 void run_isolated(Body body) {
+    if (std::getenv("SEDSNET_TEST_NO_ISOLATION") != nullptr) {
+        body();
+        return;
+    }
     GTEST_FLAG_SET(death_test_style, "threadsafe");
     EXPECT_EXIT(
         {
