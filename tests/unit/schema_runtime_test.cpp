@@ -1,9 +1,10 @@
 // Port of the runtime schema integration tests that need only the schema
 // layer (plus packets): tests/runtime_schema_cohesion.rs,
-// tests/embedded_dynamic_schema.rs,
-// tests/embedded_lookup_cache.rs and tests/embedded_schema_memory.rs.
+// tests/embedded_dynamic_schema.rs and tests/embedded_lookup_cache.rs.
 // Router/Relay/discovery parts are left out (see each test).
-// tests/runtime_schema_process.rs is ported whole in tests/integration.
+// tests/runtime_schema_process.rs is ported whole in tests/integration, and
+// tests/embedded_schema_memory.rs, with its counting allocator, in
+// tests/alloc/embedded_schema_memory_test.cpp.
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -216,64 +217,6 @@ TEST(EmbeddedLookupCache, LookupWarmupDoesNotHideOverlayMetadataUpdates) {
         EXPECT_EQ(data_type_definition(id), merged);
         EXPECT_EQ(message_priority(id), changed.priority);
         EXPECT_TRUE(data_type_exists(id));
-    }
-}
-
-// ---- tests/embedded_schema_memory.rs -----------------------------------------
-// `embedded_schema_encodes_directly_into_one_large_allocation` (allocation
-// counting through discovery/Router/Relay) is left out; the GPS_DATA and
-// allocation-count half of the named-lookup test needs the flash catalog and
-// a counting allocator.
-
-TEST(EmbeddedSchemaMemory, NamedIdLookupUsesRetainedSchemaStorage) {
-    run_isolated([] {
-        auto schema = export_schema();
-        for (const auto& def : schema.endpoints) {
-            EXPECT_TRUE(endpoint_exists(def.id)) << "missing " << def.name;
-            EXPECT_EQ(endpoint_definition(def.id), def);
-        }
-        for (const auto& def : schema.types) {
-            EXPECT_TRUE(data_type_exists(def.id)) << "missing " << def.name;
-            EXPECT_EQ(data_type_definition(def.id), def);
-        }
-        EXPECT_FALSE(endpoint_exists(DataEndpoint(UINT32_MAX)));
-        EXPECT_FALSE(data_type_exists(DataType(UINT32_MAX)));
-        EXPECT_EQ(schema_bytes_used(), 0u) << "flash schema must not consume the runtime RAM budget";
-        for (int i = 0; i < 1000; ++i) {
-            EXPECT_EQ(DataType::try_named("SEDSNET_DISCOVERY_SCHEMA"), DataType::DISCOVERY_SCHEMA);
-            EXPECT_EQ(DataEndpoint::try_named("SEDSNET_DISCOVERY"), DataEndpoint::DISCOVERY);
-            EXPECT_EQ(DataType::try_named("ID_LOOKUP_MISSING"), std::nullopt);
-        }
-    });
-}
-
-TEST(EmbeddedSchemaMemory, SchedulingMetadataFollowsReplacedRuntimeDefinitions) {
-    DataType ty = DataType::identity("LIVE_EMBEDDED_DELIVERY_META");
-    EXPECT_EQ(message_priority(ty), 0);
-    EXPECT_EQ(reliable_mode(ty), ReliableMode::None);
-    OwnedRuntimeSchemaSnapshot first;
-    first.types.push_back(owned_type(ty, "LIVE_EMBEDDED_DELIVERY_META",
-                                     MessageElement::Static(1, MessageDataType::UInt8, MessageClass::Data),
-                                     {DataEndpoint::DISCOVERY}, ReliableMode::Unordered, 123));
-    ASSERT_TRUE(merge_owned_schema_snapshot_with_budget(first, SIZE_MAX).is_ok());
-    EXPECT_EQ(message_priority(ty), 123);
-    EXPECT_EQ(reliable_mode(ty), ReliableMode::Unordered);
-    for (auto [mode, priority] : {std::pair<ReliableMode, uint8_t>{ReliableMode::Unordered, 231},
-                                  {ReliableMode::Ordered, 241},
-                                  {ReliableMode::None, 0}}) {
-        auto definition = data_type_definition(ty);
-        ASSERT_TRUE(definition.has_value());
-        definition->reliable = mode;
-        definition->priority = priority;
-        OwnedRuntimeSchemaSnapshot update;
-        update.types.push_back(*definition);
-        ASSERT_TRUE(merge_owned_schema_snapshot_with_budget(update, SIZE_MAX).is_ok());
-        auto current = data_type_definition(ty);
-        ASSERT_TRUE(current.has_value());
-        EXPECT_EQ(reliable_mode(ty), current->reliable);
-        EXPECT_EQ(is_reliable_type(ty), current->reliable != ReliableMode::None);
-        EXPECT_EQ(message_priority(ty), current->priority);
-        if (mode == ReliableMode::Unordered && priority == 231) EXPECT_EQ(current->priority, 231);
     }
 }
 
