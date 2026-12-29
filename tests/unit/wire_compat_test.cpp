@@ -1,7 +1,8 @@
-// Wire-level parts of upstream tests/relay_wire_compatibility.rs,
-// tests/wire_overhead_report.rs, tests/decoded_payload_memory.rs and
-// tests/packet_packing_memory.rs. The Relay/Router/bundle/side-transport
+// Wire-level parts of upstream tests/relay_wire_compatibility.rs and
+// tests/wire_overhead_report.rs. The Relay/Router/bundle/side-transport
 // halves of those files are not ported here (see the comments per test).
+// tests/decoded_payload_memory.rs and tests/packet_packing_memory.rs are
+// ported whole, with their counting allocators, in tests/alloc/.
 #include <gtest/gtest.h>
 
 #include <cstdint>
@@ -10,7 +11,6 @@
 #include <vector>
 
 #include "config.hpp"
-#include "memory_admission.hpp"
 #include "message_meta.hpp"
 #include "packet.hpp"
 #include "test_support.hpp"
@@ -22,8 +22,6 @@ using namespace sedsnet;
 using namespace sedsnet::wire_format;
 using sedsnet::test::hex;
 using sedsnet::test::unhex;
-
-std::vector<uint8_t> to_vec(std::span<const uint8_t> b) { return std::vector<uint8_t>(b.begin(), b.end()); }
 
 // --- tests/relay_wire_compatibility.rs ------------------------------------
 //
@@ -171,85 +169,6 @@ TEST(WireOverheadReport, CanonicalFramesMatchUpstreamBytesAndBudgets) {
                                        words({17, 123'456, (1ull << 63) | (NOW_MS * 1000 - 3),
                                               (5ull << 56) | (NOW_MS * 1000 - 900)})))),
               "8806e8dafee7030180bcd9f29e34c801110000000000000040e2010000000000fd2f5f018b6006807c2c5f018b6006058cc3f93a");
-}
-
-// --- tests/decoded_payload_memory.rs --------------------------------------
-//
-// Upstream also counts large allocations with a global allocator hook (zero
-// before the refusal). Replacing the global allocator would affect every
-// test in this shared binary, so only the observable contract is ported.
-std::vector<uint8_t> xorshift_bytes(size_t len, uint32_t state) {
-    std::vector<uint8_t> out(len);
-    for (auto& b : out) {
-        state ^= state << 13;
-        state ^= state >> 17;
-        state ^= state << 5;
-        b = static_cast<uint8_t>(state);
-    }
-    return out;
-}
-
-bool deny_large(size_t, size_t largest) { return largest < 1024; }
-
-struct ProbeReset {
-    ~ProbeReset() { memory_admission::set_probe(nullptr); }
-};
-
-TEST(DecodedPayloadMemory, DecodedPayloadIsRefusedBeforeLargeAllocationAndCanRetry) {
-    constexpr size_t PAYLOAD_LEN = 3600;
-    std::vector<DataEndpoint> eps{DataEndpoint::DISCOVERY};
-    for (const auto& payload : {xorshift_bytes(PAYLOAD_LEN, 42), std::vector<uint8_t>(PAYLOAD_LEN, 0)}) {
-        auto packet = Packet::make(DataType::DISCOVERY_SCHEMA, eps, "PEER", 1, SharedSlice<uint8_t>::copy_from(payload));
-        ASSERT_TRUE(packet.is_ok());
-        auto wire = pack_packet(packet.value());
-        {
-            ProbeReset reset;
-            memory_admission::set_probe(&deny_large);
-            auto rejected = unpack_packet(wire);
-            ASSERT_TRUE(rejected.is_err());
-            EXPECT_EQ(rejected.error(), TelemetryError::Io("memory pressure"));
-        }
-        auto back = unpack_packet(wire);
-        ASSERT_TRUE(back.is_ok());
-        EXPECT_EQ(to_vec(back.value().payload()), payload);
-    }
-}
-
-// --- tests/packet_packing_memory.rs ---------------------------------------
-//
-// The allocation-count assertions (one frame-sized buffer) need a global
-// allocator hook and are not ported; the chunking tests need the Router.
-// The fixture properties and round trips are ported.
-TEST(PacketPackingMemory, IncompressibleSchemaPayloadStaysRawAndRoundTrips) {
-    std::vector<DataEndpoint> eps{DataEndpoint::DISCOVERY};
-    for (uint32_t seed : {0x12345678u, 0x5a5a1234u}) {
-        auto payload = xorshift_bytes(3600, seed);
-        auto packet = Packet::make(DataType::DISCOVERY_SCHEMA, eps, "GB", 1'790'705'000'000ull,
-                                   SharedSlice<uint8_t>::copy_from(payload));
-        ASSERT_TRUE(packet.is_ok());
-        auto packed = pack_packet(packet.value());
-        EXPECT_GT(packed.size(), payload.size()) << "fixture payload must be incompressible";
-        EXPECT_EQ(packed.size(), packet_wire_size(packet.value()));
-        EXPECT_EQ(to_vec(unpack_packet(packed).value().payload()), payload);
-    }
-}
-
-TEST(PacketPackingMemory, IncompressibleUserPayloadStaysRawAndRoundTrips) {
-    auto ep = config::register_endpoint_with_description("IDT_INCOMPRESSIBLE_PACK_SINK", "", false);
-    ASSERT_TRUE(ep.is_ok());
-    std::vector<DataEndpoint> eps{ep.value()};
-    auto ty = config::register_data_type_with_description(
-        "IDT_INCOMPRESSIBLE_PACK", "", MessageElement::Dynamic(MessageDataType::Binary, MessageClass::Data), eps,
-        ReliableMode::None, 0);
-    ASSERT_TRUE(ty.is_ok());
-    auto payload = xorshift_bytes(3600, 0x77771234u);
-    auto packet = Packet::make(ty.value(), eps, "GB", 1'790'705'000'000ull, SharedSlice<uint8_t>::copy_from(payload));
-    ASSERT_TRUE(packet.is_ok());
-    auto packed = pack_packet(packet.value());
-    EXPECT_GT(packed.size(), payload.size()) << "fixture payload must be incompressible";
-    EXPECT_EQ(packed[0] & FLAG_COMPRESSED_PAYLOAD, 0);
-    EXPECT_EQ(packed.size(), packet_wire_size(packet.value()));
-    EXPECT_EQ(to_vec(unpack_packet(packed).value().payload()), payload);
 }
 
 }  // namespace
