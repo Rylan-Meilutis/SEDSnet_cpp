@@ -1,5 +1,6 @@
 // Port of src/router/item_routing.rs: item priorities, E2E sealing policy,
 // target senders and wire contracts.
+#include "small_map.hpp"
 #include "router.hpp"
 
 #include <algorithm>
@@ -330,7 +331,7 @@ Result<std::optional<RouterItem>> Router::clear_intermediate_hop_targets(RouterI
         SEDS_TRY(queue_end_to_end_reliable_ack_for_sender_hash(packet_id, publisher_hash, called_from_queue));
         return Out();
     }
-    std::map<uint64_t, RouterSideId> destinations;
+    OrdMap<uint64_t, RouterSideId> destinations;
     {
         auto st = state.lock();
         std::optional<RouterSideId> upstream;

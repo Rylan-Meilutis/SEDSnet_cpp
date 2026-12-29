@@ -5,6 +5,7 @@
 // the matching router/<file>.cpp.
 #pragma once
 
+#include "small_map.hpp"
 #include <array>
 #include <cstdint>
 #include <map>
@@ -119,34 +120,34 @@ struct RouterInner {
     Tracked<std::vector<std::optional<RouterSide>>> sides;
     Tracked<RouteOverrides> route_overrides;
     Tracked<TypedRouteOverrides> typed_route_overrides;
-    std::map<std::pair<std::optional<RouterSideId>, RouterSideId>, uint32_t> route_weights;
-    std::map<std::pair<std::optional<RouterSideId>, RouterSideId>, uint32_t> route_priorities;
-    std::map<std::optional<RouterSideId>, RouteSelectionMode> source_route_modes;
-    std::map<std::optional<RouterSideId>, uint64_t> route_selection_cursors;
-    std::map<RouterSideId, AdaptiveRouteStats> adaptive_route_stats;
+    OrdMap<std::pair<std::optional<RouterSideId>, RouterSideId>, uint32_t> route_weights;
+    OrdMap<std::pair<std::optional<RouterSideId>, RouterSideId>, uint32_t> route_priorities;
+    OrdMap<std::optional<RouterSideId>, RouteSelectionMode> source_route_modes;
+    OrdMap<std::optional<RouterSideId>, uint64_t> route_selection_cursors;
+    OrdMap<RouterSideId, AdaptiveRouteStats> adaptive_route_stats;
 #if SEDSNET_FEATURE_PATH_ESTIMATION
     /// The path each Ordered type currently keeps among redundant paths.
-    std::map<uint32_t, RouterSideId> ordered_paths;
+    OrdMap<uint32_t, RouterSideId> ordered_paths;
 #endif
 #if SEDSNET_FEATURE_STD
     /// Hosted builds: one-way latency to individual boards per first-hop
     /// side, from receipts and time-sync exchanges (bounded).
-    std::map<std::pair<uint64_t, RouterSideId>, DestinationPathState> destination_paths;
+    OrdMap<std::pair<uint64_t, RouterSideId>, DestinationPathState> destination_paths;
 #endif
     // Own each large side value once and keep sparse index entries pointer-sized.
-    std::map<RouterSideId, std::unique_ptr<SideRuntimeStatsInner>> side_runtime_stats;
-    std::map<RouterSideId, std::unique_ptr<SideTransportState>> side_transport;
+    OrdMap<RouterSideId, std::unique_ptr<SideRuntimeStatsInner>> side_runtime_stats;
+    OrdMap<RouterSideId, std::unique_ptr<SideTransportState>> side_transport;
 #if SEDSNET_FEC_RX
-    std::map<RouterSideId, std::unique_ptr<FecSideState>> fec;
+    OrdMap<RouterSideId, std::unique_ptr<FecSideState>> fec;
 #endif
 #if SEDSNET_FEATURE_BATCH_DELTA
     /// Delta batches waiting per side (`batch-delta`).
-    std::map<RouterSideId, PendingBatch> batch_tx;
+    OrdMap<RouterSideId, PendingBatch> batch_tx;
 #endif
     std::unique_ptr<LocalServicesState> local_services;
     AddressBookEntry local_address;
     peer_record::PeerMap<AddressBookEntry> address_book;
-    std::map<NodeAddress, std::string> address_by_value;
+    OrdMap<NodeAddress, std::string> address_by_value;
     BoundedDeque<RouterRxItem> received_queue;
     BoundedDeque<TxQueued> transmit_queue;
 #if SEDSNET_FEATURE_STD
@@ -179,9 +180,9 @@ struct RouterInner {
     std::vector<std::pair<uint32_t, std::array<uint64_t, config::ORDERED_RX_HISTORY>>> ordered_rx_last;
     /// Per-source anti-replay windows over application frame origins.
     ReplayTable rx_replay;
-    std::map<std::pair<RouterSideId, uint32_t>, ReliableTxState> reliable_tx;
-    std::map<std::pair<RouterSideId, uint32_t>, ReliableRxState> reliable_rx;
-    std::map<uint64_t, ReliableReturnRouteState> reliable_return_routes;
+    OrdMap<std::pair<RouterSideId, uint32_t>, ReliableTxState> reliable_tx;
+    OrdMap<std::pair<RouterSideId, uint32_t>, ReliableRxState> reliable_rx;
+    OrdMap<uint64_t, ReliableReturnRouteState> reliable_return_routes;
     uint64_t local_admission_sequence = 0;
     VecDeque<uint64_t> reliable_return_route_order;
     Tracked<std::unique_ptr<ForwardedReceiptCache>> forwarded_receipts;
@@ -191,7 +192,7 @@ struct RouterInner {
     /// Wire source address of this router's sender (its own frames are not
     /// judged by an anti-replay window).
     uint32_t own_source = 0;
-    std::map<uint64_t, std::unique_ptr<EndToEndReliableSent>> end_to_end_reliable_tx;
+    OrdMap<uint64_t, std::unique_ptr<EndToEndReliableSent>> end_to_end_reliable_tx;
     VecDeque<uint64_t> end_to_end_reliable_tx_order;
     uint64_t total_handler_failures = 0;
     uint64_t total_handler_retries = 0;
@@ -202,13 +203,13 @@ struct RouterInner {
     DiscoveryRoutes discovery_routes;
     RoutePlanCache route_plans;
     discovery::DiscoveryCadenceState discovery_cadence;
-    std::map<RouterSideId, DiscoverySideThrottleState> discovery_side_throttle;
+    OrdMap<RouterSideId, DiscoverySideThrottleState> discovery_side_throttle;
     /// Per side, filled only once data is heard there (see upstream).
     std::vector<std::pair<RouterSideId, HeardSenderState>> discovery_heard;
     uint64_t schema_response_sequence = 0;
     std::optional<SharedStr> preferred_discovery_master;
 #if SEDSNET_FEATURE_TIMESYNC
-    std::map<RouterSideId, TimeSyncSideThrottleState> timesync_side_throttle;
+    OrdMap<RouterSideId, TimeSyncSideThrottleState> timesync_side_throttle;
 #endif
 
     /// Builds the three bounded queues from `memory` exactly as
@@ -264,14 +265,14 @@ struct RouterInner {
     bool reclaim_codec_metadata();
     void prepare_codec_queue_owner(std::optional<size_t> side, RouterItem& data);
     static std::optional<std::pair<RouterSideId, uint64_t>> schema_response_owner(const RouterTxItem& item);
-    static void schema_response_owner_lost(std::map<RouterSideId, DiscoverySideThrottleState>& responses, std::optional<std::pair<RouterSideId, uint64_t>> owner);
+    static void schema_response_owner_lost(OrdMap<RouterSideId, DiscoverySideThrottleState>& responses, std::optional<std::pair<RouterSideId, uint64_t>> owner);
     void retain_transmit(DynFnMut<bool(const TxQueued&)> keep);
     std::optional<size_t> claim_index(uint32_t token) const;
     void wake_unroutable_parked();
     void refresh_retry_hint();
     void cancel_accepted_type(uint32_t ty);
     std::optional<bool> replay_is_queued(ReplayMarkerKey key) const;
-    static void set_replay_queued(std::map<std::pair<RouterSideId, uint32_t>, ReliableTxState>& hop, std::map<uint64_t, std::unique_ptr<EndToEndReliableSent>>& end, ReplayMarkerKey key, bool queued);
+    static void set_replay_queued(OrdMap<std::pair<RouterSideId, uint32_t>, ReliableTxState>& hop, OrdMap<uint64_t, std::unique_ptr<EndToEndReliableSent>>& end, ReplayMarkerKey key, bool queued);
 #if (SEDSNET_FEATURE_STD || SEDSNET_FEATURE_FAIR_ADMISSION)
     static std::optional<uint32_t> fair_bulk_owner(const RouterItem& data, uint8_t priority);
 #endif

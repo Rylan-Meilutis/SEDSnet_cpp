@@ -14,6 +14,7 @@
 #ifndef SEDSNET_ROUTER_SIDE_TRANSPORT_PROFILES
 #define SEDSNET_ROUTER_SIDE_TRANSPORT_PROFILES
 
+#include "small_map.hpp"
 #include <algorithm>
 #include <cstdint>
 #include <optional>
@@ -131,20 +132,20 @@ struct SideTransportState {
     Box<side_transport::SideTxProgress> tx_chunk_progress;
     payload_codec::Ledger payload_codec;
     uint64_t payload_codec_choice = 0;
-    std::map<uint64_t, uint32_t> tx_template_ids;
-    std::map<uint64_t, side_transport::SideHeaderTemplate> tx_templates;
+    OrdMap<uint64_t, uint32_t> tx_template_ids;
+    OrdMap<uint64_t, side_transport::SideHeaderTemplate> tx_templates;
     /// Base timestamp of each transmit template.
-    std::map<uint32_t, uint64_t> tx_last_timestamps;
+    OrdMap<uint32_t, uint64_t> tx_last_timestamps;
     /// Generation last used for each template id (kept across eviction, so a
     /// reused id always starts a new generation).
-    std::map<uint32_t, uint8_t> tx_template_gens;
-    std::map<uint32_t, uint8_t> tx_compact_uses;
-    std::map<uint64_t, uint32_t> rx_templates;
-    std::map<uint32_t, side_transport::SideHeaderTemplate> rx_templates_by_id;
+    OrdMap<uint32_t, uint8_t> tx_template_gens;
+    OrdMap<uint32_t, uint8_t> tx_compact_uses;
+    OrdMap<uint64_t, uint32_t> rx_templates;
+    OrdMap<uint32_t, side_transport::SideHeaderTemplate> rx_templates_by_id;
     /// Base timestamp and generation of each receive template
     /// (`side_transport::pack_template_base`).
-    std::map<uint32_t, uint64_t> rx_last_timestamps;
-    std::map<uint32_t, side_transport::SideChunkAssembly> rx_chunks;
+    OrdMap<uint32_t, uint64_t> rx_last_timestamps;
+    OrdMap<uint32_t, side_transport::SideChunkAssembly> rx_chunks;
     uint32_t rx_chunk_reclaims = 0;
     size_t rx_chunk_bytes = 0;
 

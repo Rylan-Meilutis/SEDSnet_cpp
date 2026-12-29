@@ -1,5 +1,6 @@
 // Port of src/router/e2e_ack.rs: ordered successors and end-to-end reliable
 // ACK/retransmit queueing.
+#include "small_map.hpp"
 #include <algorithm>
 #include "platform.hpp"
 #include <cinttypes>
@@ -50,7 +51,7 @@ Result<void> Router::release_ordered_successors() const {
 Result<void> Router::reconcile_end_to_end_reliable_destinations_locked(RouterInner& st) const {
     reconcile_forwarded_receipts_locked(st);
     if (st.end_to_end_reliable_tx.empty()) return Ok();
-    std::map<uint64_t, RouterSideId> active_destinations = active_end_to_end_destinations_locked(st);
+    OrdMap<uint64_t, RouterSideId> active_destinations = active_end_to_end_destinations_locked(st);
     std::vector<uint64_t> packet_ids;
     packet_ids.reserve(st.end_to_end_reliable_tx.size());
     for (const auto& [id, sent] : st.end_to_end_reliable_tx) packet_ids.push_back(id);
@@ -66,7 +67,7 @@ Result<void> Router::reconcile_end_to_end_reliable_destinations_locked(RouterInn
                 excluded = route->second.side;
             }
         }
-        using Destinations = std::map<uint64_t, RouterSideId>;
+        using Destinations = OrdMap<uint64_t, RouterSideId>;
         SEDS_TRY_ASSIGN(Destinations expected,
                         expected_end_to_end_destinations_locked(st, data, excluded, false, false));
         auto sent_it = st.end_to_end_reliable_tx.find(packet_id);
@@ -89,9 +90,9 @@ Result<void> Router::reconcile_end_to_end_reliable_destinations_locked(RouterInn
     return Ok();
 }
 
-std::map<uint64_t, RouterSideId> Router::active_end_to_end_destinations_locked(const RouterInner& st) const {
+OrdMap<uint64_t, RouterSideId> Router::active_end_to_end_destinations_locked(const RouterInner& st) const {
     uint64_t now_ms = clock->now_ms();
-    std::map<uint64_t, RouterSideId> out;
+    OrdMap<uint64_t, RouterSideId> out;
     const size_t cap = std::max<size_t>(config::runtime_reliable_max_end_to_end_pending(), 1);
     for (const auto& [side, route] : st.discovery_routes.get()) {
         if (sat_sub_u64(now_ms, route.last_seen_ms) > discovery::DISCOVERY_ROUTE_TTL_MS) continue;
@@ -123,11 +124,11 @@ size_t Router::frozen_owner_count(const RouterItem& data) {
 }
 
 void Router::filter_trackable_end_to_end_destinations_locked(const RouterInner& st, DataType ty,
-                                                             std::map<uint64_t, RouterSideId>& pending,
+                                                             OrdMap<uint64_t, RouterSideId>& pending,
                                                              bool frozen) const {
     if (frozen) return;
     uint64_t now_ms = clock->now_ms();
-    std::erase_if(pending, [&](const auto& entry) {
+    erase_if(pending, [&](const auto& entry) {
         RouterSideId side = entry.second;
         bool keep = side_supports_end_to_end_tracking_locked(st, side) &&
                     (st.is_managed_variable(ty.as_u32()) || is_reliable_type(ty) ||

@@ -1,5 +1,6 @@
 // Port of src/router/reliable_timeouts.rs: hop-by-hop and end-to-end
 // reliable timeout processing.
+#include "small_map.hpp"
 #include <algorithm>
 #include <set>
 #include <tuple>
@@ -196,7 +197,7 @@ Result<void> Router::process_end_to_end_reliable_timeouts_at(
 Result<void> Router::process_end_to_end_reliable_timeouts_at(uint64_t now) const {
 #endif
     std::vector<uint64_t> requeue;
-    std::set<uint32_t> failed_ordered_types;
+    OrdSet<uint32_t> failed_ordered_types;
     // Ordered types whose exhausted head was a segment proxy's cohort, with
     // the owners that missed it (see below).
     std::vector<std::pair<uint32_t, std::vector<uint64_t>>> proxy_gaps;

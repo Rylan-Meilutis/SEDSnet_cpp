@@ -1,8 +1,9 @@
 // Port of src/peer_record.rs: pointer-sized peer index values with staged
 // allocation. `OrdMap<String, Box<T>>` maps onto
-// `std::map<std::string, std::unique_ptr<T>>`.
+// `OrdMap<std::string, std::unique_ptr<T>>`.
 #pragma once
 
+#include "small_map.hpp"
 #include <cstddef>
 #include <map>
 #include <memory>
@@ -17,7 +18,7 @@
 namespace sedsnet::peer_record {
 
 template <class T>
-using PeerMap = std::map<std::string, std::unique_ptr<T>, std::less<>>;
+using PeerMap = OrdMap<std::string, std::unique_ptr<T>, std::less<>>;
 
 /// `size_of::<T>()` of the Rust type `T` stands for. Upstream charges the
 /// Rust layout (admission decisions are observable), so every record class

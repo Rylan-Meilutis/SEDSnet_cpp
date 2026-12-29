@@ -132,26 +132,26 @@ Result<void> Router::remove_side(RouterSideId side) const {
         // disappear and return frequently; shrinking here turned every tail
         // remove/add cycle into a free/allocation pair. The retained capacity
         // remains owned by the router and is released when the router drops.
-        std::erase_if(st->route_overrides.get_mut(), [&](const auto& entry) {
+        erase_if(st->route_overrides.get_mut(), [&](const auto& entry) {
             return entry.first.first == side || entry.first.second == side;
         });
-        std::erase_if(st->typed_route_overrides.get_mut(), [&](const auto& entry) {
+        erase_if(st->typed_route_overrides.get_mut(), [&](const auto& entry) {
             return std::get<0>(entry.first) == side || std::get<2>(entry.first) == side;
         });
-        std::erase_if(st->route_weights, [&](const auto& entry) {
+        erase_if(st->route_weights, [&](const auto& entry) {
             return entry.first.first == side || entry.first.second == side;
         });
-        std::erase_if(st->route_priorities, [&](const auto& entry) {
+        erase_if(st->route_priorities, [&](const auto& entry) {
             return entry.first.first == side || entry.first.second == side;
         });
         st->source_route_modes.erase(std::optional<RouterSideId>(side));
         st->route_selection_cursors.erase(std::optional<RouterSideId>(side));
         st->adaptive_route_stats.erase(side);
 #if SEDSNET_FEATURE_PATH_ESTIMATION
-        std::erase_if(st->ordered_paths, [&](const auto& entry) { return entry.second == side; });
+        erase_if(st->ordered_paths, [&](const auto& entry) { return entry.second == side; });
 #endif
 #if SEDSNET_FEATURE_STD
-        std::erase_if(st->destination_paths, [&](const auto& entry) { return entry.first.second == side; });
+        erase_if(st->destination_paths, [&](const auto& entry) { return entry.first.second == side; });
 #endif
         st->discovery_side_throttle.erase(side);
 #if SEDSNET_FEATURE_TIMESYNC
@@ -192,8 +192,8 @@ Result<void> Router::remove_side(RouterSideId side) const {
         st->refresh_retry_hint();
         st->retain_transmit([&](const TxQueued& queued) { return !queued_for_side(queued, side); });
         st->received_queue.retain([&](const RouterRxItem& queued) { return queued.src != side; });
-        std::erase_if(st->reliable_tx, [&](const auto& entry) { return entry.first.first == side; });
-        std::erase_if(st->reliable_rx, [&](const auto& entry) { return entry.first.first == side; });
+        erase_if(st->reliable_tx, [&](const auto& entry) { return entry.first.first == side; });
+        erase_if(st->reliable_rx, [&](const auto& entry) { return entry.first.first == side; });
         {
             st->cancel_managed_refresh_side(side);
             st->discovery_routes.get_mut().erase(side);

@@ -3,6 +3,7 @@
 // Methods are implemented in router/side_stats.cpp.
 #pragma once
 
+#include "small_map.hpp"
 #include <cstdint>
 #include <map>
 #include <optional>
@@ -178,7 +179,7 @@ struct SideRuntimeStatsInner {
     std::optional<size_t> side_transport_max_compact_overhead_bytes;
     uint64_t side_transport_compact_target_misses = 0;
     uint64_t side_transport_template_evictions = 0;
-    std::map<uint32_t, type_stats::TypeRuntimeStatsInner> data_types;
+    OrdMap<uint32_t, type_stats::TypeRuntimeStatsInner> data_types;
 
     // ---- router/side_stats.rs ----
     type_stats::TypeRuntimeStatsInner& type_stats_mut(DataType ty);

@@ -4,6 +4,7 @@
 // router/admission.cpp.
 #pragma once
 
+#include "small_map.hpp"
 #include <array>
 #include <cstdint>
 #include <map>
@@ -111,9 +112,9 @@ struct PlannedSides {
 };
 
 /// Route permissions by (source side, destination side) (`RouteOverrides`).
-using RouteOverrides = std::map<std::pair<std::optional<RouterSideId>, RouterSideId>, bool>;
+using RouteOverrides = OrdMap<std::pair<std::optional<RouterSideId>, RouterSideId>, bool>;
 /// Route permissions by (source side, data type, destination side)
 /// (`TypedRouteOverrides`).
-using TypedRouteOverrides = std::map<std::tuple<std::optional<RouterSideId>, uint32_t, RouterSideId>, bool>;
+using TypedRouteOverrides = OrdMap<std::tuple<std::optional<RouterSideId>, uint32_t, RouterSideId>, bool>;
 
 }  // namespace sedsnet::router

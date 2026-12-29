@@ -82,7 +82,7 @@ void check_window_credit(bool ordered, bool packed, bool route_churn) {
                             .value();
         predecessors.push_back(packet.packet_id());
         ASSERT_TRUE(node->register_end_to_end_reliable_tx(RouterItem::from_packet(packet),
-                                                          std::map<uint64_t, RouterSideId>{{owner, side}})
+                                                          OrdMap<uint64_t, RouterSideId>{{owner, side}})
                         .is_ok());
     }
     ASSERT_EQ(node->state.lock()->end_to_end_reliable_tx.size(), window);

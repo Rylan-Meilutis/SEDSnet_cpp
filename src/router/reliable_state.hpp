@@ -2,6 +2,7 @@
 // delivery state. Guard bodies are in router/reliable_state.cpp.
 #pragma once
 
+#include "small_map.hpp"
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -58,7 +59,7 @@ struct ReliableTxState {
     // good). Never serialized on the wire.
     uint32_t next_seq = 0;
     VecDeque<uint32_t> sent_order;
-    std::map<uint32_t, ReliableSent> sent;
+    OrdMap<uint32_t, ReliableSent> sent;
     /// An Ordered hop that gave up on its frames in flight and is finding
     /// where the receiver stands before it sends again.
     std::optional<HopResync> resync;
@@ -81,7 +82,7 @@ struct EndToEndReliableSent {
     std::optional<uint32_t> ordered_type;
     bool waiting_for_predecessor = false;
     RouterItem data;
-    std::map<uint64_t, RouterSideId> pending_destinations;
+    OrdMap<uint64_t, RouterSideId> pending_destinations;
     bool tracked_destinations = false;
     uint64_t last_send_ms = 0;
     uint32_t retries = 0;
@@ -102,7 +103,7 @@ enum class ControlRxMode : uint8_t {
 /// `ReliableRxState`.
 struct ReliableRxState {
     uint32_t expected_seq = 0;
-    std::map<uint32_t, SharedBytes> buffered;
+    OrdMap<uint32_t, SharedBytes> buffered;
     ControlRxMode control_mode = ControlRxMode::HopWindow;
     uint64_t control_token = 0;
 };

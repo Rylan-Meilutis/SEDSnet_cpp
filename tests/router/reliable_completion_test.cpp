@@ -111,7 +111,7 @@ Parent parent(RetryTrackerLimits limits) {
     if (packet.is_err()) std::abort();
     out.id = packet.value().packet_id();
     out.item = RouterItem::from_packet(std::move(packet).value());
-    std::map<uint64_t, RouterSideId> destinations{{Router::sender_hash("FC"), 0}};
+    OrdMap<uint64_t, RouterSideId> destinations{{Router::sender_hash("FC"), 0}};
     if (out.router->register_end_to_end_reliable_tx(out.item, destinations).is_err()) std::abort();
     return out;
 }

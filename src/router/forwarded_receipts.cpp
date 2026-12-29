@@ -1,5 +1,6 @@
 // Port of src/router/forwarded_receipts.rs: forwarded receipt replay and
 // end-to-end satisfied-side filtering.
+#include "small_map.hpp"
 #include <algorithm>
 #include "platform.hpp"
 #include <cinttypes>
@@ -152,7 +153,7 @@ std::vector<RouterSideId> Router::filter_end_to_end_satisfied_sides_locked(const
     if (!cache) return sides;
     auto acked_it = cache->destinations.find(packet_id);
     if (acked_it == cache->destinations.end()) return sides;
-    const std::set<uint64_t>& acked = acked_it->second;
+    const OrdSet<uint64_t>& acked = acked_it->second;
     uint64_t now_ms = clock->now_ms();
     std::vector<RouterSideId> filtered;
     for (RouterSideId side : sides) {
@@ -186,7 +187,7 @@ std::vector<RouterSideId> Router::filter_end_to_end_satisfied_sides_locked(const
 
 void Router::reconcile_forwarded_receipts_locked(RouterInner& st) const {
     if (!st.forwarded_receipts.get()) return;
-    std::set<uint64_t> active_senders;
+    OrdSet<uint64_t> active_senders;
     for (const auto& [side, route] : st.discovery_routes.get()) {
         for (const auto& [name, sender_state] : route.announcers) {
             for (const discovery::TopologyBoardNode& board : *sender_state->topology_boards) {
@@ -198,19 +199,19 @@ void Router::reconcile_forwarded_receipts_locked(RouterInner& st) const {
     if (!cache_ptr) SEDSNET_PANIC("checked cache");  // expect("checked cache")
     ForwardedReceiptCache& cache = *cache_ptr;
     for (auto it = cache.destinations.begin(); it != cache.destinations.end();) {
-        std::set<uint64_t>& acked = it->second;
-        std::erase_if(acked, [&](uint64_t sender) { return active_senders.count(sender) == 0; });
+        OrdSet<uint64_t>& acked = it->second;
+        erase_if(acked, [&](uint64_t sender) { return active_senders.count(sender) == 0; });
         if (acked.empty()) {
             it = cache.destinations.erase(it);
         } else {
             ++it;
         }
     }
-    std::erase_if(cache.replays, [&](const auto& entry) { return cache.destinations.count(entry.first) == 0; });
+    erase_if(cache.replays, [&](const auto& entry) { return cache.destinations.count(entry.first) == 0; });
 }
 
 Result<bool> Router::register_end_to_end_reliable_tx(const RouterItem& data,
-                                                     std::optional<std::map<uint64_t, RouterSideId>> destinations) const {
+                                                     std::optional<OrdMap<uint64_t, RouterSideId>> destinations) const {
     uint64_t packet_id = get_hash(data);
 #if SEDSNET_FEATURE_STD
     uint64_t completion_epoch = retry_birth();
@@ -225,7 +226,7 @@ Result<bool> Router::register_end_to_end_reliable_tx(const RouterItem& data,
         ty = env.ty;
     }
     auto st = state.lock();
-    std::map<uint64_t, RouterSideId> pending_destinations;
+    OrdMap<uint64_t, RouterSideId> pending_destinations;
     if (destinations) {
         pending_destinations = std::move(*destinations);
     } else {

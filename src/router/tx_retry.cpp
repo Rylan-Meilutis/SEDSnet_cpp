@@ -1,4 +1,5 @@
 // Port of src/router/tx_retry.rs: TX item dispatch with handler retries.
+#include "small_map.hpp"
 #include "router.hpp"
 
 #include <algorithm>
@@ -138,7 +139,7 @@ Result<void> Router::tx_item_impl_with_retry(RouterTxItem item, bool ignore_loca
             return Ok();
         }
         if (freezes_contract) {
-            std::map<uint64_t, RouterSideId> pending;
+            OrdMap<uint64_t, RouterSideId> pending;
             {
                 auto st = state.lock();
                 SEDS_TRY_ASSIGN(pending, expected_end_to_end_destinations_locked(*st, data, std::nullopt, false, false));

@@ -43,8 +43,8 @@ sedsnet::SharedSlice<uint8_t> bytes_of(std::initializer_list<uint8_t> v) {
     return sedsnet::SharedSlice<uint8_t>::copy_from(std::span<const uint8_t>(v.begin(), v.size()));
 }
 
-std::map<uint64_t, RouterSideId> owners_on(std::span<const uint64_t> owners, RouterSideId side) {
-    std::map<uint64_t, RouterSideId> out;
+OrdMap<uint64_t, RouterSideId> owners_on(std::span<const uint64_t> owners, RouterSideId side) {
+    OrdMap<uint64_t, RouterSideId> out;
     for (uint64_t owner : owners) out.emplace(owner, side);
     return out;
 }

@@ -4,6 +4,7 @@
 // immovable, so it is built in place); `RouterInner`'s constructor builds
 // the three bounded queues exactly as construct.rs does. The order of the
 // clock reads (birth, last seen, origin epoch) is upstream's.
+#include "small_map.hpp"
 #include "router.hpp"
 
 namespace sedsnet::router {
@@ -73,7 +74,7 @@ Router::ConstructParts construct_parts(RouterConfig cfg, std::unique_ptr<Clock> 
     if (local_services_enabled) {
         address_book.emplace(hostname.to_string(), std::make_unique<AddressBookEntry>(local_address));
     }
-    std::map<NodeAddress, std::string> address_by_value;
+    OrdMap<NodeAddress, std::string> address_by_value;
     if (local_services_enabled) address_by_value.emplace(address, hostname.to_string());
     parts.managed_filter = std::make_shared<std::atomic<uint32_t>>(0);
     const uint64_t local_sender_hash = Router::sender_hash(hostname.view());

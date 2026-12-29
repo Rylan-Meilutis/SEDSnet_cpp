@@ -5,6 +5,7 @@
 
 #if SEDSNET_FEATURE_STD
 
+#include "small_map.hpp"
 #include <cstdint>
 #include <map>
 #include <optional>
@@ -83,8 +84,8 @@ struct PreparedManagedBatch {
     uint64_t registration_epoch = 0;
     uint64_t cache_epoch = 0;
     // After success these hold OLD live maps, never dropped during commit.
-    std::set<uint32_t> replacement_types;
-    std::map<uint32_t, Box<ManagedVariableCacheEntry>> replacement_latest;
+    OrdSet<uint32_t> replacement_types;
+    OrdMap<uint32_t, Box<ManagedVariableCacheEntry>> replacement_latest;
     bool adds_registration = false;
     bool admitted = false;
 

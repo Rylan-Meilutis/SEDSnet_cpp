@@ -1,4 +1,5 @@
 // Port of src/router/internal_packets.rs.
+#include "small_map.hpp"
 #include "router.hpp"
 
 #include <cinttypes>
@@ -18,7 +19,7 @@ std::string debug_option_u64(std::optional<uint64_t> value) {
 }
 
 /// `{:?}` of a `BTreeMap<u64, usize>`.
-std::string debug_destinations(const std::map<uint64_t, RouterSideId>& map) {
+std::string debug_destinations(const OrdMap<uint64_t, RouterSideId>& map) {
     std::string out = "{";
     bool first = true;
     for (const auto& [key, side] : map) {

@@ -126,7 +126,7 @@ TEST(ReliableAckReturnIdentity, CompletedProxyRetryReplaysReceiptWithoutReopenin
         RouterItem item = RouterItem::from_packed(to_router_bytes(wire_format::pack_packet(packet.value())));
         uint64_t id = Router::get_hash(item);
         (void)note_reliable_return_route(*node, ingress, id);
-        std::map<uint64_t, RouterSideId> dests{{owners[0], downstream}, {owners[1], downstream}};
+        OrdMap<uint64_t, RouterSideId> dests{{owners[0], downstream}, {owners[1], downstream}};
         ASSERT_TRUE(node->register_end_to_end_reliable_tx(item, dests).is_ok());
         node->state.lock()->reliable_return_routes.at(id).upstream_contract = std::make_pair(id, publisher);
         auto receipt = [&](uint64_t owner) {
