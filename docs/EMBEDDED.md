@@ -98,7 +98,18 @@ What a bare-metal build does by default (none of it changes behaviour):
   turns this off). Frames are unchanged; the decoder context, and so what
   `seds_zstd_workspace_sizes` reports, shrinks as it does upstream (exact
   sizes follow the zstd release: upstream resolves zstd-sys at build time,
-  currently zstd 1.6.0, the port vendors 1.5.7).
+  currently zstd 1.6.0, the port vendors 1.5.7). With `SEDSNET_EMBEDDED_LTO`
+  zstd is compiled to GCC IR too and goes through the same prelink, so its
+  symbols are local to the library (no clash with a firmware's own zstd)
+  and its per-file copies of constant tables are merged.
+- Ordered tables use upstream's sorted-vector `SmallMap` / `SmallSet`
+  (src/small_map.hpp) instead of `std::map` / `std::set`, exactly where
+  upstream's embedded build switches from `BTreeMap` (same key order). Their
+  storage code is one non-template implementation shared by every table.
+- The software CRC-32 uses the single 1 KiB table (hosted builds slice by 8
+  with 8 KiB, upstream's crc32fast by 16 with 16 KiB). The values are the
+  same; a board that needs CRC throughput installs its hardware unit with
+  `seds_set_crc32_fn`.
 
 ### Options
 
@@ -113,7 +124,7 @@ ones:
 | `SEDSNET_BATCH_DELTA`, `SEDSNET_BATCH_ZSTD` | OFF | router delta batching (lz-lite / + zstd) |
 | `SEDSNET_ZSTD_WORKSPACE` | OFF | zstd contexts sized once by `seds_init_zstd_workspace` |
 | `SEDSNET_ZSTD_LEAN` | OFF | leaves zstd's long-distance matcher and target-block-size compressor out (upstream `zstd-lean`); frames unchanged |
-| `SEDSNET_ZSTD_LTO` | OFF | zstd as fat LTO objects for a firmware that links with `-flto` |
+| `SEDSNET_ZSTD_LTO` | OFF | zstd as fat LTO objects for a firmware that links with `-flto` (without it, `SEDSNET_EMBEDDED_LTO` already includes zstd in the prelink) |
 | `SEDSNET_FAIR_ADMISSION`, `SEDSNET_PATH_ESTIMATION`, `SEDSNET_COMPACT_PACKET_STORE`, ... | OFF | as upstream |
 | `SEDSNET_EMBEDDED_ALLOCATOR` | ON on bare metal | global `operator new` / `delete` -> `telemetryMalloc` / `telemetryFree` |
 | `SEDSNET_EMBEDDED_LTO` | ON on bare-metal GCC (non-Debug) | whole-archive LTO prelink |
@@ -130,30 +141,32 @@ profile: `opt-level = "z"`, fat LTO, `panic = "abort"`, upstream's zstd
 CFLAGS). Both firmwares call the same C functions, so the numbers compare
 what each library pulls in. Flash is text + data, in bytes.
 
-| Configuration | C++ text | C++ data | C++ bss | Rust text | Rust data | Rust bss | C++ flash / Rust flash |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| default (`embedded`) | 412282 | 140 | 1972 | 362214 | 180 | 1088 | 1.138 |
-| fec-xor (+ `SEDSNET_FEC_XOR`) | 421690 | 140 | 1972 | 370382 | 180 | 1088 | 1.138 |
-| board (+ `FEC_XOR`, `COMPACT_BUNDLE`) | 426970 | 140 | 1980 | 374878 | 180 | 1096 | 1.139 |
-| batch (+ `COMPACT_BUNDLE`, `BATCH_DELTA`) | 429370 | 280 | 1984 | 377542 | 320 | 1100 | 1.137 |
-| zstd-workspace (+ `ZSTD_WORKSPACE`) | 418514 | 144 | 2004 | 368246 | 188 | 1100 | 1.136 |
-| zstd-workspace-lean (+ `ZSTD_WORKSPACE`, `ZSTD_LEAN`) | 411322 | 144 | 2004 | 359458 | 188 | 1100 | 1.144 |
+| Configuration | C++ text | C++ data | C++ bss | Rust text | Rust data | Rust bss | C++ flash / Rust flash | C++ RAM / Rust RAM |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| default (`embedded`) | 353714 | 136 | 1076 | 363182 | 192 | 1088 | 0.974 | 0.947 |
+| fec-xor (+ `SEDSNET_FEC_XOR`) | 362634 | 136 | 1076 | 371358 | 192 | 1088 | 0.976 | 0.947 |
+| board (+ `FEC_XOR`, `COMPACT_BUNDLE`) | 367402 | 136 | 1084 | 375846 | 192 | 1096 | 0.977 | 0.947 |
+| batch (+ `COMPACT_BUNDLE`, `BATCH_DELTA`) | 369618 | 276 | 1088 | 378510 | 320 | 1100 | 0.976 | 0.961 |
+| zstd-workspace (+ `ZSTD_WORKSPACE`) | 363114 | 140 | 1108 | 368998 | 200 | 1100 | 0.984 | 0.960 |
+| zstd-workspace-lean (+ `ZSTD_WORKSPACE`, `ZSTD_LEAN`) | 355250 | 140 | 1108 | 360542 | 200 | 1100 | 0.985 | 0.960 |
 
-Measured with arm-none-eabi-gcc 13.3.1 (STM32CubeCLT 1.20.0) and rustc
-1.99.1 on upstream 6b8f12a (zstd-sys 2.2.1, zstd 1.6.0 upstream; the port
+Flash is text + data and RAM is static RAM (data + bss). Measured with
+arm-none-eabi-gcc 13.3.1 (STM32CubeCLT 1.20.0) and rustc 1.99.1
+on upstream 6b8f12a (zstd-sys 2.2.1, zstd 1.6.0 upstream; the port
 vendors zstd 1.5.7).
 
-The C++ library is currently about 14% larger than upstream's (50 KB on
-the default configuration). Feature gates remove their code as upstream's
-do: each option adds about the same number of bytes in both builds, and zstd
-takes about 50 KB in both (both compile it with upstream's size CFLAGS;
-`ZSTD_LEAN` saves 7 KB here and 9 KB upstream). Both firmwares leave
+The C++ library is now smaller than upstream's in every configuration:
+8.5 to 9.5 KB less flash where zstd is only linked for packet compression,
+5.4 to 5.9 KB less with the zstd workspace (zstd 1.5.7's static-context
+path costs about 3 KB more than upstream's 1.6.0), and 50 to 70 bytes less
+static RAM. Feature gates remove their code as upstream's do; each option
+adds about the same number of bytes in both builds. Both firmwares leave
 `printf`-family code out (`--gc-sections` drops the one `snprintf` user,
 packet text formatting, when the firmware does not call it).
 
 How the C++ number came down from 525.5 KB (the first build of this
-configuration, default flags, PIC, no LTO) to 412.3 KB of text, without changing
-behaviour:
+configuration, default flags, PIC, no LTO) without changing behaviour or
+wire output:
 
 | Change | Default text (bytes) |
 | --- | ---: |
@@ -162,13 +175,24 @@ behaviour:
 | no PIC on bare metal | 487,770 |
 | whole-archive LTO prelink | 425,706 |
 | `-fwhole-program` (only the C ABI stays global) | 412,282 |
+| built-in type catalog `constexpr` (no static constructor), type cache on the heap as upstream | 412,106 |
+| upstream's sorted-vector `SmallMap` / `SmallSet` for `OrdMap` / `OrdSet` | 400,634 |
+| `SEDS_TRY` / `SEDS_TRY_ASSIGN` copy the checked error straight into the caller's result (Rust's `?`), checked accessors inline | 373,338 |
+| router state and time-sync runtime built in place (no large move constructors) | 371,450 |
+| `TelemetryError` message and sizes share storage (12 bytes, two stores per error) | 369,194 |
+| zstd in the LTO prelink | 360,706 |
+| single 1 KiB CRC-32 table | 353,442 |
+| merge of the test-parity work (allocation fixes in the library) | 353,714 |
 
-Where the rest goes (symbol sizes, default configuration, C++ vs Rust):
-the router module is 226 KB against 180 KB (functions upstream also has are
-11% larger here, and about 50 KB are helpers and std container code that
-rustc inlined or never generated); discovery, wire format, config and
-packet code add about 20 KB together; out-of-line libstdc++ container code
-(red-black tree, vector growth, string) is about 18 KB, partly because the
-port keeps `std::map` where upstream's embedded build uses its sorted-Vec
-`SmallMap`. The CRC table is 8 KB here against 16 KB in crc32fast. Static
-RAM (data + bss) is about 2.1 KB against 1.3 KB.
+Static RAM was 2112 bytes (data + bss) against upstream's 1280: the
+built-in type table (836 bytes) had a dynamic initialiser and lived in
+.bss, and the type cache slots were a static array where upstream allocates
+them on first use. Both now match upstream's placement.
+
+Where the bytes are now (symbol sizes, default configuration, C++ vs
+Rust): the router module is 200 KB against 188 KB (GCC's Thumb-2 code is
+still larger function for function than rustc's, whose -Oz runs LLVM's
+machine outliner), the CRC table is 1 KB against 16 KB, zstd is 50 KB
+against 58 KB after LTO, and out-of-line runtime and container code is
+about the same in both.
+
