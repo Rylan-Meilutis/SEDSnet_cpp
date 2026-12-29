@@ -32,7 +32,7 @@ public:
     static SharedSlice copy_from(std::span<const T> items) {
         SharedSlice out;
         if (items.empty()) return out;
-        std::shared_ptr<T[]> owned(new T[items.size()]);
+        std::shared_ptr<T[]> owned = allocate(items.size());
         std::copy(items.begin(), items.end(), owned.get());
         out.ptr_ = std::shared_ptr<const T>(owned, owned.get());
         out.len_ = items.size();
@@ -61,7 +61,7 @@ public:
         if (len == 0) {
             return out;
         }
-        std::shared_ptr<T[]> owned(new T[len]);
+        std::shared_ptr<T[]> owned = allocate(len);
         fill(owned.get());
         out.ptr_ = std::shared_ptr<const T>(owned, owned.get());
         out.len_ = len;
@@ -98,6 +98,18 @@ public:
     }
 
 private:
+    /// The elements and the reference counts in one allocation, as Rust's
+    /// `Arc<[T]>` (`shared_ptr<T[]>(new T[n])` would take two).
+    static std::shared_ptr<T[]> allocate(size_t len) {
+#if defined(__cpp_lib_smart_ptr_for_overwrite) && __cpp_lib_smart_ptr_for_overwrite >= 202002L
+        return std::make_shared_for_overwrite<T[]>(len);
+#elif defined(__cpp_lib_shared_ptr_arrays) && __cpp_lib_shared_ptr_arrays >= 201707L
+        return std::make_shared<T[]>(len);
+#else
+        return std::shared_ptr<T[]>(new T[len]);
+#endif
+    }
+
     std::shared_ptr<const T> ptr_;
     size_t len_ = 0;
 };
