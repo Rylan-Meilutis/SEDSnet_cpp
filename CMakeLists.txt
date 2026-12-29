@@ -137,19 +137,47 @@ list(REMOVE_DUPLICATES _SEDSNET_FEATURES)
 # ------------------------------------------------------------------
 # Library
 # ------------------------------------------------------------------
-find_path(ZSTD_INCLUDE_DIR zstd.h HINTS /opt/homebrew/include /usr/local/include /usr/include)
-find_library(ZSTD_LIBRARY NAMES zstd libzstd HINTS /opt/homebrew/lib /usr/local/lib /usr/lib)
-if(NOT ZSTD_INCLUDE_DIR OR NOT ZSTD_LIBRARY)
-  message(FATAL_ERROR "sedsnet_cpp needs zstd (headers and library)")
+# zstd: upstream bundles zstd 1.5.7 (zstd-sys) into its static library, so the
+# port builds the vendored copy into libsedsnet.a the same way. A system zstd
+# can be used instead with SEDSNET_SYSTEM_ZSTD=ON.
+option(SEDSNET_SYSTEM_ZSTD "Link a system zstd instead of the vendored zstd 1.5.7" OFF)
+set(_SEDSNET_ZSTD_LINK "")
+set(_SEDSNET_ZSTD_OBJECTS "")
+if(SEDSNET_SYSTEM_ZSTD)
+  find_path(ZSTD_INCLUDE_DIR zstd.h HINTS /opt/homebrew/include /usr/local/include /usr/include)
+  find_library(ZSTD_LIBRARY NAMES zstd libzstd HINTS /opt/homebrew/lib /usr/local/lib /usr/lib)
+  if(NOT ZSTD_INCLUDE_DIR OR NOT ZSTD_LIBRARY)
+    message(FATAL_ERROR "SEDSNET_SYSTEM_ZSTD=ON but zstd (headers and library) was not found")
+  endif()
+  set(_SEDSNET_ZSTD_LINK "${ZSTD_LIBRARY}")
+else()
+  set(ZSTD_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/zstd/lib")
+  file(GLOB _SEDSNET_ZSTD_SOURCES CONFIGURE_DEPENDS
+    "${ZSTD_INCLUDE_DIR}/common/*.c"
+    "${ZSTD_INCLUDE_DIR}/compress/*.c"
+    "${ZSTD_INCLUDE_DIR}/decompress/*.c")
+  add_library(sedsnet_zstd OBJECT ${_SEDSNET_ZSTD_SOURCES})
+  target_include_directories(sedsnet_zstd PRIVATE "${ZSTD_INCLUDE_DIR}")
+  # As zstd-sys builds it: no legacy formats and no multithreading.
+  # The x86-64 decoder assembly only changes speed, never output, so it is off.
+  target_compile_definitions(sedsnet_zstd PRIVATE
+    ZSTD_LEGACY_SUPPORT=0 ZSTD_DISABLE_ASM=1)
+  set_target_properties(sedsnet_zstd PROPERTIES POSITION_INDEPENDENT_CODE ON C_VISIBILITY_PRESET hidden)
+  if(SEDSNET_FORCE_RELEASE AND NOT MSVC)
+    target_compile_options(sedsnet_zstd PRIVATE -O2)
+  endif()
+  set(_SEDSNET_ZSTD_OBJECTS "$<TARGET_OBJECTS:sedsnet_zstd>")
 endif()
 
 file(GLOB_RECURSE SEDSNET_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp")
-add_library(sedsnet STATIC ${SEDSNET_SOURCES})
+add_library(sedsnet STATIC ${SEDSNET_SOURCES} ${_SEDSNET_ZSTD_OBJECTS})
 add_library(sedsnet::sedsnet ALIAS sedsnet)
 target_include_directories(sedsnet
   PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/C-Headers"
   PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src" "${ZSTD_INCLUDE_DIR}")
-target_link_libraries(sedsnet PUBLIC "${ZSTD_LIBRARY}")
+if(_SEDSNET_ZSTD_LINK)
+  target_link_libraries(sedsnet PUBLIC "${_SEDSNET_ZSTD_LINK}")
+endif()
 target_compile_definitions(sedsnet PRIVATE ${_SEDSNET_FEATURES}
   SEDSNET_UPSTREAM_VERSION_STR="${SEDSNET_UPSTREAM_VERSION}")
 set_target_properties(sedsnet PROPERTIES LINKER_LANGUAGE CXX POSITION_INDEPENDENT_CODE ON)
@@ -174,23 +202,70 @@ if(Threads_FOUND AND NOT SEDSNET_EMBEDDED_BUILD)
   target_link_libraries(sedsnet PUBLIC Threads::Threads)
 endif()
 
+set(_SEDSNET_CFG_DEFS "")
 foreach(_cfg DEVICE_IDENTIFIER MAX_STACK_PAYLOAD MAX_QUEUE_BUDGET MAX_RECENT_RX_IDS)
   if(NOT SEDSNET_${_cfg} STREQUAL "")
     if(_cfg STREQUAL "DEVICE_IDENTIFIER")
-      target_compile_definitions(sedsnet PRIVATE SEDSNET_CFG_${_cfg}="${SEDSNET_${_cfg}}")
+      list(APPEND _SEDSNET_CFG_DEFS SEDSNET_CFG_${_cfg}="${SEDSNET_${_cfg}}")
     else()
-      target_compile_definitions(sedsnet PRIVATE SEDSNET_CFG_${_cfg}=${SEDSNET_${_cfg}})
+      list(APPEND _SEDSNET_CFG_DEFS SEDSNET_CFG_${_cfg}=${SEDSNET_${_cfg}})
     endif()
   endif()
 endforeach()
+# Build-time tuning keys that upstream reads with option_env!: from
+# SEDSNET_ENV_<KEY> cache variables (as upstream's CMake forwards them to
+# build.py) or, failing that, from the environment at configure time. The
+# dedicated SEDSNET_* variables above take precedence. Values are parsed as
+# upstream's const parsers do: decimal digits (QUEUE_GROW_STEP may have a
+# fraction), DEVICE_IDENTIFIER as a string.
+set(_SEDSNET_CFG_KEYS
+  BATCH_BYPASS_PRIORITY BATCH_MAX_BYTES BATCH_MAX_DELAY_MS BATCH_ZSTD_MIN_ITEMS
+  DEVICE_IDENTIFIER MAX_HANDLER_RETRIES MAX_QUEUE_BUDGET MAX_QUEUE_SIZE
+  MAX_RECENT_RX_IDS MAX_STACK_PAYLOAD ORDERED_RX_STREAMS PAYLOAD_COMPRESS_THRESHOLD
+  QUEUE_GROW_STEP RELIABLE_MAX_END_TO_END_ACK_CACHE RELIABLE_MAX_END_TO_END_PENDING
+  RELIABLE_MAX_PENDING RELIABLE_MAX_RETRIES RELIABLE_MAX_RETURN_ROUTES
+  RELIABLE_RETRANSMIT_MS RX_REPLAY_IDLE_MS RX_REPLAY_PEERS RX_REPLAY_WINDOW
+  SCHEMA_JSON_CHUNK_BYTES STARTING_QUEUE_SIZE STATIC_HEX_LENGTH
+  STATIC_STRING_LENGTH STRING_PRECISION)
+foreach(_key IN LISTS _SEDSNET_CFG_KEYS)
+  if(_key MATCHES "^(DEVICE_IDENTIFIER|MAX_STACK_PAYLOAD|MAX_QUEUE_BUDGET|MAX_RECENT_RX_IDS)$"
+     AND NOT SEDSNET_${_key} STREQUAL "")
+    continue()
+  endif()
+  set(_val "")
+  if(DEFINED SEDSNET_ENV_${_key} AND NOT "${SEDSNET_ENV_${_key}}" STREQUAL "")
+    set(_val "${SEDSNET_ENV_${_key}}")
+  elseif(DEFINED ENV{${_key}} AND NOT "$ENV{${_key}}" STREQUAL "")
+    set(_val "$ENV{${_key}}")
+  endif()
+  if(_val STREQUAL "")
+    continue()
+  endif()
+  if(_key STREQUAL "DEVICE_IDENTIFIER")
+    list(APPEND _SEDSNET_CFG_DEFS SEDSNET_CFG_${_key}="${_val}")
+  elseif(_key STREQUAL "QUEUE_GROW_STEP")
+    if(NOT _val MATCHES "^[0-9]+(\\.[0-9]+)?$")
+      message(FATAL_ERROR "${_key}=${_val}: expected a decimal number")
+    endif()
+    list(APPEND _SEDSNET_CFG_DEFS SEDSNET_CFG_${_key}=${_val})
+  else()
+    if(NOT _val MATCHES "^[0-9]+$")
+      message(FATAL_ERROR "${_key}=${_val}: expected decimal digits")
+    endif()
+    list(APPEND _SEDSNET_CFG_DEFS SEDSNET_CFG_${_key}=${_val})
+  endif()
+endforeach()
+
 if(NOT SEDSNET_SCHEMA_PATH STREQUAL "")
   get_filename_component(_seds_schema "${SEDSNET_SCHEMA_PATH}" ABSOLUTE)
-  target_compile_definitions(sedsnet PRIVATE SEDSNET_CFG_SCHEMA_PATH="${_seds_schema}")
+  list(APPEND _SEDSNET_CFG_DEFS SEDSNET_CFG_SCHEMA_PATH="${_seds_schema}")
 endif()
 if(NOT SEDSNET_IPC_SCHEMA_PATH STREQUAL "")
   get_filename_component(_seds_ipc "${SEDSNET_IPC_SCHEMA_PATH}" ABSOLUTE)
-  target_compile_definitions(sedsnet PRIVATE SEDSNET_CFG_IPC_SCHEMA_PATH="${_seds_ipc}")
+  list(APPEND _SEDSNET_CFG_DEFS SEDSNET_CFG_IPC_SCHEMA_PATH="${_seds_ipc}")
 endif()
+
+target_compile_definitions(sedsnet PRIVATE ${_SEDSNET_CFG_DEFS})
 
 # Interface definitions: identical to upstream, they select what sedsnet.h declares.
 if(SEDSNET_COMPACT_PACKET_STORE OR SEDSNET_COMPACT_PACKET_COMPRESSION)
@@ -257,12 +332,14 @@ if(SEDSNET_ENABLE_TESTS)
   # Router and C API suites, ported from upstream's router and c_api tests.
   # They use upstream's #[cfg(test)] hooks, so they link a second build of
   # the library with SEDSNET_TEST_HOOKS=1; the shipped library never has them.
-  add_library(sedsnet_testhooks STATIC EXCLUDE_FROM_ALL ${SEDSNET_SOURCES})
+  add_library(sedsnet_testhooks STATIC EXCLUDE_FROM_ALL ${SEDSNET_SOURCES} ${_SEDSNET_ZSTD_OBJECTS})
   target_include_directories(sedsnet_testhooks
     PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/C-Headers" "${CMAKE_CURRENT_SOURCE_DIR}/src" "${ZSTD_INCLUDE_DIR}")
-  target_compile_definitions(sedsnet_testhooks PUBLIC ${_SEDSNET_FEATURES} SEDSNET_TEST_HOOKS=1
+  target_compile_definitions(sedsnet_testhooks PUBLIC ${_SEDSNET_FEATURES} ${_SEDSNET_CFG_DEFS} SEDSNET_TEST_HOOKS=1
     SEDSNET_UPSTREAM_VERSION_STR="${SEDSNET_UPSTREAM_VERSION}")
-  target_link_libraries(sedsnet_testhooks PUBLIC "${ZSTD_LIBRARY}")
+  if(_SEDSNET_ZSTD_LINK)
+    target_link_libraries(sedsnet_testhooks PUBLIC "${_SEDSNET_ZSTD_LINK}")
+  endif()
   if(Threads_FOUND AND NOT SEDSNET_EMBEDDED_BUILD)
     target_link_libraries(sedsnet_testhooks PUBLIC Threads::Threads)
   endif()
