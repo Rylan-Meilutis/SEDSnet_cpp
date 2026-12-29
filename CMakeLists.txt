@@ -329,6 +329,37 @@ if(SEDSNET_ENABLE_TESTS)
     gtest_discover_tests(sedsnet_unit_tests DISCOVERY_TIMEOUT 60)
   endif()
 
+  # Upstream's tests/*.rs integration tests: they see only the public crate,
+  # so they link the shipped library, in every configuration (each file
+  # gates itself on the SEDSNET_FEATURE_* macros as upstream's #![cfg] does).
+  # The ones that install a #[global_allocator] each get their own
+  # executable from tests/alloc/, which replaces operator new/delete the way
+  # that upstream file replaces the allocator.
+  file(GLOB SEDSNET_INTEGRATION_TESTS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/*.cpp")
+  file(GLOB SEDSNET_ALLOC_TESTS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/alloc/*.cpp")
+  set(_SEDSNET_PUBLIC_TEST_TARGETS "")
+  if(SEDSNET_INTEGRATION_TESTS)
+    add_executable(sedsnet_integration_tests ${SEDSNET_INTEGRATION_TESTS})
+    list(APPEND _SEDSNET_PUBLIC_TEST_TARGETS sedsnet_integration_tests)
+  endif()
+  foreach(_alloc_source IN LISTS SEDSNET_ALLOC_TESTS)
+    get_filename_component(_alloc_name "${_alloc_source}" NAME_WE)
+    add_executable(sedsnet_alloc_${_alloc_name} "${_alloc_source}")
+    list(APPEND _SEDSNET_PUBLIC_TEST_TARGETS sedsnet_alloc_${_alloc_name})
+  endforeach()
+  foreach(_target IN LISTS _SEDSNET_PUBLIC_TEST_TARGETS)
+    target_include_directories(${_target} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src"
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration" "${ZSTD_INCLUDE_DIR}")
+    target_compile_definitions(${_target} PRIVATE ${_SEDSNET_FEATURES}
+      SEDSNET_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"
+      SEDSNET_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(${_target} PRIVATE sedsnet GTest::gtest_main)
+    if(Threads_FOUND AND NOT SEDSNET_EMBEDDED_BUILD)
+      target_link_libraries(${_target} PRIVATE Threads::Threads)
+    endif()
+    gtest_discover_tests(${_target} DISCOVERY_TIMEOUT 120 PROPERTIES TIMEOUT 300)
+  endforeach()
+
   # Router and C API suites, ported from upstream's router and c_api tests.
   # They use upstream's #[cfg(test)] hooks, so they link a second build of
   # the library with SEDSNET_TEST_HOOKS=1; the shipped library never has them.
