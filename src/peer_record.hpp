@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <map>
 #include <memory>
+#include <new>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -24,8 +25,24 @@ constexpr size_t allocation_bytes() {
     return sizeof(T) + sizeof(void*) + 4 * sizeof(size_t);
 }
 
-/// `try_string`.
-inline Result<std::string> try_string(std::string_view value) { return std::string(value); }
+/// `try_string`: `String::try_reserve_exact`, so a refused allocation is
+/// retryable pressure rather than a failed process. (Builds without C++
+/// exceptions have no way to observe a refused `std::string` allocation;
+/// there it fails as an infallible Rust allocation does.)
+inline Result<std::string> try_string(std::string_view value) {
+    std::string out;
+#if defined(__cpp_exceptions)
+    try {
+        out.reserve(value.size());
+    } catch (const std::bad_alloc&) {
+        return Err(TelemetryError::Io("memory pressure"));
+    }
+#else
+    out.reserve(value.size());
+#endif
+    out.append(value);
+    return out;
+}
 
 /// `try_box_with`: admission-checked allocation.
 template <class T, class F>
@@ -33,7 +50,11 @@ Result<std::unique_ptr<T>> try_box_with(F&& make) {
     if constexpr (sizeof(T) != 0) {
         SEDS_TRY(memory_admission::check(allocation_bytes<T>(), sizeof(T)));
     }
-    return std::make_unique<T>(make());
+    // A null allocation is retryable pressure (upstream allocates T's layout
+    // directly and checks for null).
+    std::unique_ptr<T> out(new (std::nothrow) T(make()));
+    if (!out) return Err(TelemetryError::Io("memory pressure"));
+    return out;
 }
 
 /// `try_box`.
@@ -47,6 +68,9 @@ Result<std::unique_ptr<T>> try_box(T value) {
 template <class T>
 struct Prepared {
     bool existing = false;
+    /// `Existing { key: &'a str, .. }`: borrowed, as upstream, so refreshing
+    /// a known peer allocates no key.
+    std::string_view existing_key;
     std::string key;
     T value{};
     std::unique_ptr<T> boxed;
@@ -54,7 +78,7 @@ struct Prepared {
     /// `commit`.
     void commit(PeerMap<T>& map) {
         if (existing) {
-            *map.find(key)->second = std::move(value);
+            *map.find(existing_key)->second = std::move(value);
         } else {
             map.emplace(std::move(key), std::move(boxed));
         }
@@ -67,7 +91,7 @@ Result<Prepared<T>> prepare(const PeerMap<T>& map, std::string_view key, T value
     Prepared<T> out;
     if (map.find(key) != map.end()) {
         out.existing = true;
-        out.key = std::string(key);
+        out.existing_key = key;
         out.value = std::move(value);
         return out;
     }
