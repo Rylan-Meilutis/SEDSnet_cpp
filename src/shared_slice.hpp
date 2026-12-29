@@ -85,6 +85,8 @@ public:
     bool ptr_eq(const SharedSlice& other) const {
         return ptr_.get() == other.ptr_.get() && len_ == other.len_;
     }
+    /// `Arc::strong_count` (0 for an empty slice, which owns nothing).
+    long use_count() const { return ptr_.use_count(); }
 
     friend bool operator==(const SharedSlice& a, const SharedSlice& b) {
         return a.len_ == b.len_ && std::equal(a.begin(), a.end(), b.begin());
@@ -124,6 +126,8 @@ public:
     size_t len() const { return bytes_.size(); }
     bool empty() const { return bytes_.empty(); }
     bool ptr_eq(const SharedStr& other) const { return bytes_.ptr_eq(other.bytes_); }
+    /// `Arc::strong_count`.
+    long use_count() const { return bytes_.use_count(); }
 
     friend bool operator==(const SharedStr& a, const SharedStr& b) { return a.view() == b.view(); }
     friend bool operator==(const SharedStr& a, std::string_view b) { return a.view() == b; }
