@@ -221,8 +221,11 @@ SharedSlice<uint8_t> join_frame_with_crc(std::span<const uint8_t> header, std::s
 SharedSlice<uint8_t> join_frame_parts_with_crc(std::initializer_list<std::span<const uint8_t>> parts);
 /// `split_crc32`: (data, crc).
 Result<std::pair<std::span<const uint8_t>, uint32_t>> split_crc32(std::span<const uint8_t> buf);
-/// Number of CRC verifications on this thread (test instrumentation upstream).
+#if SEDSNET_TEST_HOOKS && SEDSNET_FEATURE_STD
+/// Number of CRC verifications on this thread (`#[cfg(all(test, feature =
+/// "std"))] crc_verification_count`).
 size_t crc_verification_count();
+#endif
 Result<std::span<const uint8_t>> verify_crc32(std::span<const uint8_t> buf);
 Result<std::span<const uint8_t>> admitted_data(std::span<const uint8_t> buf);
 Result<std::span<const uint8_t>> frame_data(std::span<const uint8_t> buf, bool verify);

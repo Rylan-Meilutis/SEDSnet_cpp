@@ -45,8 +45,9 @@ private:
     uint32_t crc_ = 0;
 };
 
-/// Per-thread CRC work counters (upstream `counters`, test builds only;
-/// always compiled here, they cost one thread-local increment).
+#if SEDSNET_TEST_HOOKS && SEDSNET_FEATURE_STD
+/// Per-thread CRC work counters (upstream `#[cfg(all(test, feature =
+/// "std"))] counters`).
 namespace counters {
 struct Snapshot {
     size_t calls;
@@ -55,5 +56,6 @@ struct Snapshot {
 /// (CRC computations started, bytes hashed) on this thread so far.
 Snapshot snapshot();
 }  // namespace counters
+#endif
 
 }  // namespace sedsnet::crc32
