@@ -1,16 +1,12 @@
 // Port of the inline tests of src/admission_fairness.rs, plus a check that
 // the tagged victim selection agrees with the classifying one.
-//
-// `protected_and_frozen_packets_never_become_bulk_victims` uses
-// `side_transport::extract_side_header_template` for its compact-template
-// half; that half waits for the side-transport port (the packet and packed
-// halves are here).
 #include <gtest/gtest.h>
 
 #if SEDSNET_FEATURE_STD || SEDSNET_FEATURE_FAIR_ADMISSION
 
 #include "admission_fairness.hpp"
 #include "config.hpp"
+#include "side_transport/template.hpp"
 #include "wire_format.hpp"
 
 using namespace sedsnet;
@@ -31,7 +27,7 @@ TEST(AdmissionFairness, BoundedQueuesReplaceDominantProducerBeforeAnotherPeersOn
     EXPECT_EQ(singles.queue_victim(std::nullopt), std::nullopt);
 }
 
-TEST(AdmissionFairness, ProtectedPacketsNeverBecomeBulkVictims) {
+TEST(AdmissionFairness, ProtectedAndFrozenPacketsNeverBecomeBulkVictims) {
     auto ep = config::register_endpoint("FAIR_KEEP_ENDPOINT", false).value();
     auto reg = [&](const char* name, ReliableMode mode) {
         const DataEndpoint eps[1] = {ep};
@@ -46,17 +42,30 @@ TEST(AdmissionFairness, ProtectedPacketsNeverBecomeBulkVictims) {
         const DataEndpoint eps[1] = {ep};
         return Packet::make(ty, eps, "SOURCE", 1, SharedSlice<uint8_t>::copy_from(ones)).value();
     };
+    auto template_of = [](const Packet& p) {
+        auto frame = wire_format::pack_packet(p);
+        return side_transport::extract_side_header_template(frame.span());
+    };
     Packet packet = make(plain);
     EXPECT_TRUE(packet_owner(packet, 0).has_value());
     EXPECT_TRUE(packed_owner(wire_format::pack_packet(packet).span(), 0).has_value());
     EXPECT_FALSE(packed_owner(wire_format::pack_packet(packet).span(), 200).has_value());
+    auto tmpl = template_of(packet);
+    ASSERT_TRUE(tmpl.is_ok());
+    EXPECT_EQ(compact_incoming(tmpl.value().template_),
+              std::make_optional(std::make_pair(wire_format::source_address_for_sender("SOURCE"), uint8_t{0})));
     // A time epoch freezes no destination.
     Packet stepped = make(plain).with_time_epoch(3);
     EXPECT_TRUE(packet_owner(stepped, 0).has_value());
     EXPECT_TRUE(packed_owner(wire_format::pack_packet(stepped).span(), 0).has_value());
+    auto stepped_tmpl = template_of(stepped);
+    ASSERT_TRUE(stepped_tmpl.is_ok());
+    EXPECT_TRUE(compact_incoming(stepped_tmpl.value().template_).has_value());
     Packet rel = make(reliable);
     EXPECT_FALSE(packet_owner(rel, 0).has_value());
     EXPECT_FALSE(packed_owner(wire_format::pack_packet(rel).span(), 0).has_value());
+    // A reliable frame carries a reliable header: it never has a template.
+    EXPECT_TRUE(template_of(rel).is_err());
     const DataEndpoint eps[1] = {ep};
     const uint64_t targets[1] = {42};
     Packet frozen = Packet::new_with_wire_contract(plain, eps, "SOURCE", 1, 1, SharedSlice<uint8_t>::copy_from(ones),
@@ -64,20 +73,9 @@ TEST(AdmissionFairness, ProtectedPacketsNeverBecomeBulkVictims) {
                         .value();
     EXPECT_FALSE(packet_owner(frozen, 0).has_value());
     EXPECT_FALSE(packed_owner(wire_format::pack_packet(frozen).span(), 0).has_value());
-
-    // The compact-template classifier, through a stand-in for
-    // `side_transport::SideHeaderTemplate`.
-    struct Template {
-        std::optional<DataType> ty;
-        bool frozen;
-        std::optional<DataType> data_type() const { return ty; }
-        bool has_target_contract() const { return frozen; }
-        std::optional<uint32_t> source_address() const { return wire_format::source_address_for_sender("SOURCE"); }
-    };
-    EXPECT_EQ(compact_incoming(Template{plain, false}),
-              std::make_optional(std::make_pair(wire_format::source_address_for_sender("SOURCE"), uint8_t{0})));
-    EXPECT_FALSE(compact_incoming(Template{plain, true}).has_value());
-    EXPECT_FALSE(compact_incoming(Template{reliable, false}).has_value());
+    auto frozen_tmpl = template_of(frozen);
+    ASSERT_TRUE(frozen_tmpl.is_ok());
+    EXPECT_FALSE(compact_incoming(frozen_tmpl.value().template_).has_value());
 }
 
 TEST(AdmissionFairness, UnknownLargeMembershipDoesNotGuessAnEvictionVictim) {

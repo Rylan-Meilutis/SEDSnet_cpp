@@ -9,10 +9,6 @@
 namespace sedsnet::system_reliable_drop {
 namespace {
 
-// Not ported here: reliable_ordered_delivers_in_order -- already ported as
-// tests/router/reliable_tests_test.cpp:ReliableTests.ReliableOrderedDeliversInOrder
-// (the same test, which upstream also has in src/tests).
-
 Packet bytes_packet(DataType ty, DataEndpoint ep, uint64_t timestamp, std::vector<uint8_t> payload) {
     const DataEndpoint eps[] = {ep};
     return unwrap(Packet::make(ty, eps, "SOURCE", timestamp, SharedSlice<uint8_t>::from_vector(std::move(payload))));
@@ -117,6 +113,37 @@ TEST(SystemReliableDropLinkRecovery, ReliableLinkRecoversFromDroppedFrames) {
     EXPECT_TRUE(dropped_data_once) << "test did not drop a data frame";
     EXPECT_TRUE(dropped_control_once) << "test did not drop a reliable control frame";
     EXPECT_EQ(got, expected) << "reliable delivery should recover from drops";
+}
+
+TEST(SystemReliableDropLinkRecovery, ReliableOrderedDeliversInOrder) {
+    ensure_common_test_schema();
+    const SharedNow now = new_now();
+
+    const Hits received;
+    const EndpointHandler handler = received.handler(DataEndpoint::named("RADIO"));
+
+    auto router = Router::new_with_clock(RouterConfig::make({handler}), shared_clock(now));
+
+    const RouterSideId side =
+        router->add_side_packed_with_options("SRC", [](std::span<const uint8_t>) -> Result<void> { return Ok(); },
+                                             side_options(true));
+
+    const Packet pkt1 = gps_packet({1.0f, 0.0f, 0.0f}, {DataEndpoint::named("RADIO")}, 1);
+    const Packet pkt2 = gps_packet({2.0f, 0.0f, 0.0f}, {DataEndpoint::named("RADIO")}, 2);
+
+    const auto seq1 = wire_format::pack_packet_with_reliable(pkt1, wire_format::ReliableHeader{0, 1, 0});
+    const auto seq2 = wire_format::pack_packet_with_reliable(pkt2, wire_format::ReliableHeader{0, 2, 0});
+
+    unwrap(router->rx_packed_from_side(seq2.span(), side), "rx seq2 failed");
+    EXPECT_TRUE(received.snapshot().empty())
+        << "ordered status must be held until the missing earlier packet arrives";
+    unwrap(router->rx_packed_from_side(seq1.span(), side), "rx seq1 failed");
+    EXPECT_EQ(received.snapshot(), (std::vector<uint32_t>{1, 2}))
+        << "arrival of the missing packet must immediately release both in order";
+    unwrap(router->rx_packed_from_side(seq2.span(), side), "rx seq2 retransmit failed");
+
+    const std::vector<uint32_t> got = received.snapshot();
+    EXPECT_EQ(got, (std::vector<uint32_t>{1, 2})) << "ordered reliable delivery must reorder";
 }
 
 TEST(SystemReliableDropLinkRecovery, OrderedEndToEndWaitsForAckAcrossUnsequencedGateway) {

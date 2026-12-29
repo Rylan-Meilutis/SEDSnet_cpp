@@ -6,6 +6,7 @@
 // full-size copies.
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -19,19 +20,52 @@
 #include "config.hpp"
 #include "packet.hpp"
 #include "router.hpp"
+#include "shared_slice.hpp"
 #include "wire_format.hpp"
 
 // Upstream's allocator, per thread: LARGE counts allocations of at least
 // 3000 bytes and LARGE_LIVE tracks how many are live (and the peak); CHUNK
 // and CHUNK_LIVE do the same for 1000..=1050-byte blocks (one side chunk).
+//
+// That window is one 1024-byte chunk frame in an `Arc<[u8]>`, whose
+// allocation carries Rust's 16-byte strong/weak header (1040 bytes). A
+// `SharedSlice` is one allocation too, but the standard library's shared
+// array header differs (32 bytes in libc++), so the window is shifted by the
+// difference, measured once at startup: it still selects exactly the
+// allocations holding one chunk frame.
 namespace {
 thread_local std::optional<size_t> CHUNK;
 thread_local std::optional<std::pair<size_t, size_t>> CHUNK_LIVE;
 thread_local std::optional<size_t> LARGE;
 thread_local std::optional<std::pair<size_t, size_t>> LARGE_LIVE;
+thread_local std::optional<size_t> MEASURED;
+
+constexpr size_t RUST_ARC_HEADER = 16;
+
+size_t shared_slice_header() {
+    static const size_t header = [] {
+        MEASURED = 0;
+        { auto probe = sedsnet::SharedSlice<uint8_t>::from_vector(std::vector<uint8_t>(1024, 0)); }
+        size_t largest = *MEASURED;
+        MEASURED.reset();
+        return largest > 1024 ? largest - 1024 : size_t{0};
+    }();
+    return header;
+}
+
+size_t chunk_shift() {
+    size_t header = shared_slice_header();
+    return header > RUST_ARC_HEADER ? header - RUST_ARC_HEADER : 0;
+}
+
+bool in_chunk_window(size_t size) {
+    static const size_t shift = chunk_shift();
+    return size >= 1000 + shift && size <= 1050 + shift;
+}
 }  // namespace
 
 bool sedsnet_alloc_test::on_alloc(std::size_t size, std::size_t) {
+    if (MEASURED && size >= 1024 && size < 1024 + 256) *MEASURED = std::max(*MEASURED, size);
     if (size >= 3000) {
         if (LARGE) ++*LARGE;
         if (LARGE_LIVE) {
@@ -39,7 +73,7 @@ bool sedsnet_alloc_test::on_alloc(std::size_t size, std::size_t) {
             LARGE_LIVE = std::pair<size_t, size_t>(live + 1, std::max(peak, live + 1));
         }
     }
-    if (size >= 1000 && size <= 1050) {
+    if ((CHUNK || CHUNK_LIVE) && in_chunk_window(size)) {
         if (CHUNK_LIVE) {
             auto [live, peak] = *CHUNK_LIVE;
             CHUNK_LIVE = std::pair<size_t, size_t>(live + 1, std::max(peak, live + 1));
@@ -53,7 +87,7 @@ void sedsnet_alloc_test::on_dealloc(std::size_t size, std::size_t) {
         auto [live, peak] = *LARGE_LIVE;
         LARGE_LIVE = std::pair<size_t, size_t>(live == 0 ? 0 : live - 1, peak);
     }
-    if (size >= 1000 && size <= 1050 && CHUNK_LIVE) {
+    if (CHUNK_LIVE && in_chunk_window(size)) {
         auto [live, peak] = *CHUNK_LIVE;
         CHUNK_LIVE = std::pair<size_t, size_t>(live - 1, peak);
     }
@@ -132,6 +166,7 @@ TEST(PacketPackingMemory, SchemaChunksDoNotAllocateBodyAndWrapperCopies) {
     auto packet = Packet::make(DataType::DISCOVERY_SCHEMA, DISCOVERY_EPS, "GB", 1, payload);
     ASSERT_TRUE(packet.is_ok());
     LARGE = 0;
+    (void)in_chunk_window(0);  // measure the window before counting starts
     CHUNK = 0;
     CHUNK_LIVE = std::pair<size_t, size_t>(0, 0);
     auto sent = router->tx(std::move(packet).value());
@@ -201,6 +236,7 @@ TEST(PacketPackingMemory, IncompressibleUserPayloadChunksDoNotAllocateBodyAndWra
     auto packet = Packet::make(ty, eps, "GB", 1, incompressible(3600, 0x5151'2468));
     ASSERT_TRUE(packet.is_ok());
     LARGE = 0;
+    (void)in_chunk_window(0);  // measure the window before counting starts
     CHUNK = 0;
     CHUNK_LIVE = std::pair<size_t, size_t>(0, 0);
     auto result = router->tx(std::move(packet).value());
