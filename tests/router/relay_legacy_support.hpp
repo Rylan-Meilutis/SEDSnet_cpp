@@ -28,6 +28,7 @@ using router::QueuedDelivery;
 using router::RouterInner;
 using router::RouterItem;
 using router::RouterRxItem;
+using router::Router;
 using router::RouterTxItem;
 using router::TxQueued;
 using router::TxWork;
@@ -91,6 +92,14 @@ inline Result<void> send_reliable_to_side(const Relay& relay, size_t side, Route
 inline bool note_reliable_return_route(const Relay& relay, size_t side, uint64_t packet_id) {
     auto guard = relay.core.begin_reliable_local_admission(side, packet_id);
     return guard.is_ok() && guard.value().has_value();
+}
+
+/// `#[cfg(test)] Router::test_hop_history_retired` (router.rs).
+inline bool test_hop_history_retired(const Router& router, size_t side, DataType ty) {
+    auto st = router.state.lock();
+    auto it = st->reliable_tx.find(Router::reliable_key(side, ty));
+    return it != st->reliable_tx.end() && it->second.next_seq != 0 && it->second.sent.empty() &&
+           it->second.sent_order.is_empty();
 }
 
 /// `queued_data`: the original publication of a queued item (panics on a
