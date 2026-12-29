@@ -101,6 +101,31 @@ inline constexpr uint64_t CONTROL_SLOW_LINK_CAPACITY_BPS = 512;
 /// `ROUTER_INSTANCE_SEQ`: per-process router instance counter, from 1.
 inline std::atomic<uint32_t> ROUTER_INSTANCE_SEQ{1};
 
+#if SEDSNET_TEST_HOOKS && SEDSNET_FEATURE_STD
+/// `#[cfg(all(test, feature = "std"))] fair_tag_test_switch`: makes victim
+/// selection on this thread classify every queued item on the spot, for
+/// differential tests of the tagged selection.
+namespace fair_tag_test_switch {
+inline thread_local bool DISABLED = false;
+inline bool disabled() { return DISABLED; }
+inline void set_disabled(bool disabled) { DISABLED = disabled; }
+}  // namespace fair_tag_test_switch
+#endif
+
+#if SEDSNET_TEST_HOOKS
+/// `#[cfg(test)] test_dispatch_counter`: queued transmit items handed to
+/// dispatch on this thread.
+namespace test_dispatch_counter {
+inline thread_local uint64_t COUNT = 0;
+inline void bump() { COUNT += 1; }
+inline uint64_t take() {
+    const uint64_t n = COUNT;
+    COUNT = 0;
+    return n;
+}
+}  // namespace test_dispatch_counter
+#endif
+
 /// `RemoteSidePlan`: `Target(Vec<RouterSideId>)` (its only variant).
 struct RemoteSidePlan {
     std::vector<RouterSideId> target;

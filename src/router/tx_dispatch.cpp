@@ -90,6 +90,9 @@ Result<void> Router::dispatch_queued_item(TxWork work) const {
 // Initial synchronous sends retain their legacy reporting/error contract;
 // queue workers alone may turn an already accepted refusal into deferral.
 Result<void> Router::dispatch_queued_item_with_origin(TxWork work, bool called_from_queue) const {
+#if SEDSNET_TEST_HOOKS
+    test_dispatch_counter::bump();
+#endif
     const bool owed_turn = work.owed_turn;
     TxQueued queued = std::move(work.queued);
     const bool local_side_work = RouterInner::local_ordered_side(queued);
