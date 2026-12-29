@@ -106,10 +106,11 @@ What a bare-metal build does by default (none of it changes behaviour):
   (src/small_map.hpp) instead of `std::map` / `std::set`, exactly where
   upstream's embedded build switches from `BTreeMap` (same key order). Their
   storage code is one non-template implementation shared by every table.
-- The software CRC-32 uses the single 1 KiB table (hosted builds slice by 8
-  with 8 KiB, upstream's crc32fast by 16 with 16 KiB). The values are the
-  same; a board that needs CRC throughput installs its hardware unit with
-  `seds_set_crc32_fn`.
+- The software CRC-32 slices by 8 with an 8 KiB table, as hosted builds
+  do (upstream's crc32fast slices by 16 with 16 KiB). A single 1 KiB table
+  would save about 7 KB of flash at roughly a fifth of the throughput; the
+  port keeps the faster table. A board with a hardware CRC unit can install
+  it with `seds_set_crc32_fn`.
 
 ### Options
 
@@ -143,23 +144,23 @@ what each library pulls in. Flash is text + data, in bytes.
 
 | Configuration | C++ text | C++ data | C++ bss | Rust text | Rust data | Rust bss | C++ flash / Rust flash | C++ RAM / Rust RAM |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| default (`embedded`) | 353714 | 136 | 1076 | 363182 | 192 | 1088 | 0.974 | 0.947 |
-| fec-xor (+ `SEDSNET_FEC_XOR`) | 362634 | 136 | 1076 | 371358 | 192 | 1088 | 0.976 | 0.947 |
-| board (+ `FEC_XOR`, `COMPACT_BUNDLE`) | 367402 | 136 | 1084 | 375846 | 192 | 1096 | 0.977 | 0.947 |
-| batch (+ `COMPACT_BUNDLE`, `BATCH_DELTA`) | 369618 | 276 | 1088 | 378510 | 320 | 1100 | 0.976 | 0.961 |
-| zstd-workspace (+ `ZSTD_WORKSPACE`) | 363114 | 140 | 1108 | 368998 | 200 | 1100 | 0.984 | 0.960 |
-| zstd-workspace-lean (+ `ZSTD_WORKSPACE`, `ZSTD_LEAN`) | 355250 | 140 | 1108 | 360542 | 200 | 1100 | 0.985 | 0.960 |
+| default (`embedded`) | 360978 | 136 | 1076 | 362214 | 180 | 1088 | 0.996 | 0.956 |
+| fec-xor (+ `SEDSNET_FEC_XOR`) | 369882 | 136 | 1076 | 370382 | 180 | 1088 | 0.999 | 0.956 |
+| board (+ `FEC_XOR`, `COMPACT_BUNDLE`) | 374666 | 136 | 1084 | 374878 | 180 | 1096 | 0.999 | 0.956 |
+| batch (+ `COMPACT_BUNDLE`, `BATCH_DELTA`) | 376882 | 276 | 1088 | 377542 | 320 | 1100 | 0.998 | 0.961 |
+| zstd-workspace (+ `ZSTD_WORKSPACE`) | 370362 | 140 | 1108 | 368246 | 188 | 1100 | 1.006 | 0.969 |
+| zstd-workspace-lean (+ `ZSTD_WORKSPACE`, `ZSTD_LEAN`) | 362498 | 140 | 1108 | 359458 | 188 | 1100 | 1.008 | 0.969 |
 
 Flash is text + data and RAM is static RAM (data + bss). Measured with
 arm-none-eabi-gcc 13.3.1 (STM32CubeCLT 1.20.0) and rustc 1.99.1
 on upstream 6b8f12a (zstd-sys 2.2.1, zstd 1.6.0 upstream; the port
 vendors zstd 1.5.7).
 
-The C++ library is now smaller than upstream's in every configuration:
-8.5 to 9.5 KB less flash where zstd is only linked for packet compression,
-5.4 to 5.9 KB less with the zstd workspace (zstd 1.5.7's static-context
-path costs about 3 KB more than upstream's 1.6.0), and 50 to 70 bytes less
-static RAM. Feature gates remove their code as upstream's do; each option
+Where zstd is only linked for packet compression the C++ library uses
+0.25 to 1.3 KB less flash than upstream's. With the zstd workspace it uses
+2.1 to 3.0 KB more, because zstd 1.5.7's static-context path costs about
+3 KB more than upstream's 1.6.0. Static RAM is 40 to 56 bytes less in every
+configuration. Feature gates remove their code as upstream's do; each option
 adds about the same number of bytes in both builds. Both firmwares leave
 `printf`-family code out (`--gc-sections` drops the one `snprintf` user,
 packet text formatting, when the firmware does not call it).
@@ -183,6 +184,7 @@ wire output:
 | zstd in the LTO prelink | 360,706 |
 | single 1 KiB CRC-32 table | 353,442 |
 | merge of the test-parity work (allocation fixes in the library) | 353,714 |
+| 8 KiB slicing-by-8 CRC-32 table restored for throughput | 360,978 |
 
 Static RAM was 2112 bytes (data + bss) against upstream's 1280: the
 built-in type table (836 bytes) had a dynamic initialiser and lived in
@@ -192,7 +194,7 @@ them on first use. Both now match upstream's placement.
 Where the bytes are now (symbol sizes, default configuration, C++ vs
 Rust): the router module is 200 KB against 188 KB (GCC's Thumb-2 code is
 still larger function for function than rustc's, whose -Oz runs LLVM's
-machine outliner), the CRC table is 1 KB against 16 KB, zstd is 50 KB
+machine outliner), the CRC table is 8 KB against 16 KB, zstd is 50 KB
 against 58 KB after LTO, and out-of-line runtime and container code is
 about the same in both.
 
