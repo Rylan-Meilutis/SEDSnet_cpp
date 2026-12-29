@@ -125,7 +125,7 @@ public:
 
     SortedVec() = default;
     ~SortedVec() { clear(); }
-    SortedVec(const SortedVec& o) { copy_from(o); }
+    SortedVec(const SortedVec& o) : SortedVecBase() { copy_from(o); }
     SortedVec(SortedVec&& o) noexcept = default;
     SortedVec& operator=(const SortedVec& o) {
         if (this != &o) {
