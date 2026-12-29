@@ -12,6 +12,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <span>
@@ -325,8 +326,116 @@ Result<LinkCapabilities> decode_discovery_link_capabilities(const Packet& pkt);
 Result<Packet> build_discovery_address(std::string_view sender, uint64_t timestamp_ms,
                                        const AddressAdvertisement& ad);
 
+/// The borrowed iterator `AddressView::endpoints` / `variables` return
+/// (upstream `impl Iterator`): little-endian 4-byte IDs of the payload,
+/// without the discovery-internal ones. It allocates nothing.
+template <class Id>
+class AddressIds {
+public:
+    class iterator {
+    public:
+        using iterator_category = std::forward_iterator_tag;
+        using value_type = Id;
+        using difference_type = std::ptrdiff_t;
+        using pointer = const Id*;
+        using reference = Id;
+
+        iterator() = default;
+        iterator(std::span<const uint8_t> rest, bool (*skip)(Id)) : rest_(rest), skip_(skip) { settle(); }
+        Id operator*() const { return current(); }
+        iterator& operator++() {
+            rest_ = rest_.subspan(4);
+            settle();
+            return *this;
+        }
+        iterator operator++(int) {
+            iterator old = *this;
+            ++*this;
+            return old;
+        }
+        friend bool operator==(const iterator& a, const iterator& b) { return a.rest_.size() == b.rest_.size(); }
+
+    private:
+        Id current() const {
+            return Id(uint32_t{rest_[0]} | (uint32_t{rest_[1]} << 8) | (uint32_t{rest_[2]} << 16) |
+                      (uint32_t{rest_[3]} << 24));
+        }
+        void settle() {
+            if (rest_.size() < 4) rest_ = {};
+            while (!rest_.empty() && skip_(current())) {
+                rest_ = rest_.subspan(4);
+                if (rest_.size() < 4) rest_ = {};
+            }
+        }
+        std::span<const uint8_t> rest_;
+        bool (*skip_)(Id) = nullptr;
+    };
+
+    AddressIds(std::span<const uint8_t> bytes, bool (*skip)(Id)) : bytes_(bytes), skip_(skip) {}
+    iterator begin() const { return iterator(bytes_, skip_); }
+    iterator end() const { return iterator(); }
+    /// `Iterator::count`.
+    size_t count() const { return static_cast<size_t>(std::distance(begin(), end())); }
+    /// `collect::<Vec<_>>()`.
+    std::vector<Id> to_vec() const { return std::vector<Id>(begin(), end()); }
+
+private:
+    std::span<const uint8_t> bytes_;
+    bool (*skip_)(Id);
+};
+
+/// The borrowed iterator `AddressView::sources` returns: the non-empty
+/// length-prefixed strings of the payload, stopping at the first malformed
+/// one (upstream `iter::from_fn(..).filter(..)`). It allocates nothing.
+class AddressSources {
+public:
+    class iterator {
+    public:
+        using iterator_category = std::forward_iterator_tag;
+        using value_type = std::string_view;
+        using difference_type = std::ptrdiff_t;
+        using pointer = const std::string_view*;
+        using reference = std::string_view;
+
+        iterator() = default;
+        explicit iterator(std::span<const uint8_t> payload) : payload_(payload) { advance(); }
+        std::string_view operator*() const { return current_; }
+        iterator& operator++() {
+            advance();
+            return *this;
+        }
+        iterator operator++(int) {
+            iterator old = *this;
+            ++*this;
+            return old;
+        }
+        friend bool operator==(const iterator& a, const iterator& b) {
+            return a.done_ == b.done_ && (a.done_ || a.cursor_ == b.cursor_);
+        }
+
+    private:
+        /// Steps to the next non-empty string (discovery/messages.cpp).
+        void advance();
+        std::span<const uint8_t> payload_;
+        size_t cursor_ = 0;
+        std::string_view current_;
+        bool done_ = true;
+    };
+
+    explicit AddressSources(std::span<const uint8_t> payload) : payload_(payload) {}
+    iterator begin() const { return iterator(payload_); }
+    iterator end() const { return iterator(); }
+    /// `Iterator::count`.
+    size_t count() const { return static_cast<size_t>(std::distance(begin(), end())); }
+    /// `collect::<Vec<_>>()`.
+    std::vector<std::string_view> to_vec() const { return std::vector<std::string_view>(begin(), end()); }
+
+private:
+    std::span<const uint8_t> payload_;
+};
+
 /// `AddressView`: borrowed, fully validated address summary (borrows the
-/// payload). The Rust iterators are returned as vectors.
+/// payload).
 struct AddressView {
     std::string_view hostname;
     uint32_t address = 0;
@@ -340,9 +449,9 @@ struct AddressView {
     std::span<const uint8_t> reachable_timesync_sources;
     LinkCapabilities link_capabilities;
 
-    std::vector<DataEndpoint> endpoints() const;
-    std::vector<DataType> variables() const;
-    std::vector<std::string_view> sources() const;
+    AddressIds<DataEndpoint> endpoints() const;
+    AddressIds<DataType> variables() const;
+    AddressSources sources() const;
 };
 
 /// `decode_address_view` (crate-visible upstream).

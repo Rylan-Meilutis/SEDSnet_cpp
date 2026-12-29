@@ -339,7 +339,8 @@ uint32_t source_address_for_sender(std::string_view sender) {
 void remember_source_address(uint32_t addr, std::string_view sender) {
     AddressBook& book = address_book();
     std::lock_guard<std::mutex> lk(book.mutex);
-    book.names.try_emplace(addr, SharedStr(sender));
+    // `entry(addr).or_insert_with(..)`: the name is copied only when new.
+    if (book.names.find(addr) == book.names.end()) book.names.emplace(addr, SharedStr(sender));
 }
 
 SharedStr sender_name_for_address(uint32_t addr) {

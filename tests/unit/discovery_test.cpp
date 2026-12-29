@@ -99,9 +99,9 @@ TEST(DiscoveryBoundedDecode, BorrowedAddressRequiresCompleteCountsStringsAndLink
     EXPECT_EQ(view->birth_ms, 123u);
     EXPECT_EQ(view->owner_hash, 456u);
     EXPECT_EQ(view->link_capabilities, advertisement.link_capabilities);
-    EXPECT_EQ(view->endpoints(), advertisement.reachable_endpoints);
-    EXPECT_EQ(view->variables(), advertisement.reachable_network_variables);
-    EXPECT_EQ(view->sources(), std::vector<std::string_view>{"peer-clock"});
+    EXPECT_EQ(view->endpoints().to_vec(), advertisement.reachable_endpoints);
+    EXPECT_EQ(view->variables().to_vec(), advertisement.reachable_network_variables);
+    EXPECT_EQ(view->sources().to_vec(), std::vector<std::string_view>{"peer-clock"});
     auto decoded = decode_discovery_address(pkt.value());
     ASSERT_TRUE(decoded.is_ok());
     EXPECT_EQ(decoded.value(), advertisement);
