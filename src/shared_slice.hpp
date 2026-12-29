@@ -32,7 +32,7 @@ public:
     static SharedSlice copy_from(std::span<const T> items) {
         SharedSlice out;
         if (items.empty()) return out;
-        std::shared_ptr<T[]> owned(new T[items.size()]);
+        std::shared_ptr<T[]> owned = allocate(items.size());
         std::copy(items.begin(), items.end(), owned.get());
         out.ptr_ = std::shared_ptr<const T>(owned, owned.get());
         out.len_ = items.size();
@@ -61,7 +61,7 @@ public:
         if (len == 0) {
             return out;
         }
-        std::shared_ptr<T[]> owned(new T[len]);
+        std::shared_ptr<T[]> owned = allocate(len);
         fill(owned.get());
         out.ptr_ = std::shared_ptr<const T>(owned, owned.get());
         out.len_ = len;
@@ -80,11 +80,19 @@ public:
     operator std::span<const T>() const { return span(); }  // NOLINT(google-explicit-constructor)
     std::vector<T> to_vec() const { return std::vector<T>(begin(), end()); }
 
+#if SEDSNET_TEST_HOOKS
+    /// `Arc::downgrade` (test-only: upstream tests hold a `Weak` to observe
+    /// when the last owner drops).
+    std::weak_ptr<const T> downgrade() const { return ptr_; }
+#endif
+
     /// `Arc::ptr_eq`: same allocation (two empty slices compare equal, as
     /// Rust's empty `Arc<[T]>` share one dangling pointer).
     bool ptr_eq(const SharedSlice& other) const {
         return ptr_.get() == other.ptr_.get() && len_ == other.len_;
     }
+    /// `Arc::strong_count` (0 for an empty slice, which owns nothing).
+    long use_count() const { return ptr_.use_count(); }
 
     friend bool operator==(const SharedSlice& a, const SharedSlice& b) {
         return a.len_ == b.len_ && std::equal(a.begin(), a.end(), b.begin());
@@ -98,6 +106,18 @@ public:
     }
 
 private:
+    /// The elements and the reference counts in one allocation, as Rust's
+    /// `Arc<[T]>` (`shared_ptr<T[]>(new T[n])` would take two).
+    static std::shared_ptr<T[]> allocate(size_t len) {
+#if defined(__cpp_lib_smart_ptr_for_overwrite) && __cpp_lib_smart_ptr_for_overwrite >= 202002L
+        return std::make_shared_for_overwrite<T[]>(len);
+#elif defined(__cpp_lib_shared_ptr_arrays) && __cpp_lib_shared_ptr_arrays >= 201707L
+        return std::make_shared<T[]>(len);
+#else
+        return std::shared_ptr<T[]>(new T[len]);
+#endif
+    }
+
     std::shared_ptr<const T> ptr_;
     size_t len_ = 0;
 };
@@ -124,6 +144,8 @@ public:
     size_t len() const { return bytes_.size(); }
     bool empty() const { return bytes_.empty(); }
     bool ptr_eq(const SharedStr& other) const { return bytes_.ptr_eq(other.bytes_); }
+    /// `Arc::strong_count`.
+    long use_count() const { return bytes_.use_count(); }
 
     friend bool operator==(const SharedStr& a, const SharedStr& b) { return a.view() == b.view(); }
     friend bool operator==(const SharedStr& a, std::string_view b) { return a.view() == b; }

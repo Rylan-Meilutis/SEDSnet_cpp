@@ -63,9 +63,21 @@ TEST(RoutingQueuedSchemaIdentity, InlineAndLargeTypedPublicationsShareHeadersAnd
             });
         EXPECT_TRUE(result.is_ok());
     }
-    // Not ported: the `BadWidth` (WIDTH 0 -> BadArg) and `HugeWidth`
-    // (WIDTH usize::MAX -> PacketTooLarge) cases implement `LeBytes` for a
-    // custom type; the C++ `LeBytes` is a closed trait over the primitives.
+    // Upstream's test-local `LeBytes` impls are test hooks of the library
+    // (router/logging.hpp), since the C++ `log_raw_with_origin` is
+    // explicitly instantiated per `LeBytes` type.
+    const router::TestLeBytesBadWidth bad_width[] = {router::TestLeBytesBadWidth{}};
+    auto bad = router::log_raw_with_origin<router::TestLeBytesBadWidth>(
+        sender, ty, bad_width, 42, []() -> std::optional<wire_format::ReliableOrigin> { return std::nullopt; },
+        [](Packet) -> Result<void> { return Ok(); });
+    ASSERT_TRUE(bad.is_err());
+    EXPECT_EQ(bad.error(), TelemetryError::BadArg());
+    const router::TestLeBytesHugeWidth huge_width[] = {router::TestLeBytesHugeWidth{}, router::TestLeBytesHugeWidth{}};
+    auto huge = router::log_raw_with_origin<router::TestLeBytesHugeWidth>(
+        sender, ty, huge_width, 42, []() -> std::optional<wire_format::ReliableOrigin> { return std::nullopt; },
+        [](Packet) -> Result<void> { return Ok(); });
+    ASSERT_TRUE(huge.is_err());
+    EXPECT_EQ(huge.error().to_error_code(), TelemetryError::PacketTooLarge("").to_error_code());
 }
 
 TEST(RoutingQueuedSchemaIdentity, QueueAccountingReportsLiveCostWithoutDrainingOrPinning) {

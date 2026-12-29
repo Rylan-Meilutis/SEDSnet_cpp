@@ -38,7 +38,8 @@ struct Tables {
 };
 constexpr Tables kTables{};
 
-#if SEDSNET_FEATURE_STD
+#if SEDSNET_TEST_HOOKS && SEDSNET_FEATURE_STD
+// `#[cfg(all(test, feature = "std"))] counters`.
 thread_local size_t t_calls = 0;
 thread_local size_t t_bytes = 0;
 inline void note(size_t len) {
@@ -92,15 +93,11 @@ void Crc32::update(std::span<const uint8_t> data) {
     }
 }
 
+#if SEDSNET_TEST_HOOKS && SEDSNET_FEATURE_STD
 namespace counters {
-Snapshot snapshot() {
-#if SEDSNET_FEATURE_STD
-    return Snapshot{t_calls, t_bytes};
-#else
-    return Snapshot{0, 0};
-#endif
-}
+Snapshot snapshot() { return Snapshot{t_calls, t_bytes}; }
 }  // namespace counters
+#endif
 
 }  // namespace sedsnet::crc32
 

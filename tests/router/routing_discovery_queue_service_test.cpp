@@ -1,9 +1,5 @@
 // Port of upstream src/tests/router_tests/discovery_tests/queue_service.rs:
 // re-entry, schema recovery, queue drains and slow-link clock allowances.
-//
-// Several upstream tests drive a Router and a Relay side by side. The Relay
-// facade (relay.rs) is not in the C++ port yet: those tests keep their Router
-// half only (noted per test).
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -14,6 +10,7 @@
 #include <vector>
 
 #include "routing_discovery_fixtures.hpp"
+#include "routing_relay_support.hpp"
 
 namespace sedsnet::routing_test {
 namespace {
@@ -130,22 +127,29 @@ TEST(RoutingDiscoveryQueueService, ImmediateCrossWiredRouterReentryFallsBackToQu
     b_slot->reset();
 }
 
-// Router half only (see the file comment).
 TEST(RoutingDiscoveryQueueService, MissingSchemaRecoveryRetriesUntilValidMergeWithoutFloodingOtherLinks) {
     ensure_topology_test_schema();
     ManualClock now;
     auto router = Router::new_with_clock(RouterConfig{}.with_sender("SCHEMA_HOST"), now.boxed());
+    auto relay = new_relay(now.boxed());
     auto router_requests = std::make_shared<std::atomic<size_t>>(0);
+    auto relay_requests = std::make_shared<std::atomic<size_t>>(0);
     auto unrelated_requests = std::make_shared<std::atomic<size_t>>(0);
     const RouterSideId rs =
         router->add_side_packet("missing-schema", count_type_side(router_requests, DataType::DISCOVERY_SCHEMA_REQUEST));
+    const RelaySideId ls =
+        relay->add_side_packet("missing-schema", count_type_side(relay_requests, DataType::DISCOVERY_SCHEMA_REQUEST));
     router->add_side_packet("unrelated", count_type_side(unrelated_requests, DataType::DISCOVERY_SCHEMA_REQUEST));
+    relay->add_side_packet("unrelated", count_type_side(unrelated_requests, DataType::DISCOVERY_SCHEMA_REQUEST));
     TopologyBoardNode peer;
     peer.sender_id = "SCHEMA_PEER";
     const Packet topology =
         discovery::build_discovery_topology("SCHEMA_PEER", 0, std::span<const TopologyBoardNode>(&peer, 1)).value();
     ASSERT_TRUE(router->rx_from_side(topology, rs).is_ok());
+    ASSERT_TRUE(relay->rx_from_side(ls, topology).is_ok());
+    ASSERT_TRUE(relay->process_all_queues().is_ok());
     ASSERT_TRUE(router->poll_discovery().is_ok());
+    ASSERT_TRUE(relay->poll_discovery().is_ok());
     // Lose both initial schema and the first repair reply. Frequent polls
     // must not duplicate requests, even though topology is already healthy.
     const std::array<std::pair<uint64_t, size_t>, 4> steps = {{{999, 0}, {1000, 1}, {5999, 1}, {6000, 2}}};
@@ -153,25 +157,38 @@ TEST(RoutingDiscoveryQueueService, MissingSchemaRecoveryRetriesUntilValidMergeWi
         now.set(at);
         for (int i = 0; i < 3; ++i) {
             ASSERT_TRUE(router->poll_discovery().is_ok());
+            ASSERT_TRUE(relay->poll_discovery().is_ok());
             ASSERT_TRUE(router->process_all_queues().is_ok());
+            ASSERT_TRUE(relay->process_all_queues().is_ok());
         }
         EXPECT_EQ(router_requests->load(), expected) << "at " << at;
+        EXPECT_EQ(relay_requests->load(), expected) << "at " << at;
         EXPECT_EQ(unrelated_requests->load(), 0u);
     }
     // An invalid snapshot must not mark synchronization complete.
     const Packet bad = raw_packet(DataType::DISCOVERY_SCHEMA, {DataEndpoint::DISCOVERY}, "SCHEMA_PEER", 6001,
                                   shared(std::vector<uint8_t>{255}));
     EXPECT_TRUE(router->rx_from_side(bad, rs).is_err());
+    (void)relay->rx_from_side(ls, bad);
+    (void)relay->process_all_queues();
     now.set(11000);
     ASSERT_TRUE(router->poll_discovery().is_ok());
+    ASSERT_TRUE(relay->poll_discovery().is_ok());
     ASSERT_TRUE(router->process_all_queues().is_ok());
+    ASSERT_TRUE(relay->process_all_queues().is_ok());
     EXPECT_EQ(router_requests->load(), 3u);
+    EXPECT_EQ(relay_requests->load(), 3u);
     const Packet schema = discovery::build_discovery_schema("SCHEMA_PEER", 11001).value();
     ASSERT_TRUE(router->rx_from_side(schema, rs).is_ok());
+    ASSERT_TRUE(relay->rx_from_side(ls, schema).is_ok());
+    ASSERT_TRUE(relay->process_all_queues().is_ok());
     now.set(16000);
     ASSERT_TRUE(router->poll_discovery().is_ok());
+    ASSERT_TRUE(relay->poll_discovery().is_ok());
     ASSERT_TRUE(router->process_all_queues().is_ok());
+    ASSERT_TRUE(relay->process_all_queues().is_ok());
     EXPECT_EQ(router_requests->load(), 3u);
+    EXPECT_EQ(relay_requests->load(), 3u);
 }
 
 TEST(RoutingDiscoveryQueueService, IngressWithoutMatchingRouteDoesNotSpillToOnlyOtherLink) {
@@ -292,7 +309,6 @@ TEST(RoutingDiscoveryQueueService, NonOwnerRelayTranslatesDownstreamAckToOrigina
     }
 }
 
-// Router half only (see the file comment).
 TEST(RoutingDiscoveryQueueService, ExplicitQueueDrainsDoNotGeneratePeriodicDiscovery) {
     ensure_topology_test_schema();
     auto router = Router::new_with_clock(RouterConfig{}, zero_clock());
@@ -305,6 +321,17 @@ TEST(RoutingDiscoveryQueueService, ExplicitQueueDrainsDoNotGeneratePeriodicDisco
     EXPECT_EQ(router_sent->load(), 0u);
     ASSERT_TRUE(router->periodic(1).is_ok());
     EXPECT_GT(router_sent->load(), 0u);
+
+    auto relay = new_relay(zero_clock());
+    auto relay_sent = std::make_shared<std::atomic<size_t>>(0);
+    relay->add_side_packet("wire", [relay_sent](const Packet&) -> Result<void> {
+        relay_sent->fetch_add(1, std::memory_order_relaxed);
+        return Ok();
+    });
+    for (int i = 0; i < 10; ++i) ASSERT_TRUE(relay->drain_queues_with_timeout(1).is_ok());
+    EXPECT_EQ(relay_sent->load(), 0u);
+    ASSERT_TRUE(relay->periodic(1).is_ok());
+    EXPECT_GT(relay_sent->load(), 0u);
 }
 
 TEST(RoutingDiscoveryQueueService, BoundedDiscoveryDrainYieldsBeforeRoutingRemainingAnnouncements) {

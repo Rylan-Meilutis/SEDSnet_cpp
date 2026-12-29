@@ -1,6 +1,7 @@
 // Port of src/router/tx_retry.rs: TX item dispatch with handler retries.
 #include "small_map.hpp"
 #include "router.hpp"
+#include "router/test_hooks.hpp"
 
 #include <algorithm>
 
@@ -51,7 +52,13 @@ Result<void> Router::tx_item_impl_with_retry(RouterTxItem item, bool ignore_loca
         // A new original of an Ordered type queues behind that type's
         // queued originals, also when it skips local delivery (P2P and
         // other router-originated frames): it keeps that flag.
-        if (!called_from_queue && !claim && reliable_mode(ty) == ReliableMode::Ordered) {
+        if (!called_from_queue && !claim && [&] {
+                const ReliableMode mode = reliable_mode(ty);
+#if SEDSNET_TEST_HOOKS && SEDSNET_FEATURE_STD
+                managed_order_side_gate_causal::observe(*this, "original_reliability_decision");
+#endif
+                return mode;
+            }() == ReliableMode::Ordered) {
             bool queued_behind = false;
             {
                 auto st = state.lock();
@@ -67,6 +74,9 @@ Result<void> Router::tx_item_impl_with_retry(RouterTxItem item, bool ignore_loca
             }
         }
 
+#if SEDSNET_TEST_HOOKS && SEDSNET_FEATURE_STD
+        managed_order_side_gate_causal::after_tail_guard(*this, data, called_from_queue, ignore_local);
+#endif
         SEDS_TRY(ensure_e2e_egress_supported(ty, data));
         if (const Packet* pkt = data.as_packet(); pkt != nullptr && !is_internal_control_type(pkt->data_type())) {
             SEDS_TRY(remember_managed_variable_packet(*pkt, true));
@@ -237,6 +247,9 @@ Result<void> Router::tx_item_impl_with_retry(RouterTxItem item, bool ignore_loca
                             RouterTxItem(RouterTxItem::ToSide{std::nullopt, side, std::move(side_data)}), true,
                             reservation));
                     }
+#if SEDSNET_TEST_HOOKS && SEDSNET_FEATURE_STD
+                    managed_order_side_gate_causal::observe(*this, "broadcast_side_retry_enqueued");
+#endif
                     continue;
                 }
                 report_tx_failure(*this, data, std::move(e), called_from_queue);

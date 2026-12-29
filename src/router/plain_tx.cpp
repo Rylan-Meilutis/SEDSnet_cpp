@@ -12,6 +12,9 @@ Result<void> Router::tx_item_impl(RouterTxItem item, bool ignore_local, bool cal
 }
 
 std::optional<wire_format::RoutingFrameInfo> Router::plain_side_frame(const SharedBytes& bytes) const {
+#if SEDSNET_TEST_HOOKS && SEDSNET_FEATURE_STD
+    if (plain_transit_test_switch::disabled()) return std::nullopt;
+#endif
     const std::span<const uint8_t> view(bytes);
     // A pending codec preparation (0x01 without 0x10) or a reliable header
     // (0x02) rules plain transit out without parsing.
@@ -22,6 +25,9 @@ std::optional<wire_format::RoutingFrameInfo> Router::plain_side_frame(const Shar
     const wire_format::RoutingEnvelope& env = frame.envelope;
     const bool plain = !is_internal_control_type(env.ty) && !is_reliable_type(env.ty) && !frame.reliable.has_value() &&
                        env.target_sender_count() == 0;
+#if SEDSNET_TEST_HOOKS && SEDSNET_FEATURE_STD
+    if (plain) plain_transit_test_switch::note_taken(1);
+#endif
     if (!plain) return std::nullopt;
     return frame;
 }

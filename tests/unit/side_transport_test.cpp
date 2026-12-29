@@ -401,7 +401,7 @@ TEST(SideTransportTemplateCodec, CompactFramesRebuildExactlyAndDamageIsDetected)
 
 // -------------------------------------------------------- template_storage_tests
 
-TEST(SideTransportTemplateStorage, ImmutableTemplateMetadataStaysSmall) {
+TEST(SideTransportTemplateStorage, ImmutableTemplateMetadataStaysSmallInBothPacketStoreModes) {
     // Upstream: size_of::<SideHeaderTemplate>() <= size_of::<Arc<[u8]>>() + 24.
     // The C++ header handle is a shared_ptr plus a length.
     EXPECT_LE(sizeof(SideHeaderTemplate), sizeof(SharedSlice<uint8_t>) + 24);

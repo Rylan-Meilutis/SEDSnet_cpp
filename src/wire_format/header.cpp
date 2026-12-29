@@ -8,17 +8,31 @@ namespace {
 Result<SharedSlice<DataEndpoint>> endpoint_slice_from_list(size_t count, std::span<const uint8_t> bytes) {
     // `endpoint_arc_from_iter` over `endpoint_list_iter(bytes)`: the
     // iterator stops at the end of the bytes or at the first undecodable ID.
-    std::vector<DataEndpoint> out;
-    out.reserve(count);
+    // The IDs are written straight into the final shared slice
+    // (`Arc::new_uninit_slice(count)`), with no temporary vector.
     ByteReader r(bytes);
-    while (r.remaining() != 0) {
-        auto id = read_uleb128(r);
-        if (id.is_err() || id.value() > UINT32_MAX) break;
-        if (out.size() == count) return Err(TelemetryError::Unpack("endpoint count mismatch"));
-        out.push_back(DataEndpoint(static_cast<uint32_t>(id.value())));
+    size_t written = 0;
+    bool overflow = false;
+    auto decode_into = [&](DataEndpoint* slots) {
+        while (r.remaining() != 0) {
+            auto id = read_uleb128(r);
+            if (id.is_err() || id.value() > UINT32_MAX) break;
+            if (written == count) {
+                overflow = true;
+                return;
+            }
+            if (slots != nullptr) slots[written] = DataEndpoint(static_cast<uint32_t>(id.value()));
+            ++written;
+        }
+    };
+    SharedSlice<DataEndpoint> out;
+    if (count == 0) {
+        decode_into(nullptr);  // An empty slice owns no allocation.
+    } else {
+        out = SharedSlice<DataEndpoint>::build(count, decode_into);
     }
-    if (out.size() != count) return Err(TelemetryError::Unpack("endpoint count mismatch"));
-    return SharedSlice<DataEndpoint>::from_vector(std::move(out));
+    if (overflow || written != count) return Err(TelemetryError::Unpack("endpoint count mismatch"));
+    return out;
 }
 
 Result<std::span<const uint8_t>> read_endpoint_list(ByteReader& r, size_t count) {

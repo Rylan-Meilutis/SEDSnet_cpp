@@ -99,9 +99,9 @@ TEST(DiscoveryBoundedDecode, BorrowedAddressRequiresCompleteCountsStringsAndLink
     EXPECT_EQ(view->birth_ms, 123u);
     EXPECT_EQ(view->owner_hash, 456u);
     EXPECT_EQ(view->link_capabilities, advertisement.link_capabilities);
-    EXPECT_EQ(view->endpoints(), advertisement.reachable_endpoints);
-    EXPECT_EQ(view->variables(), advertisement.reachable_network_variables);
-    EXPECT_EQ(view->sources(), std::vector<std::string_view>{"peer-clock"});
+    EXPECT_EQ(view->endpoints().to_vec(), advertisement.reachable_endpoints);
+    EXPECT_EQ(view->variables().to_vec(), advertisement.reachable_network_variables);
+    EXPECT_EQ(view->sources().to_vec(), std::vector<std::string_view>{"peer-clock"});
     auto decoded = decode_discovery_address(pkt.value());
     ASSERT_TRUE(decoded.is_ok());
     EXPECT_EQ(decoded.value(), advertisement);
@@ -183,15 +183,24 @@ TEST(DiscoveryBoundedDecode, UnknownManagedVariableIdsSurviveDiscoveryBeforeSche
     EXPECT_EQ(decode_managed_variable_request(request.value()).value(), unknown);
 }
 
-TEST(DiscoveryBoundedDecode, CorruptCountsAreRejectedWithoutReserving) {
+TEST(DiscoveryBoundedDecode, CorruptTimesyncCountIsRejectedWithoutReserving) {
     uint8_t max[4];
     write_le<uint32_t>(UINT32_MAX, max);
     EXPECT_TRUE(decode_discovery_timesync_sources_payload(max).is_err());
+}
+
+TEST(DiscoveryBoundedDecode, CorruptTopologyCountIsRejectedWithoutReserving) {
+    uint8_t max[4];
+    write_le<uint32_t>(UINT32_MAX, max);
     EXPECT_TRUE(decode_discovery_topology_payload(max).is_err());
+}
+
+TEST(DiscoveryBoundedDecode, CorruptSchemaCountsAreRejectedWithoutReserving) {
     std::vector<uint8_t> endpoints;
     push_le<uint32_t>(endpoints, 3);
     push_le<uint32_t>(endpoints, UINT32_MAX);
     EXPECT_TRUE(decode_discovery_schema_payload(endpoints).is_err());
+
     std::vector<uint8_t> types;
     push_le<uint32_t>(types, 3);
     push_le<uint32_t>(types, 0);

@@ -33,9 +33,10 @@ Registry protocol_registry() {
 
 // ---- generic_schema_identity_tests.rs ----------------------------------------
 
-// `macro_resolver_is_generated_from_the_same_authority` compares the
-// sedsnet_macros mirror of schema_identity.rs with the original; the C++ port
-// has a single copy (src/schema_identity.hpp), so there is nothing to compare.
+// Not ported: macro_resolver_is_generated_from_the_same_authority -- it
+// compares the sedsnet_macros proc-macro mirror of schema_identity.rs with
+// the original; the C++ port has a single copy (src/schema_identity.hpp), so
+// there is nothing to compare.
 
 TEST(GenericSchemaIdentity, ArbitraryNamesCanPreserveExplicitLegacyIdsInAllJsonLoaders) {
     std::string_view bytes =

@@ -1,6 +1,7 @@
 // Port of the packet / wire_format / config-only tests of upstream
-// src/tests/tests_more.rs. Router-dependent tests of that file (and
-// `encode_slice_le`, a router helper) are not here.
+// src/tests/tests_more.rs. Its router-dependent tests are in
+// tests/router/rx_tests_more_test.cpp (`encode_slice_le`, a router helper, in
+// tests/router/rx_logging_isr_test.cpp).
 #include <gtest/gtest.h>
 
 #include <algorithm>

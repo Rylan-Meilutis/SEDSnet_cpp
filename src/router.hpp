@@ -102,6 +102,31 @@ inline constexpr uint64_t CONTROL_SLOW_LINK_CAPACITY_BPS = 512;
 /// `ROUTER_INSTANCE_SEQ`: per-process router instance counter, from 1.
 inline std::atomic<uint32_t> ROUTER_INSTANCE_SEQ{1};
 
+#if SEDSNET_TEST_HOOKS && SEDSNET_FEATURE_STD
+/// `#[cfg(all(test, feature = "std"))] fair_tag_test_switch`: makes victim
+/// selection on this thread classify every queued item on the spot, for
+/// differential tests of the tagged selection.
+namespace fair_tag_test_switch {
+inline thread_local bool DISABLED = false;
+inline bool disabled() { return DISABLED; }
+inline void set_disabled(bool disabled) { DISABLED = disabled; }
+}  // namespace fair_tag_test_switch
+#endif
+
+#if SEDSNET_TEST_HOOKS
+/// `#[cfg(test)] test_dispatch_counter`: queued transmit items handed to
+/// dispatch on this thread.
+namespace test_dispatch_counter {
+inline thread_local uint64_t COUNT = 0;
+inline void bump() { COUNT += 1; }
+inline uint64_t take() {
+    const uint64_t n = COUNT;
+    COUNT = 0;
+    return n;
+}
+}  // namespace test_dispatch_counter
+#endif
+
 /// `RemoteSidePlan`: `Target(Vec<RouterSideId>)` (its only variant).
 struct RemoteSidePlan {
     std::vector<RouterSideId> target;
@@ -214,7 +239,7 @@ public:
     Result<void> notify_address_change(AddressChange change) const;
     discovery::AddressAdvertisement local_address_advertisement(std::vector<DataEndpoint> reachable_endpoints, std::vector<DataType> reachable_network_variables, std::vector<std::string> reachable_timesync_sources, discovery::LinkCapabilities link_capabilities, uint8_t state) const;
     static Result<PreparedAddressRecords> prepare_address_record(const RouterInner& st, const discovery::AddressAdvertisement& ad, uint64_t now_ms);
-#if (SEDSNET_FEATURE_TIMESYNC && SEDSNET_TEST)
+#if (SEDSNET_FEATURE_TIMESYNC && SEDSNET_TEST_HOOKS)
     Result<bool> ingest_address_advertisement(discovery::AddressAdvertisement ad) const;
 #endif
     Result<bool> ingest_prepared_address(discovery::AddressAdvertisement ad, PreparedAddressRecords prepared) const;
@@ -866,6 +891,16 @@ public:
     void handle_reliable_partial_ack(RouterSideId side, DataType ty, uint32_t seq) const;
     Result<void> queue_reliable_retransmit(RouterSideId side, DataType ty, uint32_t seq, bool called_from_queue) const;
     Result<void> send_reliable_raw_to_admitted_side(const SideTxAdmission& admission, SharedBytes bytes, bool relayed, bool& admitted) const;
+#if SEDSNET_TEST_HOOKS
+    /// `#[cfg(test)] send_queued_to_side`.
+    std::pair<Result<void>, std::optional<payload_codec::QueueReservation<RouterInner>>> send_queued_to_side(RouterSideId side, RouterItem& data, bool relayed) const;
+    /// `#[cfg(test)] send_reliable_to_side`.
+    Result<void> send_reliable_to_side(RouterSideId side, RouterItem data, bool relayed) const;
+    /// `#[cfg(test)] send_reliable_to_side_with_progress`.
+    Result<void> send_reliable_to_side_with_progress(RouterSideId side, RouterItem data, bool relayed, bool& admitted) const;
+    /// `#[cfg(test)] send_reliable_to_side_with_service`.
+    Result<void> send_reliable_to_side_with_service(RouterSideId side, RouterItem data, bool relayed, bool& admitted, EgressService service) const;
+#endif
     std::pair<Result<void>, std::optional<payload_codec::QueueReservation<RouterInner>>> send_queued_to_side_with_progress(RouterSideId side, RouterItem& data, bool relayed, bool& admitted) const;
     std::pair<Result<void>, std::optional<payload_codec::QueueReservation<RouterInner>>> send_queued_to_side_with_service(RouterSideId side, RouterItem& data, bool relayed, bool& admitted, EgressService service) const;
     Result<void> send_reliable_to_admitted_side_with_service(const SideTxAdmission& admission, RouterItem data, bool relayed, bool& admitted, EgressService service) const;
@@ -1253,6 +1288,22 @@ public:
     Result<void> tx_item_impl_with_retry(RouterTxItem item, bool ignore_local, bool called_from_queue, DispatchContext& context) const;
 
 };
+
+#if SEDSNET_TEST_HOOKS && SEDSNET_FEATURE_STD
+/// `#[cfg(all(test, feature = "std"))] plain_transit_test_switch`: sends
+/// plain transit down the general receive path, for differential tests of
+/// `Router::try_plain_transit`. Per thread, like upstream's thread-locals.
+namespace plain_transit_test_switch {
+inline thread_local bool DISABLED = false;
+inline thread_local std::array<size_t, 2> TAKEN{0, 0};
+inline bool disabled() { return DISABLED; }
+/// Count a frame that took a plain transit path (0: receive, 1: send).
+inline void note_taken(size_t path) { TAKEN[path] += 1; }
+/// Frames that took the plain receive and send paths on this thread.
+inline std::array<size_t, 2> taken() { return TAKEN; }
+inline void set_disabled(bool disabled) { DISABLED = disabled; }
+}  // namespace plain_transit_test_switch
+#endif
 
 }  // namespace sedsnet::router
 

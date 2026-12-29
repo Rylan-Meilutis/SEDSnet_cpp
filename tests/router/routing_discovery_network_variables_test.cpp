@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "routing_discovery_fixtures.hpp"
+#include "routing_relay_support.hpp"
 
 namespace sedsnet::routing_test {
 namespace {
@@ -281,8 +282,6 @@ TEST(RoutingDiscoveryNetworkVariables, CompactTransportCallbackPreservesNetworkV
     EXPECT_TRUE(std::all_of(priorities->begin(), priorities->end(), [](uint8_t p) { return p == 254; }));
 }
 
-// Upstream also exports a Relay's layout; the Relay facade (relay.rs) is not
-// in the C++ port yet, so only the Router half is ported.
 TEST(RoutingDiscoveryNetworkVariables, RouterAndRelayMemoryLayoutExportsQueueBreakdown) {
     ensure_common_test_schema();
     const DataEndpoint ep = DataEndpoint::named("RADIO");
@@ -297,6 +296,17 @@ TEST(RoutingDiscoveryNetworkVariables, RouterAndRelayMemoryLayoutExportsQueueBre
     EXPECT_GT(router_json.u64("tx_queue_bytes_allocated"), 0u);
     EXPECT_TRUE(router_json.is_u64("network_variable_cache_bytes_used"));
     EXPECT_EQ(router_json.u64("recent_rx_bytes_allocated"), 64u);
+
+    auto relay_cfg = RelayConfig().with_memory_config(memory);
+    ASSERT_TRUE(relay_cfg.is_ok());
+    auto relay = new_relay_with_config(std::move(relay_cfg).value(), zero_clock());
+    const Json relay_json = Json::parse(relay->export_memory_layout_json());
+    EXPECT_EQ(relay_json.str("kind"), "relay");
+    EXPECT_EQ(relay_json.u64("shared_queue_bytes_allocated"), 4096u);
+    EXPECT_GT(relay_json.u64("shared_queue_bytes_allocated"), 0u);
+    EXPECT_TRUE(relay_json.is_u64("rx_queue_bytes_used"));
+    EXPECT_GT(relay_json.u64("replay_queue_bytes_allocated"), 0u);
+    EXPECT_EQ(relay_json.u64("recent_rx_bytes_allocated"), 64u);
 }
 
 TEST(RoutingDiscoveryNetworkVariables, RouterRuntimeMemoryBudgetCapsQueuedState) {
@@ -349,8 +359,36 @@ TEST(RoutingDiscoveryNetworkVariables, RouterRuntimeMemoryBudgetCapsQueuedState)
         << "low budget should evict older queued work instead of growing without bound";
 }
 
-// Not ported: relay_runtime_memory_budget_caps_queued_state (the Relay facade,
-// relay.rs, is not in the C++ port yet).
+TEST(RoutingDiscoveryNetworkVariables, RelayRuntimeMemoryBudgetCapsQueuedState) {
+    ensure_common_test_schema();
+    // The shared ceiling includes the process-wide registered schema. Other
+    // tests legitimately add types before this runs; retain an 8 KiB queue
+    // allowance above that existing metadata instead of requiring its eviction.
+    const size_t budget = router::sat_add(config::schema_bytes_used(), 8192);
+    const auto memory = config::RuntimeMemoryConfig::make(budget, 8, 512, 1.5).value();
+    auto relay_cfg = RelayConfig().with_memory_config(memory);
+    ASSERT_TRUE(relay_cfg.is_ok());
+    auto relay = new_relay_with_config(std::move(relay_cfg).value(), zero_clock());
+    const RelaySideId side_a = relay->add_side_packet("A", ignore_packets());
+    relay->add_side_packet("B", ignore_packets());
+
+    for (uint64_t idx = 0; idx < 400; ++idx) {
+        ASSERT_TRUE(relay
+                        ->rx_from_side(side_a, f32_packet(DataType::named("GPS_DATA"),
+                                                          {static_cast<float>(idx), 4.0f, 5.0f},
+                                                          {DataEndpoint::named("RADIO")}, idx))
+                        .is_ok());
+    }
+
+    const Json json = Json::parse(relay->export_memory_layout_json());
+    const uint64_t used = json.u64("shared_queue_bytes_used");
+    const uint64_t allocated = json.u64("shared_queue_bytes_allocated");
+    EXPECT_EQ(allocated, static_cast<uint64_t>(budget));
+    EXPECT_LE(used, allocated) << "relay queued state exceeded runtime memory budget: used=" << used
+                               << " allocated=" << allocated;
+    EXPECT_LT(json.u64("rx_queue_len"), 400u)
+        << "low budget should evict older relay RX work instead of growing without bound";
+}
 
 }  // namespace
 }  // namespace sedsnet::routing_test

@@ -35,11 +35,21 @@ bool strictly_increasing(const std::vector<T>& v) {
 /// equal elements in order for slices of up to 20 (insertion sort), which
 /// decides which duplicate `dedup_by` keeps: host builds use a stable sort
 /// to reproduce it. Embedded builds use the shared heapsort, as upstream.
+/// Up to 20 boards this is that same in-place insertion sort: like Rust's,
+/// it allocates nothing (`std::stable_sort` takes a scratch buffer, and
+/// upstream's tests/memory_pressure.rs requires an unchanged-topology
+/// `merge_topology_boards` to make no allocation).
 void sort_boards(std::vector<TopologyBoardNode>& boards) {
     auto less = [](const TopologyBoardNode& a, const TopologyBoardNode& b) { return a.sender_id < b.sender_id; };
 #if SEDSNET_FEATURE_EMBEDDED
     small_sort::sort_by(std::span<TopologyBoardNode>(boards), less);
 #else
+    if (boards.size() <= 20) {
+        for (size_t i = 1; i < boards.size(); ++i) {
+            for (size_t j = i; j > 0 && less(boards[j], boards[j - 1]); --j) std::swap(boards[j], boards[j - 1]);
+        }
+        return;
+    }
     std::stable_sort(boards.begin(), boards.end(), less);
 #endif
 }
@@ -194,7 +204,7 @@ void normalize_topology_boards(std::vector<TopologyBoardNode>& boards) {
         board.reachable_endpoints.erase(std::unique(board.reachable_endpoints.begin(), board.reachable_endpoints.end()),
                                         board.reachable_endpoints.end());
         sort_dedup_strings(board.reachable_timesync_sources);
-        const std::string self = board.sender_id;
+        const std::string& self = board.sender_id;
         std::erase_if(board.connections, [&](const std::string& peer) { return peer == self; });
         sort_dedup_strings(board.connections);
     }

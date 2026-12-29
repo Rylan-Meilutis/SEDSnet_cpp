@@ -5,6 +5,7 @@
 
 #include "crc32.hpp"
 #include "routing_discovery_helpers.hpp"
+#include "routing_relay_support.hpp"
 
 namespace sedsnet::routing_test {
 namespace {
@@ -295,9 +296,6 @@ TEST(RoutingDiscoveryE2eCrypto, PreferredE2eFanoutReachesThreeBoardsWithSameEndp
     crypto::clear_c_cryptography_provider();
 }
 
-// The relay half of upstream's test (a `Relay` forwarding the sealed frame)
-// is not ported: relay.rs is not ported yet. The handlerless router and
-// keyless consumer halves are.
 TEST(RoutingDiscoveryE2eCrypto, RelayAndHandlerlessRouterForwardSealedFramesWithoutTheKey) {
     auto crypto_guard = crypto_test_guard();
     ensure_common_test_schema();
@@ -321,6 +319,15 @@ TEST(RoutingDiscoveryE2eCrypto, RelayAndHandlerlessRouterForwardSealedFramesWith
     const std::vector<uint8_t> sealed = sealed_out.get();
     EXPECT_TRUE(wire_format::frame_is_sealed(sealed));
     crypto::clear_software_keys();
+
+    FrameLog forwarded;
+    auto relay = new_relay(zero_clock());
+    const RelaySideId ingress = relay->add_side_packed("in", drop_frames());
+    relay->add_side_packed("out", forwarded.handler());
+    ASSERT_TRUE(relay->rx_packed_from_side(ingress, sealed).is_ok());
+    ASSERT_TRUE(relay->process_all_queues().is_ok());
+    const auto forwarded_frames = forwarded.snapshot();
+    EXPECT_NE(std::find(forwarded_frames.begin(), forwarded_frames.end(), sealed), forwarded_frames.end());
 
     // A router with no handler for the endpoint forwards it the same way.
     FrameLog transit_out;

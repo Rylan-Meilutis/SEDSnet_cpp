@@ -8,6 +8,7 @@
 
 #include "memory_admission.hpp"
 #include "router.hpp"
+#include "router/test_hooks.hpp"
 
 namespace sedsnet::router {
 
@@ -272,6 +273,11 @@ Result<void> Router::dispatch_direct_local_ordered(RouterItem data, bool ignore_
     TxWork w = std::move(*work);
 #endif
     ClaimUnwind unwind(this, w.claim, true, true);
+#if SEDSNET_TEST_HOOKS && SEDSNET_FEATURE_STD
+    if (const auto* broadcast = w.queued.item.as_broadcast()) {
+        managed_order_side_gate_causal::after_tail_guard(*this, broadcast->data, false, ignore_local);
+    }
+#endif
     Result<void> result = dispatch_queued_item_with_origin(std::move(w), false);
     unwind.armed = false;
     return result;
@@ -321,6 +327,9 @@ Result<std::optional<std::vector<std::pair<RouterTxItem, TxClaim>>>> Router::adm
         costs.push_back(cost);
         children.emplace_back(std::move(child), cost);
     }
+#if SEDSNET_TEST_HOOKS && SEDSNET_FEATURE_STD
+    managed_order_side_gate_causal::before_local_group_accounting(*this, claim);
+#endif
     auto st = state.lock();
     std::optional<size_t> index = st->claim_index(claim.token);
     if (!index) return std::optional<Work>();
@@ -476,7 +485,12 @@ Result<void> Router::send_local_ordered_side(RouterSideId side, RouterItem data,
     std::optional<std::optional<uint64_t>> current_anchor = read_anchor();
     if (!current_anchor) return Err(local_ordered_retired());
     context.since = *current_anchor;
-    if (context.since) SEDS_TRY(expire_local_ordered_claim(ty, *context.since, claim));
+    if (context.since) {
+#if SEDSNET_TEST_HOOKS && SEDSNET_FEATURE_STD
+        managed_order_side_gate_causal::before_local_expiry(*this, claim);
+#endif
+        SEDS_TRY(expire_local_ordered_claim(ty, *context.since, claim));
+    }
     SEDS_TRY_ASSIGN(bool schema_current, claim_schema_is_current(ty, claim));
     if (!schema_current) return Err(local_ordered_retired());
     bool allowed;
@@ -548,7 +562,12 @@ Result<void> Router::send_local_ordered_side(RouterSideId side, RouterItem data,
     if (!live_anchor) return Err(local_ordered_retired());
     if (*live_anchor != context.since) {
         context.since = *live_anchor;
-        if (*live_anchor) SEDS_TRY(expire_local_ordered_claim(ty, **live_anchor, claim));
+        if (*live_anchor) {
+#if SEDSNET_TEST_HOOKS && SEDSNET_FEATURE_STD
+            managed_order_side_gate_causal::before_local_expiry(*this, claim);
+#endif
+            SEDS_TRY(expire_local_ordered_claim(ty, **live_anchor, claim));
+        }
     }
     EgressService service = context.egress_service();
     RouterItem reporting_data = data;

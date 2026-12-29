@@ -1,13 +1,18 @@
 // Port of the router-free upstream tests for compact bundles
 // (src/tests/compact_bundle.rs), delta batches (src/tests/batch_delta.rs)
 // and lz-lite (src/wire_bundle/lz_lite.rs). The router tests of those files
+// are in tests/router/sidefx_compact_bundle_test.cpp
 // (a_bundle_side_hands_its_writer_canonical_frames,
 // routers_deliver_every_packet_through_bundles,
-// a_canonical_abort_decodes_with_no_prior_state,
-// router_receives_every_frame_of_a_batch,
-// router_ingress_refuses_group_check_batches) and src/tests/batch_router.rs
-// belong with the router port. src/tests/batch_delta_report.rs is an ignored
-// benchmark and is not ported.
+// a_canonical_abort_decodes_with_no_prior_state) and
+// tests/router/sidefx_batch_delta_test.cpp
+// (router_receives_every_frame_of_a_batch,
+// router_ingress_refuses_group_check_batches); src/tests/batch_router.rs is
+// tests/router/sidefx_batch_router_test.cpp.
+//
+// Not ported: batch_delta_report (src/tests/batch_delta_report.rs) -- an
+// `#[ignore]`d benchmark that only measures encode sizes / CPU time and
+// prints (or writes) a report; it asserts nothing.
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -542,7 +547,7 @@ TEST(BatchDelta, GroupChecksDeliverIntactGroupsOfADamagedBatch) {
     EXPECT_TRUE(got > 0 && got < frames.size()) << got;
 }
 
-TEST(BatchDelta, FuzzNeverCrashes) {
+TEST(BatchDelta, FuzzNeverPanics) {
     NodeTableReset reset;
     auto frames = mixed();
     uint32_t seed = 0x9E3779B9u;
@@ -697,7 +702,7 @@ TEST(LzLite, RoundTrips) {
     EXPECT_LT(lz_round(mixed), 100u);
 }
 
-TEST(LzLite, RejectsMalformedWithoutCrashing) {
+TEST(LzLite, RejectsMalformedWithoutPanicking) {
     Bytes d;
     Bytes c;
     const char* text = "hello hello hello hello";

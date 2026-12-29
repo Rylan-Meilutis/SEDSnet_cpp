@@ -1,7 +1,8 @@
 // Port of the packet / wire_format / config-only tests of upstream
 // src/tests/mod.rs, src/tests/tests2.rs and src/tests/tests_extra.rs.
-// Router-, relay- and discovery-dependent tests of those files are not here
-// (they belong to the router/relay ports).
+// Their router-, relay- and discovery-dependent tests are in
+// tests/router/routing_tests_mod_test.cpp, routing_tests2_test.cpp and
+// tx_tests_extra_test.cpp.
 #include <gtest/gtest.h>
 
 #include <algorithm>

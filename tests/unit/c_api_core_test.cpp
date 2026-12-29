@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "crypto.hpp"
+#include "json_value.hpp"
 #include "test_support.hpp"
 #include "wire_format.hpp"
 
@@ -685,5 +686,56 @@ TEST(CApiCoreJson, DestinationPathsMatchUpstream) {
     rows[1].source = "receipt";
     EXPECT_EQ(destination_paths_to_json(rows), GOLDEN_PATHS);
     EXPECT_EQ(destination_paths_to_json({}), GOLDEN_PATHS_EMPTY);
+}
+
+// Port of upstream c_api/tests/stats_profiles.rs
+// `destination_paths_json_rows_have_every_field`.
+TEST(CApiCoreJson, DestinationPathsJsonRowsHaveEveryField) {
+    std::vector<diagnostics::DestinationPathStats> rows(1);
+    rows[0].destination = 7;
+    rows[0].sender_id = "BOARD \"A\"";
+    rows[0].side_id = 1;
+    rows[0].side_name = "RADIO";
+    rows[0].latency_us = 30'000;
+    rows[0].samples = 3;
+    rows[0].last_sample_ms = 1234;
+    rows[0].first_hop_capacity_bps = 2'400;
+    rows[0].source = "timesync";
+    const std::string text = destination_paths_to_json(rows);
+    sedsnet::json::JsonParser parser(
+        std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(text.data()), text.size()));
+    sedsnet::json::JsonValue doc;
+    ASSERT_TRUE(parser.parse_content(doc)) << text;
+    ASSERT_TRUE(parser.at_end()) << text;
+    ASSERT_EQ(doc.kind, sedsnet::json::JsonValue::Kind::Array);
+    ASSERT_FALSE(doc.array.empty());
+    const auto& row = doc.array[0];
+    auto field = [&](std::string_view key) -> const sedsnet::json::JsonValue& {
+        for (const auto& [k, v] : row.object) {
+            if (k == key) return v;
+        }
+        ADD_FAILURE() << "missing " << key;
+        static const sedsnet::json::JsonValue null_value;
+        return null_value;
+    };
+    auto expect_u64 = [&](std::string_view key, uint64_t want) {
+        const auto& v = field(key);
+        EXPECT_EQ(v.kind, sedsnet::json::JsonValue::Kind::U64) << key;
+        EXPECT_EQ(v.u, want) << key;
+    };
+    auto expect_str = [&](std::string_view key, std::string_view want) {
+        const auto& v = field(key);
+        EXPECT_EQ(v.kind, sedsnet::json::JsonValue::Kind::String) << key;
+        EXPECT_EQ(v.s, want) << key;
+    };
+    expect_u64("destination", 7);
+    expect_str("sender_id", "BOARD \"A\"");
+    expect_u64("side_id", 1);
+    expect_str("side_name", "RADIO");
+    expect_u64("latency_us", 30'000);
+    expect_u64("samples", 3);
+    expect_u64("last_sample_ms", 1234);
+    expect_u64("first_hop_capacity_bps", 2'400);
+    expect_str("source", "timesync");
 }
 #endif

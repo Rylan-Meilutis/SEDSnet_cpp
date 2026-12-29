@@ -1,6 +1,7 @@
 // Port of src/router/rx_queue.rs.
 #include "router.hpp"
 #include "platform.hpp"
+#include "router/test_hooks.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -35,7 +36,11 @@ void sort_dedup_without(std::vector<DataEndpoint>& recipients, std::optional<Dat
 std::optional<lock::ActiveSideTxGuard> Router::try_enter_side_tx_gate(size_t side,
                                                                       std::shared_ptr<lock::ReentryGate> gate) const {
     (void)side;
-    return side_tx_activity.try_enter(std::move(gate));
+    std::optional<lock::ActiveSideTxGuard> result = side_tx_activity.try_enter(std::move(gate));
+#if SEDSNET_TEST_HOOKS
+    managed_order_side_gate_causal::observe(*this, "side_gate");
+#endif
+    return result;
 }
 #endif
 

@@ -6,6 +6,12 @@
 
 using namespace sedsnet;
 
+// Not ported: altered_inline_length_cannot_expose_uninitialized_bytes -- a
+// #[should_panic] guard against Rust `MaybeUninit` reads after the test
+// rewrites the public `Inline { len }` enum field; the C++ inline length is a
+// private member and the inline buffer is value-initialised, so there is no
+// field to corrupt and no uninitialised byte to expose.
+
 TEST(SmallPayload, FromArcReusesLargePayloadAllocation) {
     std::vector<uint8_t> big(65, 0x5a);
     SharedSlice<uint8_t> original = SharedSlice<uint8_t>::from_vector(big);
