@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <new>
 #include <string>
 
 namespace sedsnet::config {
@@ -18,9 +19,13 @@ struct RegistryCell {
     std::atomic<Registry*> registry{nullptr};
 };
 
-// Leaked on purpose: like a Rust `static`, it outlives every thread.
+// Never destroyed on purpose: like a Rust `static`, it outlives every
+// thread. Constructed in static storage rather than on the heap, so the
+// first registry query allocates nothing (as Rust's const-initialized
+// static; upstream's tests/memory_pressure.rs counts allocations there).
 RegistryCell& cell() {
-    static RegistryCell* c = new RegistryCell();
+    alignas(RegistryCell) static unsigned char storage[sizeof(RegistryCell)];
+    static RegistryCell* c = ::new (static_cast<void*>(storage)) RegistryCell();
     return *c;
 }
 
