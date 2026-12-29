@@ -54,9 +54,12 @@ Result<MessageElement> decode_wire_shape(ByteReader& r) {
     return MessageElement::Dynamic(*dt, *cls);
 }
 
-#if SEDSNET_FEATURE_STD
+#if SEDSNET_TEST_HOOKS && SEDSNET_FEATURE_STD
+/// `#[cfg(all(test, feature = "std"))] CRC_VERIFICATIONS`.
 thread_local size_t t_crc_verifications = 0;
+#endif
 
+#if SEDSNET_FEATURE_STD
 struct AddressBook {
     std::mutex mutex;
     std::map<uint32_t, SharedStr> names;
@@ -164,16 +167,12 @@ Result<std::pair<std::span<const uint8_t>, uint32_t>> split_crc32(std::span<cons
     return std::make_pair(buf.first(data_len), crc);
 }
 
-size_t crc_verification_count() {
-#if SEDSNET_FEATURE_STD
-    return t_crc_verifications;
-#else
-    return 0;
+#if SEDSNET_TEST_HOOKS && SEDSNET_FEATURE_STD
+size_t crc_verification_count() { return t_crc_verifications; }
 #endif
-}
 
 Result<std::span<const uint8_t>> verify_crc32(std::span<const uint8_t> buf) {
-#if SEDSNET_FEATURE_STD
+#if SEDSNET_TEST_HOOKS && SEDSNET_FEATURE_STD
     t_crc_verifications += 1;
 #endif
     SEDS_TRY_ASSIGN(auto split, split_crc32(buf));
@@ -340,7 +339,8 @@ uint32_t source_address_for_sender(std::string_view sender) {
 void remember_source_address(uint32_t addr, std::string_view sender) {
     AddressBook& book = address_book();
     std::lock_guard<std::mutex> lk(book.mutex);
-    book.names.try_emplace(addr, SharedStr(sender));
+    // `entry(addr).or_insert_with(..)`: the name is copied only when new.
+    if (book.names.find(addr) == book.names.end()) book.names.emplace(addr, SharedStr(sender));
 }
 
 SharedStr sender_name_for_address(uint32_t addr) {

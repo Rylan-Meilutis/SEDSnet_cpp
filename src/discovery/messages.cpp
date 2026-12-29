@@ -204,33 +204,28 @@ Result<Packet> build_discovery_address(std::string_view sender, uint64_t timesta
     return discovery_packet(DataType::DISCOVERY_ADDRESS, sender, timestamp_ms, std::move(payload));
 }
 
-std::vector<DataEndpoint> AddressView::endpoints() const {
-    std::vector<DataEndpoint> out;
-    for (size_t off = 0; off + 4 <= reachable_endpoints.size(); off += 4) {
-        DataEndpoint ep(read_le<uint32_t>(reachable_endpoints.data() + off));
-        if (!is_discovery_endpoint(ep)) out.push_back(ep);
-    }
-    return out;
+AddressIds<DataEndpoint> AddressView::endpoints() const {
+    return AddressIds<DataEndpoint>(reachable_endpoints, [](DataEndpoint ep) { return is_discovery_endpoint(ep); });
 }
 
-std::vector<DataType> AddressView::variables() const {
-    std::vector<DataType> out;
-    for (size_t off = 0; off + 4 <= reachable_network_variables.size(); off += 4) {
-        DataType ty(read_le<uint32_t>(reachable_network_variables.data() + off));
-        if (!is_discovery_type(ty)) out.push_back(ty);
-    }
-    return out;
+AddressIds<DataType> AddressView::variables() const {
+    return AddressIds<DataType>(reachable_network_variables, [](DataType ty) { return is_discovery_type(ty); });
 }
 
-std::vector<std::string_view> AddressView::sources() const {
-    std::vector<std::string_view> out;
-    size_t cursor = 0;
-    while (cursor != reachable_timesync_sources.size()) {
-        auto s = borrowed_schema_string(reachable_timesync_sources, cursor, "discovery address source");
+AddressSources AddressView::sources() const { return AddressSources(reachable_timesync_sources); }
+
+void AddressSources::iterator::advance() {
+    while (cursor_ != payload_.size()) {
+        auto s = borrowed_schema_string(payload_, cursor_, "discovery address source");
         if (s.is_err()) break;
-        if (!s.value().empty()) out.push_back(s.value());
+        if (!s.value().empty()) {
+            current_ = s.value();
+            done_ = false;
+            return;
+        }
     }
-    return out;
+    current_ = {};
+    done_ = true;
 }
 
 Result<AddressView> decode_address_view(std::span<const uint8_t> payload) {
@@ -285,11 +280,10 @@ Result<AddressAdvertisement> decode_discovery_address(const Packet& pkt) {
                                                        "discovery address network variable count"));
     for (DataType ty : ad.variables()) reachable_network_variables.push_back(ty);
     sort_dedup(reachable_network_variables);
-    std::vector<std::string_view> sources = ad.sources();
     SEDS_TRY_ASSIGN(std::vector<std::string> reachable_timesync_sources,
-                    detail::bounded_wire_vec<std::string>(ad.reachable_timesync_sources, 0, sources.size(), 4,
+                    detail::bounded_wire_vec<std::string>(ad.reachable_timesync_sources, 0, ad.sources().count(), 4,
                                                           "discovery address source count"));
-    for (std::string_view s : sources) reachable_timesync_sources.emplace_back(s);
+    for (std::string_view s : ad.sources()) reachable_timesync_sources.emplace_back(s);
     sort_dedup_strings(reachable_timesync_sources);
     AddressAdvertisement out;
     out.hostname = std::string(ad.hostname);

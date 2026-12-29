@@ -282,7 +282,7 @@ Result<PreparedAddressRecords> Router::prepare_address_record(const RouterInner&
     return prepared;
 }
 
-#if (SEDSNET_FEATURE_TIMESYNC && SEDSNET_TEST)
+#if (SEDSNET_FEATURE_TIMESYNC && SEDSNET_TEST_HOOKS)
 Result<bool> Router::ingest_address_advertisement(discovery::AddressAdvertisement ad) const {
     std::optional<PreparedAddressRecords> prepared;
     {

@@ -465,6 +465,67 @@ if(SEDSNET_ENABLE_TESTS)
     gtest_discover_tests(sedsnet_unit_tests DISCOVERY_TIMEOUT 60)
   endif()
 
+  # Upstream's tests/*.rs integration tests: they see only the public crate,
+  # so they link the shipped library, in every configuration (each file
+  # gates itself on the SEDSNET_FEATURE_* macros as upstream's #![cfg] does).
+  # The ones that install a #[global_allocator] each get their own
+  # executable from tests/alloc/, which replaces operator new/delete the way
+  # that upstream file replaces the allocator.
+  file(GLOB SEDSNET_INTEGRATION_TESTS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/*.cpp")
+  file(GLOB SEDSNET_ALLOC_TESTS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/alloc/*.cpp")
+  set(_SEDSNET_PUBLIC_TEST_TARGETS "")
+  if(SEDSNET_INTEGRATION_TESTS)
+    add_executable(sedsnet_integration_tests ${SEDSNET_INTEGRATION_TESTS})
+    list(APPEND _SEDSNET_PUBLIC_TEST_TARGETS sedsnet_integration_tests)
+  endif()
+  foreach(_alloc_source IN LISTS SEDSNET_ALLOC_TESTS)
+    get_filename_component(_alloc_name "${_alloc_source}" NAME_WE)
+    add_executable(sedsnet_alloc_${_alloc_name} "${_alloc_source}")
+    list(APPEND _SEDSNET_PUBLIC_TEST_TARGETS sedsnet_alloc_${_alloc_name})
+  endforeach()
+  # A directory tests/alloc/<name>/ is one executable too (an upstream test
+  # crate split into submodules, such as tests/memory_pressure/).
+  file(GLOB _alloc_entries "${CMAKE_CURRENT_SOURCE_DIR}/tests/alloc/*")
+  foreach(_alloc_dir IN LISTS _alloc_entries)
+    if(IS_DIRECTORY "${_alloc_dir}")
+      get_filename_component(_alloc_name "${_alloc_dir}" NAME)
+      file(GLOB _alloc_dir_sources CONFIGURE_DEPENDS "${_alloc_dir}/*.cpp")
+      if(_alloc_dir_sources)
+        add_executable(sedsnet_alloc_${_alloc_name} ${_alloc_dir_sources})
+        target_include_directories(sedsnet_alloc_${_alloc_name} PRIVATE "${_alloc_dir}")
+        list(APPEND _SEDSNET_PUBLIC_TEST_TARGETS sedsnet_alloc_${_alloc_name})
+      endif()
+    endif()
+  endforeach()
+  foreach(_target IN LISTS _SEDSNET_PUBLIC_TEST_TARGETS)
+    target_include_directories(${_target} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src"
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration" "${ZSTD_INCLUDE_DIR}")
+    target_compile_definitions(${_target} PRIVATE ${_SEDSNET_FEATURES}
+      SEDSNET_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"
+      SEDSNET_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(${_target} PRIVATE sedsnet GTest::gtest_main)
+    if(Threads_FOUND AND NOT SEDSNET_EMBEDDED_BUILD)
+      target_link_libraries(${_target} PRIVATE Threads::Threads)
+    endif()
+    gtest_discover_tests(${_target} DISCOVERY_TIMEOUT 120 PROPERTIES TIMEOUT 300)
+  endforeach()
+
+  # Upstream tests/test_c_identity_abi.py: the header's identity types keep
+  # their 32-bit ABI with and without -fshort-enums.
+  if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    foreach(_abi_variant normal short)
+      add_executable(sedsnet_identity_abi_${_abi_variant} "${CMAKE_CURRENT_SOURCE_DIR}/tests/abi/identity_abi.c")
+      target_include_directories(sedsnet_identity_abi_${_abi_variant} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/C-Headers")
+      set_target_properties(sedsnet_identity_abi_${_abi_variant} PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
+      target_compile_options(sedsnet_identity_abi_${_abi_variant} PRIVATE -Wall -Wextra -Werror)
+      if(_abi_variant STREQUAL "short")
+        target_compile_options(sedsnet_identity_abi_${_abi_variant} PRIVATE -fshort-enums)
+      endif()
+      add_test(NAME IdentityAbi.RegistryIdsRemainU32WithShortEnums_${_abi_variant}
+        COMMAND sedsnet_identity_abi_${_abi_variant})
+    endforeach()
+  endif()
+
   # Router and C API suites, ported from upstream's router and c_api tests.
   # They use upstream's #[cfg(test)] hooks, so they link a second build of
   # the library with SEDSNET_TEST_HOOKS=1; the shipped library never has them.

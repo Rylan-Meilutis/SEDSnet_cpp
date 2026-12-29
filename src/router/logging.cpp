@@ -13,6 +13,20 @@
 
 #include "platform.hpp"
 
+#if SEDSNET_TEST_HOOKS
+namespace sedsnet {
+// `unreachable!()` `write_le` of the test-only `LeBytes` impls (logging.hpp).
+template <>
+inline void write_le<router::TestLeBytesBadWidth>(router::TestLeBytesBadWidth, uint8_t*) {
+    std::abort();
+}
+template <>
+inline void write_le<router::TestLeBytesHugeWidth>(router::TestLeBytesHugeWidth, uint8_t*) {
+    std::abort();
+}
+}  // namespace sedsnet
+#endif
+
 namespace sedsnet::router {
 
 template <class T>
@@ -103,6 +117,11 @@ SEDSNET_LOGGING_INSTANTIATE(int64_t)
 SEDSNET_LOGGING_INSTANTIATE(i128)
 SEDSNET_LOGGING_INSTANTIATE(float)
 SEDSNET_LOGGING_INSTANTIATE(double)
+
+#if SEDSNET_TEST_HOOKS
+SEDSNET_LOGGING_INSTANTIATE(TestLeBytesBadWidth)
+SEDSNET_LOGGING_INSTANTIATE(TestLeBytesHugeWidth)
+#endif
 
 #undef SEDSNET_LOGGING_INSTANTIATE
 

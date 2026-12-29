@@ -2,6 +2,7 @@
 // claims and queued-item dispatch.
 #include "router.hpp"
 #include "platform.hpp"
+#include "router/test_hooks.hpp"
 
 #include "../config.hpp"
 #include "message_meta.hpp"
@@ -91,6 +92,12 @@ Result<void> Router::dispatch_queued_item(TxWork work) const {
 // Initial synchronous sends retain their legacy reporting/error contract;
 // queue workers alone may turn an already accepted refusal into deferral.
 Result<void> Router::dispatch_queued_item_with_origin(TxWork work, bool called_from_queue) const {
+#if SEDSNET_TEST_HOOKS
+    test_dispatch_counter::bump();
+#endif
+#if SEDSNET_TEST_HOOKS && SEDSNET_FEATURE_STD
+    managed_order_side_gate_causal::observe(*this, "dispatch_queued");
+#endif
     const bool owed_turn = work.owed_turn;
     TxQueued queued = std::move(work.queued);
     const bool local_side_work = RouterInner::local_ordered_side(queued);
@@ -127,6 +134,12 @@ Result<void> Router::dispatch_queued_item_with_origin(TxWork work, bool called_f
     std::optional<ChildUnwind> child_unwind;
     if (work.claim && work.claim->side_retry) child_unwind.emplace(this, *work.claim, true);
     ClaimUnwind local_unwind(this, work.claim, true, false);
+#if SEDSNET_TEST_HOOKS && SEDSNET_FEATURE_STD
+    if (local_side_work) {
+        if (!work.claim) std::abort();  // expect("actual local claim")
+        managed_order_side_gate_causal::before_local_child_dispatch(*this, *work.claim);
+    }
+#endif
     Result<void> result = local_side_work ? dispatch_local_side_work(std::move(queued.item), context, called_from_queue)
                                           : tx_item_impl_with_retry(std::move(queued.item), queued.ignore_local,
                                                                     called_from_queue, context);

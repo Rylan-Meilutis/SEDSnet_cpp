@@ -1,10 +1,9 @@
-// Relay lifecycle, argument validation, side callbacks and the latest-value
-// setter through the C ABI (src/c_api/relay.rs, sides.rs). Ports of the
-// relay halves of upstream src/c_api/tests.rs
-// (`latest_value_setters_validate_handles_sides_and_disable`,
-// `c_side_backpressure_retains_relay_packet_until_transport_accepts`) and the
-// non-JSON parts of tests/config.rs and tests/logging_topology.rs; the JSON
-// export checks are in relay_stats_test.cpp.
+// Relay lifecycle, argument validation and side callbacks through the C ABI
+// (src/c_api/relay.rs, sides.rs). Port of upstream src/c_api/tests.rs
+// `c_side_backpressure_retains_relay_packet_until_transport_accepts`, plus
+// argument checks. The upstream tests that drive a router and a relay
+// together are in router_relay_combined_test.cpp; the relay JSON export
+// tests are in relay_stats_test.cpp.
 #include <gtest/gtest.h>
 
 #include <atomic>
@@ -14,31 +13,12 @@
 #include "../unit/test_support.hpp"
 #include "relay_test_support.hpp"
 
-#if SEDSNET_FEATURE_LATEST_VALUE_EGRESS
-extern "C" int32_t seds_relay_set_latest_value_side(SedsRelay* r, int32_t side);
-#endif
-
 namespace {
 
 using namespace sedsnet;
 using namespace sedsnet::capi_test;
 
 int32_t bad() { return status(TelemetryError::BadArg()); }
-
-#if SEDSNET_FEATURE_LATEST_VALUE_EGRESS
-// Relay half of `latest_value_setters_validate_handles_sides_and_disable`
-// (the router half is in router_routes_test.cpp).
-TEST(CApiRelay, LatestValueSetterValidatesHandleSidesAndDisable) {
-    EXPECT_EQ(seds_relay_set_latest_value_side(nullptr, 0), bad());
-    auto relay = std::make_shared<relay::Relay>(router::make_fn_clock([] { return uint64_t{0}; }));
-    const auto radio = relay->add_side_packed("radio", [](std::span<const uint8_t>) -> Result<void> { return Ok(); });
-    SedsRelay handle{relay};
-    EXPECT_EQ(seds_relay_set_latest_value_side(&handle, -2), bad());
-    EXPECT_EQ(seds_relay_set_latest_value_side(&handle, 127), bad());
-    EXPECT_EQ(seds_relay_set_latest_value_side(&handle, static_cast<int32_t>(radio)), 0);
-    EXPECT_EQ(seds_relay_set_latest_value_side(&handle, -1), 0);
-}
-#endif
 
 struct BackpressureProbe {
     std::atomic<bool> busy{false};
@@ -57,7 +37,7 @@ SedsResult busy_packet(const SedsPacketView*, void* user) { return busy_packed(n
 
 uint64_t atomic_clock(void* user) { return static_cast<std::atomic<uint64_t>*>(user)->load(); }
 
-TEST(CApiRelay, SideBackpressureRetainsRelayPacketUntilTransportAccepts) {
+TEST(CApiRelay, CSideBackpressureRetainsRelayPacketUntilTransportAccepts) {
     test::ensure_common_test_schema();
     std::atomic<uint64_t> now{0};
     for (int kind = 0; kind < 2; ++kind) {
@@ -85,7 +65,9 @@ TEST(CApiRelay, SideBackpressureRetainsRelayPacketUntilTransportAccepts) {
     }
 }
 
-// Accept/reject half of `c_abi_router_and_relay_accept_runtime_memory_limits`.
+// Not an upstream test: accept/reject and NULL-default checks beyond
+// `c_abi_router_and_relay_accept_runtime_memory_limits`
+// (router_relay_combined_test.cpp).
 TEST(CApiRelay, AcceptsRuntimeMemoryLimits) {
     SedsRuntimeMemoryConfig memory{4096, 8, 512, 2.0};
     SedsRelay* relay = seds_relay_new_with_memory(nullptr, nullptr, &memory);
@@ -102,7 +84,9 @@ TEST(CApiRelay, AcceptsRuntimeMemoryLimits) {
     seds_relay_free(nullptr);
 }
 
-// Setter half of `c_abi_sender_id_setters_update_exported_topology`.
+// Not an upstream test: argument validation of seds_relay_set_sender_id beyond
+// `c_abi_sender_id_setters_update_exported_topology`
+// (router_relay_combined_test.cpp).
 TEST(CApiRelay, SenderIdSetterValidatesAndUpdatesRelay) {
     test::ensure_common_test_schema();
     SedsRelay* relay = seds_relay_new(nullptr, nullptr);

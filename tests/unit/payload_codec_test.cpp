@@ -1,5 +1,9 @@
-// Port of the tests in src/payload_codec.rs.
+// Port of upstream src/payload_codec.rs (its tests module).
 #include <gtest/gtest.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
 
 #include "payload_codec.hpp"
 
@@ -92,3 +96,39 @@ TEST(PayloadCodec, HeapBytesUseUpstreamPeerLayout) {
     size_t name = (3 + 2 * w + w - 1) / w * w;
     EXPECT_EQ(l.heap_bytes(), 4 * Ledger::PEER_BYTES + name);
 }
+
+#if SEDSNET_FEATURE_STD
+// Upstream: #[ignore = "explicit bounded microbenchmark"].
+TEST(PayloadCodec, DISABLED_CodecLedgerProfile) {
+    for (uint32_t count : {16u, 64u, 256u}) {
+        Ledger ledger;
+        auto began = std::chrono::steady_clock::now();
+        size_t peak = 0;
+        for (uint32_t index = 1; index <= count; ++index) {
+            size_t before = ledger.heap_bytes();
+            char name[16];
+            std::snprintf(name, sizeof(name), "PEER_%04u", index);
+            ASSERT_TRUE(ledger.learn(index, name, index, 1, true, 1, 100000).is_ok());
+            // Conservative allocator peak bound includes overlapping old/new Vec.
+            peak = std::max(peak, before + ledger.heap_bytes());
+        }
+        auto ns = [](auto since) {
+            return static_cast<long long>(
+                std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - since).count());
+        };
+        long long insert = ns(began);
+        began = std::chrono::steady_clock::now();
+        uint64_t generation = ledger.generation();
+        for (uint32_t index = 0; index < 10000; ++index) ledger.observe(index % count + 1, 2, 100000);
+        long long observe = ns(began);
+        EXPECT_EQ(generation, ledger.generation());
+        began = std::chrono::steady_clock::now();
+        const Ledger* volatile black_box = &ledger;
+        for (int i = 0; i < 100000; ++i) ASSERT_TRUE(black_box->allowed(2));
+        long long tx = ns(began);
+        std::printf("codec_ledger peers=%u heap_bytes=%zu peak_upper_bytes=%zu insert_ns=%lld observe_10k_ns=%lld "
+                    "tx_100k_ns=%lld\n",
+                    count, ledger.heap_bytes(), peak, insert, observe, tx);
+    }
+}
+#endif

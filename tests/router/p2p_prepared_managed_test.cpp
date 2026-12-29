@@ -346,23 +346,18 @@ TEST(P2pPreparedManaged, OldPayloadRetiredOnlyAfterPreparedOwnerOutsideGuard) {
     auto payload = sedsnet::SharedSlice<uint8_t>::from_vector(std::vector<uint8_t>(4096, 41));
     const DataEndpoint eps[] = {s.ep};
     Packet old = Packet::new_with_nonce(s.types[0], eps, "MANAGED_GENERIC_SOURCE", 1000, 21, payload).value();
-    ASSERT_TRUE(r.seed_managed_variable(std::move(old)).is_ok());
-    // NOT PORTED: upstream holds an `Arc::downgrade` of the payload and checks
-    // the old map owner stays alive while the application guard is held and
-    // is freed once the preparation drops. `sedsnet::SharedSlice<uint8_t>` exposes no
-    // weak handle; the ownership hand-off (old map swapped into the
-    // preparation) is checked below instead.
+    std::weak_ptr<const uint8_t> weak = payload.downgrade();
     payload = sedsnet::SharedSlice<uint8_t>();
+    ASSERT_TRUE(r.seed_managed_variable(std::move(old)).is_ok());
     auto p = prepared(r, {packet(s.types[0], s.ep, 1001, 9)});
     std::mutex app_guard;
     {
         std::lock_guard<std::mutex> held(app_guard);
         ASSERT_TRUE(r.try_commit_network_variable_batch_unless_pending_type(p, s.blocked).is_ok());
-        // The old live map now belongs to the preparation.
-        ASSERT_EQ(p.replacement_latest.count(s.types[0].as_u32()), 1u);
-        EXPECT_EQ(p.replacement_latest.at(s.types[0].as_u32())->packet.payload().size(), 4096u);
+        EXPECT_FALSE(weak.expired()) << "old payload must remain caller-retired while guard held";
     }
     { auto drop = std::move(p); }
+    EXPECT_TRUE(weak.expired()) << "actual old map owners retired outside guard";
 }
 
 TEST(P2pPreparedManaged, WrongRouterAndRelayCannotOriginate) {

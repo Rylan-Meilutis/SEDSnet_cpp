@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "routing_relay_support.hpp"
 #include "routing_support.hpp"
 
 namespace sedsnet::routing_test {
@@ -95,14 +96,114 @@ TEST(RoutingDiscoverySnapshots, RouterDoesNotStackPeriodicDiscoveryBehindAnUnack
     EXPECT_FALSE(polled.value());
 }
 
-// Not ported: router_unacked_schema_blocks_only_the_affected_side needs the
-// #[cfg(test)] hooks Router::test_hold_schema_owner /
-// test_schema_owner_current (router/reliable_tx.rs, built on the test-only
-// send_reliable_to_side), which the C++ library does not provide.
+TEST(RoutingDiscoverySnapshots, RouterUnackedSchemaBlocksOnlyTheAffectedSide) {
+    ensure_topology_test_schema();
+    ManualClock clock;
+    FrameLog reliable_seen;
+    FrameLog best_effort_seen;
+    auto router = Router::new_with_clock(RouterConfig{}, clock.boxed());
+    const size_t held_side =
+        router->add_side_packed_with_options("reliable_radio", reliable_seen.handler(), reliable_side());
+    router->add_side_packed_with_options("best_effort_umbilical", best_effort_seen.handler(), RouterSideOptions{});
 
-// Not ported: relay_does_not_stack_periodic_discovery_behind_an_unacked_snapshot
-// and relay_unacked_schema_blocks_only_the_affected_side (the Relay role is
-// not part of this port yet).
+    auto polled = router->poll_discovery();
+    ASSERT_TRUE(polled.is_ok());
+    EXPECT_TRUE(polled.value());
+    ASSERT_TRUE(router->process_all_queues().is_ok());
+    auto held_schema = test_hold_schema_owner(*router, held_side, 0);
+    ASSERT_TRUE(held_schema.is_ok());
+    const auto blocked_count = [](const std::vector<std::vector<uint8_t>>& frames) {
+        size_t n = 0;
+        for (const auto& bytes : frames) {
+            auto info = wire_format::peek_frame_info(bytes);
+            if (info.is_err()) std::abort();
+            if (info.value().reliable && (info.value().reliable->flags & wire_format::RELIABLE_FLAG_UNSEQUENCED) == 0) {
+                ++n;
+            }
+        }
+        return n;
+    };
+    const size_t reliable_first = blocked_count(reliable_seen.snapshot());
+    const size_t best_effort_first = best_effort_seen.len();
+    EXPECT_GT(reliable_first, 0u);
+    EXPECT_GT(best_effort_first, 0u);
+
+    // A real topology change must propagate despite another side waiting for an ACK.
+    router->add_side_packet("new_side", noop_side());
+    clock.set(discovery::DISCOVERY_FAST_INTERVAL_MS);
+    polled = router->poll_discovery();
+    ASSERT_TRUE(polled.is_ok());
+    EXPECT_TRUE(polled.value());
+    // Drain only the newly queued snapshot; do not turn this routing
+    // assertion into a reliable-retransmit timing test.
+    clock.set(0);
+    ASSERT_TRUE(router->process_tx_queue().is_ok());
+    EXPECT_EQ(blocked_count(reliable_seen.snapshot()), reliable_first);
+    EXPECT_TRUE(test_schema_owner_current(*router, held_side, held_schema.value()));
+    EXPECT_GT(best_effort_seen.len(), best_effort_first);
+}
+
+TEST(RoutingDiscoverySnapshots, RelayDoesNotStackPeriodicDiscoveryBehindAnUnackedSnapshot) {
+    ManualClock clock;
+    FrameLog sent;
+    auto relay = new_relay(clock.boxed());
+    relay->add_side_packed_with_options("radio", sent.handler(), reliable_side());
+
+    auto polled = relay->poll_discovery();
+    ASSERT_TRUE(polled.is_ok());
+    EXPECT_TRUE(polled.value());
+    ASSERT_TRUE(relay->process_all_queues().is_ok());
+    EXPECT_GT(sent.len(), 0u);
+
+    clock.set(discovery::DISCOVERY_FAST_INTERVAL_MS);
+    polled = relay->poll_discovery();
+    ASSERT_TRUE(polled.is_ok());
+    EXPECT_FALSE(polled.value());
+}
+
+TEST(RoutingDiscoverySnapshots, RelayUnackedSchemaBlocksOnlyTheAffectedSide) {
+    ManualClock clock;
+    FrameLog reliable_seen;
+    FrameLog best_effort_seen;
+    auto relay = new_relay(clock.boxed());
+    const size_t held_side =
+        relay->add_side_packed_with_options("reliable_radio", reliable_seen.handler(), reliable_side());
+    relay->add_side_packed_with_options("best_effort_umbilical", best_effort_seen.handler(), RelaySideOptions{});
+
+    auto polled = relay->poll_discovery();
+    ASSERT_TRUE(polled.is_ok());
+    EXPECT_TRUE(polled.value());
+    ASSERT_TRUE(relay->process_all_queues().is_ok());
+    auto held_schema = test_hold_schema_owner(relay->core, held_side, 0);
+    ASSERT_TRUE(held_schema.is_ok());
+    const auto blocked_count = [](const std::vector<std::vector<uint8_t>>& frames) {
+        size_t n = 0;
+        for (const auto& bytes : frames) {
+            auto info = wire_format::peek_frame_info(bytes);
+            if (info.is_err()) std::abort();
+            if (info.value().reliable && (info.value().reliable->flags & wire_format::RELIABLE_FLAG_UNSEQUENCED) == 0) {
+                ++n;
+            }
+        }
+        return n;
+    };
+    const size_t reliable_first = blocked_count(reliable_seen.snapshot());
+    const size_t best_effort_first = best_effort_seen.len();
+    EXPECT_GT(reliable_first, 0u);
+    EXPECT_GT(best_effort_first, 0u);
+
+    // A real topology change must propagate despite another side waiting for an ACK.
+    relay->add_side_packet("new_side", noop_side());
+    clock.set(discovery::DISCOVERY_FAST_INTERVAL_MS);
+    polled = relay->poll_discovery();
+    ASSERT_TRUE(polled.is_ok());
+    EXPECT_TRUE(polled.value());
+    clock.set(0);
+    ASSERT_TRUE(relay->process_tx_queue().is_ok());
+    EXPECT_EQ(blocked_count(reliable_seen.snapshot()), reliable_first);
+    EXPECT_TRUE(test_schema_owner_current(relay->core, held_side, held_schema.value()));
+    EXPECT_GT(best_effort_seen.len(), best_effort_first);
+}
 
 TEST(RoutingDiscoverySnapshots, RouterExportsBoardGraphAndTracksTransitiveEndpointHolders) {
     ensure_topology_test_schema();

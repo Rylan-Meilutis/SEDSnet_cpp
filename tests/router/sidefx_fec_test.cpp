@@ -10,6 +10,7 @@
 #include <string>
 
 #include "discovery.hpp"
+#include "relay.hpp"
 #if SEDSNET_FEATURE_COMPACT_BUNDLE
 #include "wire_bundle.hpp"
 #endif
@@ -242,17 +243,12 @@ TEST(SidefxFec, HopReliableRetransmissionsAreNotProtected) {
     EXPECT_EQ(static_cast<size_t>(tx.protected_frames), sources.size() - replays);
 }
 
-// Upstream drives a `Relay` (src/relay.rs, ported after the router). A Relay
-// is `Router::new_with_clock(RelayConfig::default().core =
-// RouterConfig::relay(), clock)` whose `rx_packed_from_side(side, bytes)` is
-// the core's `rx_packed_queue_from_side(bytes, side)` (only its invalid-side
-// error text differs, unused here), so this test drives that core directly.
 TEST(SidefxFec, RelayRepairsOnIngressAndReprotectsOnEgress) {
     ensure_common_test_schema();
     Hits hits = std::make_shared<std::atomic<size_t>>(0);
     Now now = std::make_shared<std::atomic<uint64_t>>(0);
     auto receiver = Router::new_with_clock(RouterConfig::make(handlers(hits)), clock(now));
-    auto relay = Router::new_with_clock(RouterConfig::relay(), clock(now));
+    auto relay = std::make_shared<sedsnet::relay::Relay>(clock(now));
     auto sender = Router::new_with_clock(RouterConfig::make({}), clock(now));
     const RouterSideId rx_side = receiver->add_side_packed_with_options(
         "IN", [](std::span<const uint8_t>) -> Result<void> { return Ok(); }, RouterSideOptions{});
@@ -277,7 +273,7 @@ TEST(SidefxFec, RelayRepairsOnIngressAndReprotectsOnEgress) {
             if (!fec::is_repair(b) && seen->fetch_add(1) == 5) {
                 return Ok();
             }
-            return rl->rx_packed_queue_from_side(b, ingress);
+            return rl->rx_packed_from_side(ingress, b);
         },
         RouterSideOptions{}.with_fec(FecParams::make(4, 1, 0)));
     for (uint32_t i = 0; i < 8; ++i) {

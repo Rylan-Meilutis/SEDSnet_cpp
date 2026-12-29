@@ -1,4 +1,4 @@
-// Port of src/diag_text.rs `matches_core_fmt` (expected strings are the
+// Port of upstream src/diag_text.rs `matches_core_fmt` (expected strings are the
 // Rust `format!` output) and error code tests from src/error.rs.
 #include <gtest/gtest.h>
 
@@ -9,6 +9,8 @@
 
 using namespace sedsnet;
 
+// Upstream: #[cfg(all(test, feature = "std"))] mod matches_core_fmt.
+#if SEDSNET_FEATURE_STD
 TEST(DiagText, Integers) {
     for (uint64_t value : {0ull, 1ull, 9ull, 10ull, 255ull, 4096ull, 4294967295ull, 18446744073709551615ull}) {
         std::string out;
@@ -24,16 +26,19 @@ TEST(DiagText, Integers) {
     }
 }
 
-TEST(DiagText, ErrorDebugText) {
+TEST(DiagText, ErrorText) {
     struct Case {
         TelemetryError e;
         const char* debug;
     };
+    // The literal is "quote \" back \\ tab\t nl\n cr\r nul\0 esc\u{1b} del\u{7f} é ✓" (49 bytes).
     const Case cases[] = {
         {TelemetryError::GenericError(), "GenericError(None)"},
 #if SEDSNET_FEATURE_STD
-        {TelemetryError::GenericError(SharedStr(std::string_view("quote \" back \\ tab\t nl\n cr\r nul\0 esc\x1b del\x7f \xc3\xa9", 45))),
-         "GenericError(Some(\"quote \\\" back \\\\ tab\\t nl\\n cr\\r nul\\0 esc\\u{1b} del\\u{7f} \xc3\xa9\"))"},
+        {TelemetryError::GenericError(SharedStr(std::string_view(
+             "quote \" back \\ tab\t nl\n cr\r nul\0 esc\x1b del\x7f \xc3\xa9 \xe2\x9c\x93", 49))),
+         "GenericError(Some(\"quote \\\" back \\\\ tab\\t nl\\n cr\\r nul\\0 esc\\u{1b} del\\u{7f} \xc3\xa9 "
+         "\xe2\x9c\x93\"))"},
 #endif
         {TelemetryError::InvalidType(), "InvalidType"},
         {TelemetryError::SizeMismatch(0, SIZE_MAX),
@@ -54,20 +59,48 @@ TEST(DiagText, ErrorDebugText) {
         {TelemetryError::InvalidLinkId("link"), "InvalidLinkId(\"link\")"},
         {TelemetryError::PacketTooLarge(""), "PacketTooLarge(\"\")"},
     };
-    for (const auto& c : cases) {
-        EXPECT_EQ(c.e.to_string(), c.debug);
-        EXPECT_EQ(diag_text::tx_handler_failed("RF", c.e), std::string("TX Handler failed on device \"RF\": ") + c.debug);
-        EXPECT_EQ(diag_text::handler_failed(DataEndpoint::TIME_SYNC, false, "dev \"x\"\n", c.e),
-                  std::string("Handler for endpoint SEDSNET_TIME_SYNC failed on device \"dev \\\"x\\\"\\n\": ") +
-                      c.debug);
-        EXPECT_EQ(diag_text::handler_failed(DataEndpoint::DISCOVERY, true, "", c.e),
-                  std::string("Handler for endpoint Some(SEDSNET_DISCOVERY) failed on device \"\": ") + c.debug);
-        EXPECT_EQ(diag_text::handler_failed(std::nullopt, true, "", c.e),
-                  std::string("Handler for endpoint None failed on device \"\": ") + c.debug);
-        EXPECT_EQ(diag_text::handler_failed(DataEndpoint(0xdeadbeef), false, "", c.e),
-                  std::string("Handler for endpoint DataEndpoint(3735928559) failed on device \"\": ") + c.debug);
+    struct Endpoint {
+        DataEndpoint endpoint;
+        const char* debug;
+    };
+    const Endpoint endpoints[] = {
+        {DataEndpoint::TELEMETRY_ERROR, "SEDSNET_ERROR"},
+        {DataEndpoint::TIME_SYNC, "SEDSNET_TIME_SYNC"},
+        {DataEndpoint::DISCOVERY, "SEDSNET_DISCOVERY"},
+        {DataEndpoint(0xdeadbeef), "DataEndpoint(3735928559)"},
+    };
+    struct Device {
+        const char* device;
+        const char* debug;
+    };
+    const Device devices[] = {
+        {"RF", "\"RF\""},
+        {"", "\"\""},
+        {"dev \"x\"\n", "\"dev \\\"x\\\"\\n\""},
+    };
+    for (const auto& device : devices) {
+        for (const auto& c : cases) {
+            std::string out;
+            diag_text::push_debug_error(out, c.e);
+            EXPECT_EQ(out, c.debug);
+            EXPECT_EQ(c.e.to_string(), c.debug);
+            EXPECT_EQ(diag_text::tx_handler_failed(device.device, c.e),
+                      std::string("TX Handler failed on device ") + device.debug + ": " + c.debug);
+            for (const auto& endpoint : endpoints) {
+                EXPECT_EQ(diag_text::handler_failed(endpoint.endpoint, false, device.device, c.e),
+                          std::string("Handler for endpoint ") + endpoint.debug + " failed on device " +
+                              device.debug + ": " + c.debug);
+                EXPECT_EQ(diag_text::handler_failed(endpoint.endpoint, true, device.device, c.e),
+                          std::string("Handler for endpoint Some(") + endpoint.debug + ") failed on device " +
+                              device.debug + ": " + c.debug);
+            }
+            EXPECT_EQ(diag_text::handler_failed(std::nullopt, true, device.device, c.e),
+                      std::string("Handler for endpoint None failed on device ") + device.debug + ": " + c.debug);
+        }
     }
 }
+
+#endif  // SEDSNET_FEATURE_STD
 
 TEST(Error, CodesMatchTheCAbi) {
     using K = TelemetryErrorCode;

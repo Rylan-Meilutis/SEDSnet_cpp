@@ -1,15 +1,14 @@
-// Port of upstream tests/packet_identity.rs, tests/compact_sender_address.rs
-// (wire-level parts) and the router-free assertion of
-// src/tests/sender_identity_match.rs.
+// Port of upstream tests/packet_identity.rs and the router-free assertion of
+// src/tests/sender_identity_match.rs. (tests/compact_sender_address.rs is
+// ported whole in tests/alloc/compact_sender_address_test.cpp, with its
+// counting allocator.)
 //
 // Fixed registry IDs: upstream runs each integration test file in its own
 // process. Here every test shares one process, so the ID-canonicalisation
-// test uses endpoints 183..185 / type 183 (any IDs prove the property) while
-// the compact-sender tests keep upstream's 180 so their golden frame matches.
+// test uses endpoints 183..185 / type 183 (any IDs prove the property).
 #include <gtest/gtest.h>
 
 #include <cstdint>
-#include <mutex>
 #include <string>
 #include <vector>
 
@@ -24,10 +23,7 @@ namespace {
 using namespace sedsnet;
 using namespace sedsnet::wire_format;
 using sedsnet::packet::sender_address_u32;
-using sedsnet::test::hex;
 using sedsnet::test::unhex;
-
-std::vector<uint8_t> to_vec(const SharedSlice<uint8_t>& b) { return std::vector<uint8_t>(b.begin(), b.end()); }
 
 void ensure_endpoint_id(uint32_t id, const char* name) {
     if (!DataEndpoint::try_from_u32(id)) {
@@ -92,92 +88,6 @@ TEST(PacketIdentity, EndpointOrderAndDuplicatesDoNotChangeWireReceiptIdentity) {
         EXPECT_EQ(unpack_packet(wire).value().packet_id(), ref.packet_id());
     }
 }
-
-// --- tests/compact_sender_address.rs --------------------------------------
-
-void register_sender_schema() {
-    static std::once_flag once;
-    std::call_once(once, [] {
-        DataEndpoint target(180);
-        ASSERT_TRUE(config::register_endpoint_id(target, "SENDER_API_TEST_TARGET", false).is_ok());
-        std::vector<DataEndpoint> eps{target};
-        ASSERT_TRUE(config::register_data_type_id(DataType(180), "SENDER_API_TEST_VALUE",
-                                                  MessageElement::Static(8, MessageDataType::UInt8, MessageClass::Data),
-                                                  eps, ReliableMode::None, 0)
-                        .is_ok());
-    });
-}
-
-Packet sender_packet(std::string_view sender) {
-    register_sender_schema();
-    std::vector<DataEndpoint> eps{DataEndpoint(180)};
-    auto r = Packet::new_with_nonce(DataType(180), eps, sender, 200, 9,
-                                    SharedSlice<uint8_t>::copy_from({1, 2, 3, 4, 5, 6, 7, 8}));
-    EXPECT_TRUE(r.is_ok());
-    return r.is_ok() ? r.value() : Packet();
-}
-
-TEST(CompactSenderAddress, PublicFunctionPreservesLiteralAndNumericAliasContract) {
-    const std::pair<const char*, uint32_t> cases[] = {
-        {"sender-api-alpha", 980'322'278u},
-        {"sender-api-beta", 2'508'323'153u},
-        {"", 1'266'620'901u},
-        {"sensor-\xc2\xb5", 3'321'715'545u},
-        {"@addr:0", 0u},
-        {"@addr:17", 17u},
-        {"@addr:00017", 17u},
-        {"@addr:+17", 17u},
-        {"@addr:4294967295", UINT32_MAX},
-    };
-    for (const auto& [name, expected] : cases) EXPECT_EQ(sender_address_u32(name), expected) << name;
-}
-
-TEST(CompactSenderAddress, PublicIdentityMatchesActualCanonicalHeaderAndAliasPacketId) {
-    Packet named = sender_packet("sender-api-wire-contract");
-    uint32_t compact = sender_address_u32(named.sender());
-    EXPECT_EQ(compact, 1761355817u);  // upstream value
-    Packet numeric = sender_packet("@addr:" + std::to_string(compact));
-    auto named_wire = pack_packet(named);
-    auto numeric_wire = pack_packet(numeric);
-    EXPECT_EQ(peek_envelope(named_wire).value().source_address, compact);
-    EXPECT_EQ(numeric.packet_id(), named.packet_id());
-    EXPECT_EQ(to_vec(numeric_wire), to_vec(named_wire));
-    for (const char* malformed : {"@addr:", "@addr:-1", "@addr:4294967296", "@addr: 17", "@addr:17 ", "@ADDR:17"}) {
-        auto wire = pack_packet(sender_packet(malformed));
-        EXPECT_EQ(peek_envelope(wire).value().source_address, sender_address_u32(malformed)) << malformed;
-        EXPECT_NE(sender_address_u32(malformed), 0u) << malformed;
-    }
-}
-
-// Upstream runs the producer in a child process so the parent never packs
-// NAME before the checks. The canonical frame is pinned here instead (from
-// upstream: `pack_packet(&packet(NAME))`), which keeps the same property:
-// sender_address_u32 alone never teaches the wire address book a name.
-// Std only, as upstream: sender names come from the hosted wire address book
-// (embedded builds report `@addr:N`) and the hosted registry supports removal.
-#if SEDSNET_FEATURE_STD
-TEST(CompactSenderAddress, HelperDoesNotPopulateWireCacheButActualPackDoes) {
-    constexpr std::string_view NAME = "sender-api-pure-cache-causal";
-    register_sender_schema();
-    auto wire = unhex("28b401b4c6add409b401c8010900000102030405060708db95387e");
-    uint32_t actual_source = peek_envelope(wire).value().source_address;
-    std::string unresolved = "@addr:" + std::to_string(actual_source);
-    if (unpack_packet(wire).value().sender() == NAME) {
-        // Only on a --gtest_repeat rerun: this test's own final pack already
-        // taught the process-global address book the name.
-        GTEST_SKIP() << "address book already learned NAME earlier in this process";
-    }
-    EXPECT_EQ(unpack_packet(wire).value().sender(), unresolved);
-    EXPECT_EQ(sender_address_u32(NAME), actual_source);
-    EXPECT_EQ(unpack_packet(wire).value().sender(), unresolved) << "pure helper must not learn a sender name";
-    Packet named = sender_packet(NAME);
-    EXPECT_EQ(named.packet_id(), 3295868323945817319ull);
-    auto packed = pack_packet(named);
-    EXPECT_EQ(hex(packed), hex(wire));
-    EXPECT_EQ(unpack_packet(wire).value().sender(), NAME)
-        << "packing is the actual cache-populating positive control";
-}
-#endif
 
 // --- src/tests/sender_identity_match.rs (router-free part) ----------------
 

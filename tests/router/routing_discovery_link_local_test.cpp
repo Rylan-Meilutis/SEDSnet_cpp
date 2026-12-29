@@ -1,18 +1,12 @@
 // Port of upstream src/tests/router_tests/discovery_tests/link_local_and_timesync.rs:
 // relay topology, link-local scoping and timesync discovery routing.
-//
-// Not ported (the Relay facade, relay.rs, is not in the C++ port yet):
-// relay_exports_aggregated_topology, relay_periodic_dispatches_discovery,
-// relay_end_to_end_acked_holders_clear_when_discovered_holder_expires,
-// relay_keeps_forwarding_to_unacked_destinations_after_reachability_changes,
-// reliable_relay_state_stays_bounded_under_unacked_traffic,
-// relay_link_local_routes_ignore_non_link_local_discovery_candidates.
 #include <algorithm>
 #include <memory>
 #include <string>
 #include <vector>
 
 #include "routing_discovery_fixtures.hpp"
+#include "routing_relay_support.hpp"
 
 namespace sedsnet::routing_test {
 namespace {
@@ -28,6 +22,144 @@ size_t count_type(const PacketLog& log, DataType ty) { return count_packets_of_t
 
 bool contains(const std::vector<DataEndpoint>& eps, DataEndpoint ep) {
     return std::find(eps.begin(), eps.end(), ep) != eps.end();
+}
+
+TEST(RoutingDiscoveryLinkLocal, RelayExportsAggregatedTopology) {
+    ensure_topology_test_schema();
+
+    auto relay = new_relay(zero_clock());
+    const RelaySideId side_a = relay->add_side_packet("A", ignore_packets());
+    relay->add_side_packet("B", ignore_packets());
+
+    const DataEndpoint eps[] = {DataEndpoint::named("RADIO"), DataEndpoint::named("SD_CARD")};
+    ASSERT_TRUE(relay->rx_from_side(side_a, discovery::build_discovery_announce("NODE_A", 0, eps).value()).is_ok());
+    ASSERT_TRUE(relay->process_all_queues().is_ok());
+
+    const auto snap = relay->export_topology();
+    EXPECT_EQ(snap.advertised_endpoints,
+              (std::vector<DataEndpoint>{DataEndpoint::named("SD_CARD"), DataEndpoint::named("RADIO")}));
+    EXPECT_TRUE(std::any_of(snap.routers.begin(), snap.routers.end(), [](const auto& board) {
+        return board.sender_id == "RELAY" &&
+               std::find(board.connections.begin(), board.connections.end(), "NODE_A") != board.connections.end();
+    }));
+    ASSERT_EQ(snap.routes.size(), 1u);
+    EXPECT_EQ(snap.routes[0].side_name, "A");
+    ASSERT_EQ(snap.routes[0].announcers.size(), 1u);
+    EXPECT_EQ(snap.routes[0].announcers[0].sender_id, "NODE_A");
+    const auto& boards = snap.routes[0].announcers[0].routers;
+    EXPECT_TRUE(std::any_of(boards.begin(), boards.end(), [](const auto& board) { return board.sender_id == "NODE_A"; }));
+}
+
+TEST(RoutingDiscoveryLinkLocal, RelayPeriodicDispatchesDiscovery) {
+    ensure_common_test_schema();
+    PacketLog seen_a;
+    PacketLog seen_b;
+    auto relay = new_relay(zero_clock());
+    const RelaySideId side_a = relay->add_side_packet("A", seen_a.handler());
+    relay->add_side_packet("B", seen_b.handler());
+
+    const DataEndpoint radio = DataEndpoint::named("RADIO");
+    ASSERT_TRUE(relay
+                    ->rx_from_side(side_a, discovery::build_discovery_announce(
+                                               "NODE_A", 0, std::span<const DataEndpoint>(&radio, 1))
+                                               .value())
+                    .is_ok());
+    ASSERT_TRUE(relay->periodic(0).is_ok());
+    seen_a.clear();
+    seen_b.clear();
+
+    ASSERT_TRUE(relay->periodic(0).is_ok());
+
+    EXPECT_GT(count_type(seen_b, DataType::DISCOVERY_ANNOUNCE), 0u);
+}
+
+TEST(RoutingDiscoveryLinkLocal, RelayEndToEndAckedHoldersClearWhenDiscoveredHolderExpires) {
+    ensure_common_test_schema();
+    ManualClock now_ms;
+    auto relay = new_relay(now_ms.boxed());
+    const RelaySideId side = relay->add_side_packet("A", ignore_packets());
+
+    const DataEndpoint radio = DataEndpoint::named("RADIO");
+    ASSERT_TRUE(relay
+                    ->rx_from_side(side, discovery::build_discovery_announce(
+                                             "DEST_A", 0, std::span<const DataEndpoint>(&radio, 1))
+                                             .value())
+                    .is_ok());
+    ASSERT_TRUE(relay->process_all_queues().is_ok());
+
+    const uint64_t packet_id = 77;
+    ASSERT_TRUE(relay->rx_from_side(side, e2e_ack_packet("E2EACK:DEST_A", 0, packet_id)).is_ok());
+    ASSERT_TRUE(relay->process_all_queues().is_ok());
+    EXPECT_EQ(debug_end_to_end_acked_destination_count(relay->core, packet_id), std::optional<size_t>(1));
+
+    now_ms.set(discovery::DISCOVERY_ROUTE_TTL_MS + 1);
+    ASSERT_TRUE(relay->periodic(0).is_ok());
+    EXPECT_EQ(debug_end_to_end_acked_destination_count(relay->core, packet_id), std::nullopt);
+}
+
+TEST(RoutingDiscoveryLinkLocal, RelayKeepsForwardingToUnackedDestinationsAfterReachabilityChanges) {
+    ensure_common_test_schema();
+    PacketLog seen;
+    auto relay = new_relay(zero_clock());
+    const RelaySideId ingress = relay->add_side_packet("INGRESS", ignore_packets());
+    const RelaySideId link = relay->add_side_packet("LINK", seen.handler());
+
+    const DataEndpoint radio = DataEndpoint::named("RADIO");
+    const DataEndpoint sd_card = DataEndpoint::named("SD_CARD");
+    const auto radio_eps = std::span<const DataEndpoint>(&radio, 1);
+    ASSERT_TRUE(relay->rx_from_side(link, discovery::build_discovery_announce("DEST_A", 0, radio_eps).value()).is_ok());
+    ASSERT_TRUE(relay->rx_from_side(link, discovery::build_discovery_announce("DEST_B", 0, radio_eps).value()).is_ok());
+    ASSERT_TRUE(relay->process_all_queues().is_ok());
+
+    const Packet pkt = f32_packet(DataType::named("GPS_DATA"), {31.0f, 0.0f, 0.0f}, {radio}, 31);
+    const uint64_t packet_id = pkt.packet_id();
+    ASSERT_TRUE(relay->rx_from_side(ingress, pkt).is_ok());
+    ASSERT_TRUE(relay->process_all_queues().is_ok());
+    seen.clear();
+
+    ASSERT_TRUE(relay->rx_from_side(link, e2e_ack_packet("E2EACK:DEST_A", 0, packet_id)).is_ok());
+    ASSERT_TRUE(relay->process_all_queues().is_ok());
+
+    ASSERT_TRUE(relay
+                    ->rx_from_side(link, discovery::build_discovery_announce(
+                                             "DEST_B", 1, std::span<const DataEndpoint>(&sd_card, 1))
+                                             .value())
+                    .is_ok());
+    ASSERT_TRUE(relay->process_all_queues().is_ok());
+
+    ASSERT_TRUE(relay->rx_from_side(ingress, pkt).is_ok());
+    ASSERT_TRUE(relay->process_all_queues().is_ok());
+    EXPECT_GT(count_type(seen, DataType::named("GPS_DATA")), 0u);
+}
+
+TEST(RoutingDiscoveryLinkLocal, ReliableRelayStateStaysBoundedUnderUnackedTraffic) {
+    ensure_common_test_schema();
+    auto relay = new_relay(zero_clock());
+    const RelaySideId side = relay->add_side_packet("A", ignore_packets());
+
+    const size_t max_routes = std::max<size_t>(config::RELIABLE_MAX_RETURN_ROUTES, 1);
+    for (size_t idx = 0; idx < max_routes + 4; ++idx) {
+        ASSERT_TRUE(relay
+                        ->rx_from_side(side, f32_packet(DataType::named("GPS_DATA"),
+                                                        {static_cast<float>(idx), 2.0f, 0.0f},
+                                                        {DataEndpoint::named("RADIO")}, idx))
+                        .is_ok());
+    }
+    EXPECT_LE(debug_reliable_return_route_count(relay->core), max_routes);
+
+    const uint64_t packet_id = 123;
+    const size_t max_pending = std::max<size_t>(config::RELIABLE_MAX_END_TO_END_PENDING, 1);
+    for (size_t idx = 0; idx < max_pending + 4; ++idx) {
+        const std::string sender = "E2EACK:DEST_" + std::to_string(idx);
+        ASSERT_TRUE(relay->rx_from_side(side, e2e_ack_packet(sender, idx, packet_id)).is_ok());
+    }
+    EXPECT_LE(debug_end_to_end_acked_destination_count(relay->core, packet_id).value_or(0), max_pending);
+
+    const size_t max_cache = std::max<size_t>(config::RELIABLE_MAX_END_TO_END_ACK_CACHE, 1);
+    for (size_t idx = 0; idx < max_cache + 4; ++idx) {
+        ASSERT_TRUE(relay->rx_from_side(side, e2e_ack_packet("E2EACK:DEST_A", idx, 10'000u + idx)).is_ok());
+    }
+    EXPECT_LE(debug_end_to_end_acked_packet_count(relay->core), max_cache);
 }
 
 TEST(RoutingDiscoveryLinkLocal, LinkLocalOnlyPacketsStayOnSoftwareBusSides) {
@@ -99,6 +231,35 @@ TEST(RoutingDiscoveryLinkLocal, LinkLocalRoutesIgnoreNonLinkLocalDiscoveryCandid
     seen_ll.clear();
 
     ASSERT_TRUE(router->tx(raw_packet(*ipc_message, {*software_bus}, "IPC_NODE", 8, shared("stay-local"))).is_ok());
+
+    EXPECT_EQ(count_type(seen_net, *ipc_message), 0u);
+    EXPECT_EQ(count_type(seen_ll, *ipc_message), 1u);
+}
+
+TEST(RoutingDiscoveryLinkLocal, RelayLinkLocalRoutesIgnoreNonLinkLocalDiscoveryCandidates) {
+    const auto software_bus = endpoint_by_name("SOFTWARE_BUS");
+    if (!software_bus) return;
+    const auto ipc_message = datatype_by_name("IPC_MESSAGE");
+    if (!ipc_message) return;
+    PacketLog seen_net;
+    PacketLog seen_ll;
+
+    auto relay = new_relay(zero_clock());
+    const RelaySideId side_net = relay->add_side_packet("NET", seen_net.handler());
+    const RelaySideId side_ll = relay->add_side_packet_with_options("LL", seen_ll.handler(), link_local_side());
+    const RelaySideId side_src = relay->add_side_packet("SRC", ignore_packets());
+
+    const DataEndpoint bus[] = {*software_bus};
+    ASSERT_TRUE(relay->rx_from_side(side_net, discovery::build_discovery_announce("NET_NODE", 0, bus).value()).is_ok());
+    ASSERT_TRUE(relay->rx_from_side(side_ll, discovery::build_discovery_announce("LL_NODE", 0, bus).value()).is_ok());
+    ASSERT_TRUE(relay->process_all_queues().is_ok());
+    seen_net.clear();
+    seen_ll.clear();
+
+    ASSERT_TRUE(
+        relay->rx_from_side(side_src, raw_packet(*ipc_message, {*software_bus}, "IPC_NODE", 9, shared("relay-local")))
+            .is_ok());
+    ASSERT_TRUE(relay->process_all_queues().is_ok());
 
     EXPECT_EQ(count_type(seen_net, *ipc_message), 0u);
     EXPECT_EQ(count_type(seen_ll, *ipc_message), 1u);

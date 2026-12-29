@@ -320,12 +320,21 @@ Test-only upstream files get no .cpp: `router/hop_timeout_causal_tests.rs`,
 - Feature gates: `#[cfg(feature = "x-y")]` -> `#if SEDSNET_FEATURE_X_Y`;
   `cfg(sedsnet_fec_rx)` -> `SEDSNET_FEC_RX` and `cfg(sedsnet_fec_xor)` ->
   `SEDSNET_FEC_XOR` (both from fec.hpp). Module gates are in the table.
-- `#[cfg(test)]` items (test switches `fair_tag_test_switch`,
-  `plain_transit_test_switch`, `route_plan_test_counter`,
-  `test_dispatch_counter`, `LOCAL_ADMISSION_CHECKS`,
-  `Router::test_hop_history_retired`, `ManagedTypes::clear` is the one
-  exception kept) are not in the library; test porters add what they need
-  under `tests/unit/`.
+- `#[cfg(test)]` items are compiled only into `sedsnet_testhooks`, the
+  library build the router and C API test executables link, behind
+  `#if SEDSNET_TEST_HOOKS` (with `&& SEDSNET_FEATURE_STD` where upstream
+  writes `cfg(all(test, feature = "std"))`), at upstream's call sites:
+  `fair_tag_test_switch`, `plain_transit_test_switch`,
+  `test_dispatch_counter` (router.hpp), `LOCAL_ADMISSION_CHECKS` and the
+  `managed_order_side_gate_causal` observation slots
+  (router/test_hooks.hpp), the CRC verification counters (crc32.hpp,
+  wire_format.hpp), `Router::send_reliable_to_side*`,
+  `Router::send_queued_to_side`, `Router::ingest_address_advertisement`,
+  `SharedSlice::downgrade` and the rest found by
+  `grep -rn SEDSNET_TEST_HOOKS src`. The shipped library never has them.
+  `#[cfg(test)]` helpers that only read router state
+  (`debug_queue_lengths`, `debug_end_to_end_tracked_count`, ...) are
+  rebuilt from public members in the test support headers instead.
 - Upstream's cfg(test) schema registry seeds itself (`seed_test_schema`:
   telemetry_config.test.json, then the IPC overlay) on the first schema
   *query*. The C++ library has no implicit seeding, so a ported test that

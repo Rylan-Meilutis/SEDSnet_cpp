@@ -34,8 +34,17 @@ The suites:
 - `sedsnet_unit_tests`: every module below the router, with golden frames
   generated from the Rust crate and the cross-binding wire vectors.
 - `sedsnet_router_tests`, `sedsnet_capi_tests` (host builds): upstream's router
-  and C API tests, ported to GoogleTest. The `RoutingMultipathSim*` simulations
-  take several minutes in Debug builds.
+  and C API tests, ported to GoogleTest, linked against a second build of the
+  library with upstream's `#[cfg(test)]` hooks. The `RoutingMultipathSim*` and
+  `TimesyncRadioSim*` simulations take several minutes in Debug builds.
+- `sedsnet_integration_tests`: upstream's integration tests (`tests/*.rs`,
+  `tests/rust-system-test/`), against the shipped library.
+- `sedsnet_alloc_*`: one executable per upstream integration test that
+  installs its own global allocator; each replaces `operator new`/`delete`
+  the same way, to check allocation counts, peaks and refusal handling.
+
+`docs/TEST_PARITY.md` maps every upstream test to its C++ port (regenerate
+it with `docs/test_parity/generate.py`).
 - `c-system-test/` and `c-example-code/`: upstream's own C programs, unmodified.
   Build them against this library the same way upstream does:
 

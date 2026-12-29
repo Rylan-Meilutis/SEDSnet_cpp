@@ -1,11 +1,9 @@
 // Port of upstream src/tests/router_tests/discovery_tests/failover_and_periodic.rs:
 // failover/weighted route modes, periodic dispatch and control priority.
-//
-// The relay_* tests exercise the relay role (upstream src/relay.rs), which is
-// not ported yet; they are listed as not ported below.
 #include <algorithm>
 
 #include "routing_discovery_helpers.hpp"
+#include "routing_relay_support.hpp"
 #if SEDSNET_FEATURE_TIMESYNC
 #include "timesync.hpp"
 #include "timesync/protocol.hpp"
@@ -130,11 +128,143 @@ TEST(RoutingDiscoveryFailover, RouterFailoverRouteModeSwitchesWhenPreferredSideI
     EXPECT_EQ(before_a + before_b, 2u);
 }
 
-// Not ported (relay.rs is not ported yet):
-//   relay_weighted_route_mode_splits_discovered_paths_by_weight
-//   relay_failover_route_mode_switches_when_preferred_path_expires
-//   relay_weighted_route_mode_falls_back_to_remaining_path_when_other_path_expires
-//   relay_failover_route_mode_switches_when_preferred_side_is_removed
+TEST(RoutingDiscoveryFailover, RelayWeightedRouteModeSplitsDiscoveredPathsByWeight) {
+    ensure_common_test_schema();
+    PacketLog seen_a;
+    PacketLog seen_b;
+    auto relay = new_relay(zero_clock());
+    const RelaySideId side_a = relay->add_side_packet("A", seen_a.handler());
+    const RelaySideId side_b = relay->add_side_packet("B", seen_b.handler());
+    const RelaySideId side_c = relay->add_side_packet("C", drop_packets());
+
+    ASSERT_TRUE(relay->rx_from_side(side_a, announce_radio("REMOTE_A", 0)).is_ok());
+    ASSERT_TRUE(relay->rx_from_side(side_b, announce_radio("REMOTE_B", 1)).is_ok());
+    ASSERT_TRUE(relay->process_rx_queue().is_ok());
+    ASSERT_TRUE(relay->process_tx_queue().is_ok());
+    seen_a.clear();
+    seen_b.clear();
+
+    ASSERT_TRUE(relay->set_source_route_mode(side_c, RouteSelectionMode::Weighted).is_ok());
+    ASSERT_TRUE(relay->set_route_weight(side_c, side_a, 2).is_ok());
+    ASSERT_TRUE(relay->set_route_weight(side_c, side_b, 1).is_ok());
+
+    for (int seq = 0; seq < 6; ++seq) {
+        const float f = static_cast<float>(seq);
+        ASSERT_TRUE(relay->rx_from_side(side_c, gps({f, f + 1.0f, f + 2.0f}, static_cast<uint64_t>(seq))).is_ok());
+    }
+    ASSERT_TRUE(relay->process_all_queues().is_ok());
+
+    EXPECT_EQ(gps_count(seen_a), 4u);
+    EXPECT_EQ(gps_count(seen_b), 2u);
+}
+
+TEST(RoutingDiscoveryFailover, RelayFailoverRouteModeSwitchesWhenPreferredPathExpires) {
+    ensure_common_test_schema();
+    SharedClock now_ms;
+    PacketLog seen_a;
+    PacketLog seen_b;
+    auto relay = new_relay(now_ms.boxed());
+    const RelaySideId side_a = relay->add_side_packet("A", seen_a.handler());
+    const RelaySideId side_b = relay->add_side_packet("B", seen_b.handler());
+    const RelaySideId side_c = relay->add_side_packet("C", drop_packets());
+
+    ASSERT_TRUE(relay->rx_from_side(side_a, announce_radio("REMOTE_A", 0)).is_ok());
+    ASSERT_TRUE(relay->process_rx_queue().is_ok());
+    ASSERT_TRUE(relay->process_tx_queue().is_ok());
+    now_ms.set(DISCOVERY_ROUTE_TTL_MS / 2);
+    ASSERT_TRUE(relay->rx_from_side(side_b, announce_radio("REMOTE_B", DISCOVERY_ROUTE_TTL_MS / 2)).is_ok());
+    ASSERT_TRUE(relay->process_rx_queue().is_ok());
+    ASSERT_TRUE(relay->process_tx_queue().is_ok());
+    seen_a.clear();
+    seen_b.clear();
+
+    ASSERT_TRUE(relay->set_source_route_mode(side_c, RouteSelectionMode::Failover).is_ok());
+    ASSERT_TRUE(relay->set_route_priority(side_c, side_a, 0).is_ok());
+    ASSERT_TRUE(relay->set_route_priority(side_c, side_b, 1).is_ok());
+
+    ASSERT_TRUE(relay->rx_from_side(side_c, gps({1.0f, 2.0f, 3.0f}, 1)).is_ok());
+    ASSERT_TRUE(relay->process_all_queues().is_ok());
+    EXPECT_EQ(gps_count(seen_a), 1u);
+    EXPECT_EQ(gps_count(seen_b), 0u);
+
+    now_ms.set(DISCOVERY_ROUTE_TTL_MS + 1);
+    ASSERT_TRUE(relay->rx_from_side(side_c, gps({2.0f, 3.0f, 4.0f}, 2)).is_ok());
+    ASSERT_TRUE(relay->process_all_queues().is_ok());
+    const size_t before_a = gps_count(seen_a);
+    const size_t before_b = gps_count(seen_b);
+    EXPECT_EQ(before_a + before_b, 2u);
+}
+
+TEST(RoutingDiscoveryFailover, RelayWeightedRouteModeFallsBackToRemainingPathWhenOtherPathExpires) {
+    ensure_common_test_schema();
+    SharedClock now_ms;
+    PacketLog seen_a;
+    PacketLog seen_b;
+    auto relay = new_relay(now_ms.boxed());
+    const RelaySideId side_a = relay->add_side_packet("A", seen_a.handler());
+    const RelaySideId side_b = relay->add_side_packet("B", seen_b.handler());
+    const RelaySideId side_c = relay->add_side_packet("C", drop_packets());
+
+    ASSERT_TRUE(relay->rx_from_side(side_a, announce_radio("REMOTE_A", 0)).is_ok());
+    ASSERT_TRUE(relay->process_all_queues().is_ok());
+    now_ms.set(DISCOVERY_ROUTE_TTL_MS / 2);
+    ASSERT_TRUE(relay->rx_from_side(side_b, announce_radio("REMOTE_B", DISCOVERY_ROUTE_TTL_MS / 2)).is_ok());
+    ASSERT_TRUE(relay->process_all_queues().is_ok());
+    seen_a.clear();
+    seen_b.clear();
+
+    ASSERT_TRUE(relay->set_source_route_mode(side_c, RouteSelectionMode::Weighted).is_ok());
+    ASSERT_TRUE(relay->set_route_weight(side_c, side_a, 1).is_ok());
+    ASSERT_TRUE(relay->set_route_weight(side_c, side_b, 1).is_ok());
+
+    for (int seq = 0; seq < 2; ++seq) {
+        const float f = static_cast<float>(seq);
+        ASSERT_TRUE(relay->rx_from_side(side_c, gps({f, f + 1.0f, f + 2.0f}, static_cast<uint64_t>(seq))).is_ok());
+    }
+    ASSERT_TRUE(relay->process_all_queues().is_ok());
+    const size_t before_a = gps_count(seen_a);
+    const size_t before_b = gps_count(seen_b);
+    EXPECT_EQ(before_a + before_b, 2u);
+
+    now_ms.set(DISCOVERY_ROUTE_TTL_MS + 1);
+    ASSERT_TRUE(relay->rx_from_side(side_c, gps({9.0f, 10.0f, 11.0f}, 3)).is_ok());
+    ASSERT_TRUE(relay->process_all_queues().is_ok());
+
+    EXPECT_EQ(gps_count(seen_a), before_a);
+    EXPECT_EQ(gps_count(seen_b), before_b + 1);
+}
+
+TEST(RoutingDiscoveryFailover, RelayFailoverRouteModeSwitchesWhenPreferredSideIsRemoved) {
+    ensure_common_test_schema();
+    PacketLog seen_a;
+    PacketLog seen_b;
+    auto relay = new_relay(zero_clock());
+    const RelaySideId side_a = relay->add_side_packet("A", seen_a.handler());
+    const RelaySideId side_b = relay->add_side_packet("B", seen_b.handler());
+    const RelaySideId side_c = relay->add_side_packet("C", drop_packets());
+
+    ASSERT_TRUE(relay->rx_from_side(side_a, announce_radio("REMOTE_A", 0)).is_ok());
+    ASSERT_TRUE(relay->rx_from_side(side_b, announce_radio("REMOTE_B", 1)).is_ok());
+    ASSERT_TRUE(relay->process_all_queues().is_ok());
+    seen_a.clear();
+    seen_b.clear();
+
+    ASSERT_TRUE(relay->set_source_route_mode(side_c, RouteSelectionMode::Failover).is_ok());
+    ASSERT_TRUE(relay->set_route_priority(side_c, side_a, 0).is_ok());
+    ASSERT_TRUE(relay->set_route_priority(side_c, side_b, 1).is_ok());
+
+    ASSERT_TRUE(relay->rx_from_side(side_c, gps({1.0f, 2.0f, 3.0f}, 1)).is_ok());
+    ASSERT_TRUE(relay->process_all_queues().is_ok());
+    EXPECT_EQ(gps_count(seen_a), 1u);
+    EXPECT_EQ(gps_count(seen_b), 0u);
+
+    ASSERT_TRUE(relay->remove_side(side_a).is_ok());
+    ASSERT_TRUE(relay->rx_from_side(side_c, gps({4.0f, 5.0f, 6.0f}, 2)).is_ok());
+    ASSERT_TRUE(relay->process_all_queues().is_ok());
+
+    EXPECT_EQ(gps_count(seen_a), 1u);
+    EXPECT_EQ(gps_count(seen_b), 1u);
+}
 
 TEST(RoutingDiscoveryFailover, RouterCanDisableIngressForASide) {
     ensure_common_test_schema();

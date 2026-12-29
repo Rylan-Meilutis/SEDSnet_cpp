@@ -1,11 +1,6 @@
 // Port of upstream src/tests/router_tests/discovery_tests/relay_routes.rs:
 // relay discovery routing, typed routes and side removal.
-//
-// The C++ `Relay` facade (src/relay.rs) is ported after the router, so these
-// tests drive the same engine through `TestRelay`, a file-local copy of the
-// upstream facade's forwarding methods: `Relay::new(clock)` is a router built
-// from `RouterConfig::relay()`, and `rx_from_side(side, pkt)` is
-// `rx_queue_from_side(pkt, side)` with the legacy side-id error renamed.
+#include "routing_relay_support.hpp"
 #include "routing_support.hpp"
 
 namespace sedsnet::routing_test {
@@ -34,36 +29,7 @@ void ensure_topology_test_schema() {
     });
 }
 
-/// File-local copy of the upstream `Relay` facade over the router engine.
-class TestRelay {
-public:
-    explicit TestRelay(std::unique_ptr<router::Clock> clock)
-        : core(Router::new_with_clock(RouterConfig::relay(), std::move(clock))) {}
-
-    RouterSideId add_side_packet(std::string_view name, ArcFn<Result<void>(const Packet&)> tx) const {
-        return core->add_side_packet(name, std::move(tx));
-    }
-    RouterSideId add_side_packet_with_options(std::string_view name, ArcFn<Result<void>(const Packet&)> tx,
-                                              RouterSideOptions opts) const {
-        return core->add_side_packet_with_options(name, std::move(tx), std::move(opts));
-    }
-    Result<void> rx_from_side(RouterSideId src, Packet packet) const {
-        return legacy_ingress_error(core->rx_queue_from_side(std::move(packet), src));
-    }
-
-    std::shared_ptr<Router> core;
-
-private:
-    static Result<void> legacy_ingress_error(Result<void> result) {
-        if (result.is_err() &&
-            result.error().is(TelemetryError::Kind::HandlerError, "router: invalid side id")) {
-            return Err(TelemetryError::HandlerError("relay: invalid side id"));
-        }
-        return result;
-    }
-};
-
-std::unique_ptr<TestRelay> new_relay() { return std::make_unique<TestRelay>(zero_clock()); }
+std::unique_ptr<Relay> new_relay() { return std::make_unique<Relay>(zero_clock()); }
 
 Packet gps(float a, float b, float c, uint64_t ts) {
     const float vals[] = {a, b, c};
@@ -94,12 +60,12 @@ TEST(RoutingDiscoveryRelayRoutes, RelayUsesDiscoveryRoutesForSelectiveFanout) {
     const RouterSideId side_c = relay->add_side_packet("C", [](const Packet&) -> Result<void> { return Ok(); });
 
     ASSERT_TRUE(relay->rx_from_side(side_a, announce("NODE_A", 0, {DataEndpoint::named("RADIO")})).is_ok());
-    ASSERT_TRUE(relay->core->process_all_queues().is_ok());
+    ASSERT_TRUE(relay->process_all_queues().is_ok());
     seen_a.clear();
     seen_b.clear();
 
     ASSERT_TRUE(relay->rx_from_side(side_c, gps(9.0f, 8.0f, 7.0f, 2)).is_ok());
-    ASSERT_TRUE(relay->core->process_all_queues().is_ok());
+    ASSERT_TRUE(relay->process_all_queues().is_ok());
 
     EXPECT_EQ(gps_count(seen_a), 1u);
     EXPECT_EQ(gps_count(seen_b), 0u);
@@ -117,12 +83,12 @@ TEST(RoutingDiscoveryRelayRoutes, RelayAdvertisesOnlyRemoteRoutesOnEachSide) {
 
     ASSERT_TRUE(relay->rx_from_side(side_a, announce("NODE_A", 0, {DataEndpoint::named("RADIO")})).is_ok());
     ASSERT_TRUE(relay->rx_from_side(side_b, announce("NODE_B", 0, {DataEndpoint::named("SD_CARD")})).is_ok());
-    ASSERT_TRUE(relay->core->process_all_queues().is_ok());
+    ASSERT_TRUE(relay->process_all_queues().is_ok());
     seen_a.clear();
     seen_b.clear();
 
-    ASSERT_TRUE(relay->core->announce_discovery().is_ok());
-    ASSERT_TRUE(relay->core->process_all_queues().is_ok());
+    ASSERT_TRUE(relay->announce_discovery().is_ok());
+    ASSERT_TRUE(relay->process_all_queues().is_ok());
     auto endpoints_on = [](const std::vector<Packet>& packets) {
         for (const Packet& pkt : packets) {
             if (pkt.data_type() == DataType::DISCOVERY_ANNOUNCE) {
@@ -146,21 +112,21 @@ TEST(RoutingDiscoveryRelayRoutes, RelayRuntimeRoutesSupportAsymmetricAndIngressO
     const RouterSideId side_b = relay->add_side_packet("B", seen_b.handler());
     const RouterSideId side_c = relay->add_side_packet("C", seen_c.handler());
 
-    ASSERT_TRUE(relay->core->set_route(side_a, side_b, true).is_ok());
-    ASSERT_TRUE(relay->core->set_route(side_b, side_a, false).is_ok());
-    ASSERT_TRUE(relay->core->set_side_egress_enabled(side_c, false).is_ok());
+    ASSERT_TRUE(relay->set_route(side_a, side_b, true).is_ok());
+    ASSERT_TRUE(relay->set_route(side_b, side_a, false).is_ok());
+    ASSERT_TRUE(relay->set_side_egress_enabled(side_c, false).is_ok());
 
     ASSERT_TRUE(relay->rx_from_side(side_a, gps(1.0f, 2.0f, 3.0f, 1)).is_ok());
-    ASSERT_TRUE(relay->core->process_all_queues().is_ok());
+    ASSERT_TRUE(relay->process_all_queues().is_ok());
     EXPECT_EQ(gps_count(seen_b), 1u);
     EXPECT_EQ(gps_count(seen_c), 0u);
 
     ASSERT_TRUE(relay->rx_from_side(side_b, gps(4.0f, 5.0f, 6.0f, 2)).is_ok());
-    ASSERT_TRUE(relay->core->process_all_queues().is_ok());
+    ASSERT_TRUE(relay->process_all_queues().is_ok());
     EXPECT_EQ(gps_count(seen_a), 0u);
 
     ASSERT_TRUE(relay->rx_from_side(side_c, gps(7.0f, 8.0f, 9.0f, 3)).is_ok());
-    ASSERT_TRUE(relay->core->process_all_queues().is_ok());
+    ASSERT_TRUE(relay->process_all_queues().is_ok());
     EXPECT_EQ(gps_count(seen_a), 0u);
     EXPECT_EQ(gps_count(seen_b), 1u);
     EXPECT_EQ(gps_count(seen_c), 0u);
@@ -170,7 +136,7 @@ TEST(RoutingDiscoveryRelayRoutes, RelayCanDisableIngressForASide) {
     ensure_common_test_schema();
     auto relay = new_relay();
     const RouterSideId side = relay->add_side_packet("A", [](const Packet&) -> Result<void> { return Ok(); });
-    ASSERT_TRUE(relay->core->set_side_ingress_enabled(side, false).is_ok());
+    ASSERT_TRUE(relay->set_side_ingress_enabled(side, false).is_ok());
 
     const Result<void> result = relay->rx_from_side(side, gps(1.0f, 2.0f, 3.0f, 4));
     EXPECT_TRUE(handler_error_contains(result, "ingress disabled"))
@@ -190,19 +156,19 @@ TEST(RoutingDiscoveryRelayRoutes, RelayTypedRoutesCanTargetOneOrManySides) {
     const RouterSideId side_d = relay->add_side_packet("D", seen_d.handler());
     ASSERT_TRUE(relay->rx_from_side(side_b, announce("REMOTE_B", 0, {DataEndpoint::named("RADIO")})).is_ok());
     ASSERT_TRUE(relay->rx_from_side(side_d, announce("REMOTE_D", 1, {DataEndpoint::named("RADIO")})).is_ok());
-    ASSERT_TRUE(relay->core->process_all_queues().is_ok());
+    ASSERT_TRUE(relay->process_all_queues().is_ok());
     seen_a.clear();
     seen_b.clear();
     seen_c.clear();
     seen_d.clear();
 
     const DataType gps_ty = DataType::named("GPS_DATA");
-    ASSERT_TRUE(relay->core->set_typed_route(side_a, gps_ty, side_b, true).is_ok());
-    ASSERT_TRUE(relay->core->set_typed_route(side_a, gps_ty, side_d, true).is_ok());
-    ASSERT_TRUE(relay->core->set_source_route_mode(side_a, RouteSelectionMode::Fanout).is_ok());
+    ASSERT_TRUE(relay->set_typed_route(side_a, gps_ty, side_b, true).is_ok());
+    ASSERT_TRUE(relay->set_typed_route(side_a, gps_ty, side_d, true).is_ok());
+    ASSERT_TRUE(relay->set_source_route_mode(side_a, RouteSelectionMode::Fanout).is_ok());
 
     ASSERT_TRUE(relay->rx_from_side(side_a, gps(1.0f, 2.0f, 3.0f, 1)).is_ok());
-    ASSERT_TRUE(relay->core->process_all_queues().is_ok());
+    ASSERT_TRUE(relay->process_all_queues().is_ok());
 
     EXPECT_EQ(gps_count(seen_a), 0u);
     const size_t first_b = gps_count(seen_b);
@@ -212,11 +178,11 @@ TEST(RoutingDiscoveryRelayRoutes, RelayTypedRoutesCanTargetOneOrManySides) {
     const size_t first_targets = first_b + first_d;
     EXPECT_TRUE(first_targets >= 1 && first_targets <= 2);
 
-    ASSERT_TRUE(relay->core->clear_typed_route(side_a, gps_ty, side_b).is_ok());
-    ASSERT_TRUE(relay->core->clear_typed_route(side_a, gps_ty, side_d).is_ok());
+    ASSERT_TRUE(relay->clear_typed_route(side_a, gps_ty, side_b).is_ok());
+    ASSERT_TRUE(relay->clear_typed_route(side_a, gps_ty, side_d).is_ok());
 
     ASSERT_TRUE(relay->rx_from_side(side_a, gps(9.0f, 8.0f, 7.0f, 2)).is_ok());
-    ASSERT_TRUE(relay->core->process_all_queues().is_ok());
+    ASSERT_TRUE(relay->process_all_queues().is_ok());
 
     const size_t total_b = gps_count(seen_b);
     const size_t total_c = gps_count(seen_c);
@@ -237,11 +203,11 @@ TEST(RoutingDiscoveryRelayRoutes, RelayRemoveSideStopsTransmitAndRejectsRemovedI
     const RouterSideId side_b = relay->add_side_packet("B", seen_b.handler());
     relay->add_side_packet("C", seen_c.handler());
 
-    ASSERT_TRUE(relay->core->remove_side(side_a).is_ok());
+    ASSERT_TRUE(relay->remove_side(side_a).is_ok());
 
     const Packet pkt = gps(1.0f, 2.0f, 3.0f, 5);
     ASSERT_TRUE(relay->rx_from_side(side_b, pkt).is_ok());
-    ASSERT_TRUE(relay->core->process_all_queues().is_ok());
+    ASSERT_TRUE(relay->process_all_queues().is_ok());
 
     EXPECT_EQ(gps_count(seen_a), 0u);
     EXPECT_EQ(gps_count(seen_b), 0u);
@@ -260,20 +226,20 @@ TEST(RoutingDiscoveryRelayRoutes, RelayRemoveSideUpdatesDiscoveryRoutesAndAnnoun
     const RouterSideId side_b = relay->add_side_packet("B", seen_b.handler());
 
     ASSERT_TRUE(relay->rx_from_side(side_b, announce("REMOTE_B", 0, {DataEndpoint::named("SD_CARD")})).is_ok());
-    ASSERT_TRUE(relay->core->process_rx_queue().is_ok());
-    EXPECT_EQ(relay->core->export_topology().routes.size(), 1u);
+    ASSERT_TRUE(relay->process_rx_queue().is_ok());
+    EXPECT_EQ(relay->export_topology().routes.size(), 1u);
 
     seen_a.clear();
     seen_b.clear();
-    ASSERT_TRUE(relay->core->remove_side(side_a).is_ok());
+    ASSERT_TRUE(relay->remove_side(side_a).is_ok());
 
-    const discovery::TopologySnapshot snap = relay->core->export_topology();
+    const discovery::TopologySnapshot snap = relay->export_topology();
     EXPECT_EQ(snap.routes.size(), 1u);
     EXPECT_EQ(snap.advertised_endpoints, std::vector<DataEndpoint>{DataEndpoint::named("SD_CARD")});
-    auto polled = relay->core->poll_discovery();
+    auto polled = relay->poll_discovery();
     ASSERT_TRUE(polled.is_ok());
     EXPECT_TRUE(polled.value());
-    ASSERT_TRUE(relay->core->process_all_queues().is_ok());
+    ASSERT_TRUE(relay->process_all_queues().is_ok());
 
     EXPECT_TRUE(seen_a.snapshot().empty());
     const std::vector<Packet> b_pkts = seen_b.snapshot();

@@ -2,8 +2,8 @@
 // the C ABI (src/c_api/sides.rs, queues.rs, managed.rs). Ports of the router
 // tests in upstream src/c_api/tests/discovery_routes.rs,
 // `router_c_abi_profile_callback_preserves_priority_through_chunks`
-// (tests/stats_profiles.rs) and the router half of
-// `latest_value_setters_validate_handles_sides_and_disable` (tests.rs).
+// (tests/stats_profiles.rs), plus argument checks. `latest_value_setters_*`
+// is in router_relay_combined_test.cpp.
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -14,10 +14,6 @@
 #include "../unit/test_support.hpp"
 #include "discovery.hpp"
 #include "router_test_support.hpp"
-
-#if SEDSNET_FEATURE_LATEST_VALUE_EGRESS
-extern "C" int32_t seds_router_set_latest_value_side(SedsRouter* r, int32_t side);
-#endif
 
 namespace {
 
@@ -209,7 +205,7 @@ TEST_F(CApiRouterRoutes, PeriodicRunsDiscoveryAndQueueProcessing) {
     seds_router_free(router);
 }
 
-TEST_F(CApiRouterRoutes, ProfileCallbackPreservesPriorityThroughChunks) {
+TEST_F(CApiRouterRoutes, RouterCAbiProfileCallbackPreservesPriorityThroughChunks) {
     SedsRouter* router = seds_router_new(nullptr, nullptr, nullptr, 0);
     ASSERT_NE(router, nullptr);
     PriorityLog log;
@@ -231,24 +227,6 @@ TEST_F(CApiRouterRoutes, ProfileCallbackPreservesPriorityThroughChunks) {
     }
     seds_router_free(router);
 }
-
-#if SEDSNET_FEATURE_LATEST_VALUE_EGRESS
-// Router half (the relay half waits for the relay C API port).
-TEST_F(CApiRouterRoutes, LatestValueSetterValidatesHandlesSidesAndDisable) {
-    const int32_t bad = status(TelemetryError::BadArg());
-    EXPECT_EQ(seds_router_set_latest_value_side(nullptr, -1), bad);
-    auto r = router::Router::new_with_clock(router::RouterConfig::make({}),
-                                            std::make_unique<TestClock>(std::make_shared<std::atomic<uint64_t>>(0)));
-    const auto side = r->add_side_packed("radio", [](std::span<const uint8_t>) -> Result<void> { return Ok(); });
-    SedsRouter* handle = wrap(r);
-    EXPECT_EQ(seds_router_set_latest_value_side(handle, -2), bad);
-    EXPECT_EQ(seds_router_set_latest_value_side(handle, 127), bad);
-    EXPECT_EQ(seds_router_set_latest_value_side(handle, 126), bad);
-    EXPECT_EQ(seds_router_set_latest_value_side(handle, static_cast<int32_t>(side)), 0);
-    EXPECT_EQ(seds_router_set_latest_value_side(handle, -1), 0);
-    delete handle;
-}
-#endif
 
 TEST_F(CApiRouterRoutes, QueueEntryPointsValidateArguments) {
     const int32_t bad = status(TelemetryError::BadArg());

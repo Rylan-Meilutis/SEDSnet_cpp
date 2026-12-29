@@ -25,9 +25,17 @@ bool is_timesync_packet_type(DataType ty) {
 
 Result<bool> Router::try_plain_transit(const RouterRxItem& item, RouterSideId src, const SharedBytes& bytes,
                                        const wire_format::RoutingFrameInfo& frame) const {
+#if SEDSNET_TEST_HOOKS && SEDSNET_FEATURE_STD
+    if (plain_transit_test_switch::disabled()) {
+        return false;
+    }
+#endif
     if (!is_plain_transit(frame)) {
         return false;
     }
+#if SEDSNET_TEST_HOOKS && SEDSNET_FEATURE_STD
+    plain_transit_test_switch::note_taken(0);
+#endif
     const wire_format::RoutingEnvelope& env = frame.envelope;
     const DataType ty = env.ty;
     const std::optional<RemoteOrigin> remote = RemoteOrigin::of_frame(frame);

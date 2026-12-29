@@ -4,8 +4,8 @@
 // src/c_api/tests.rs (`fixed_unsigned_bytes_*`, `zstd_workspace_*`),
 // src/c_api/tests/config.rs (runtime tuning / device identifier),
 // src/c_api/tests/logging_topology.rs and src/c_api/tests/stats_profiles.rs
-// (router halves; the relay halves need the relay C API). JSON documents are
-// checked by key presence instead of a serde_json parse.
+// (router-only tests; those driving a router and a relay together are in
+// router_relay_combined_test.cpp).
 #include "c_api.hpp"
 
 #include <gtest/gtest.h>
@@ -19,6 +19,7 @@
 #include "../unit/test_support.hpp"
 #include "crc32.hpp"
 #include "fec.hpp"
+#include "relay_test_support.hpp"
 #include "router_test_support.hpp"
 
 using namespace sedsnet;
@@ -125,7 +126,7 @@ TEST(CApiCoreRuntime, FfiClockPrefersTheMicrosecondClock) {
 // ---------------------------------------------------------------------------
 
 // Upstream c_api.rs `caller_storage_contract_rejects_null_misaligned_and_oversized_arrays`.
-TEST(CApiCoreStats, ReliablePendingCopyRejectsNullMisalignedAndOversizedArrays) {
+TEST(CApiCoreStats, CallerStorageContractRejectsNullMisalignedAndOversizedArrays) {
     static_assert(sizeof(SedsReliablePendingRow) == 64);
     SedsRouter* r = plain_router();
     SedsReliablePendingRow row{};
@@ -142,32 +143,101 @@ TEST(CApiCoreStats, ReliablePendingCopyRejectsNullMisalignedAndOversizedArrays) 
     seds_router_free(r);
 }
 
-// Upstream c_api/tests/stats_profiles.rs and logging_topology.rs counter tests.
-TEST(CApiCoreStats, CountersValidateBuffersAndKeepOutputBounds) {
+namespace {
+// Body shared by the two upstream counter tests (identical but for the
+// function under test).
+void counters_validate_buffers_and_keep_output_bounds(int32_t (*copy)(SedsRouter*, uint32_t*, size_t)) {
+    SedsRouter* router = seds_router_new(nullptr, nullptr, nullptr, 0);
+    ASSERT_NE(router, nullptr);
+    EXPECT_EQ(copy(router, nullptr, 0), 16);
+    EXPECT_LT(copy(nullptr, nullptr, 0), 0);
+    EXPECT_LT(copy(router, nullptr, 1), 0);
+    uint32_t words[18];
+    std::fill(std::begin(words), std::end(words), UINT32_MAX);
+    EXPECT_EQ(copy(router, words, 2), 16);
+    EXPECT_EQ(words[0], 1u);
+    EXPECT_NE(words[1], UINT32_MAX);
+    for (size_t i = 2; i < 18; ++i) EXPECT_EQ(words[i], UINT32_MAX);
+    EXPECT_EQ(copy(router, words, 18), 16);
+    EXPECT_EQ(words[16], UINT32_MAX);
+    EXPECT_EQ(words[17], UINT32_MAX);
+    auto* misaligned = reinterpret_cast<uint32_t*>(reinterpret_cast<uint8_t*>(words) + 1);
+    EXPECT_LT(copy(router, misaligned, 1), 0);
+    seds_router_free(router);
+}
+}  // namespace
+
+// Upstream c_api/tests/stats_profiles.rs.
+TEST(CApiCoreStats, CAbiMemoryCountersValidateBuffersAndKeepOutputBounds) {
+    counters_validate_buffers_and_keep_output_bounds(seds_router_copy_memory_counters);
+}
+
+// Upstream c_api/tests/logging_topology.rs.
+TEST(CApiCoreStats, CAbiQueueCountersValidateBuffersAndKeepOutputBounds) {
+    counters_validate_buffers_and_keep_output_bounds(seds_router_copy_queue_counters);
+}
+
+// Not an upstream test.
+TEST(CApiCoreStats, HasQueuedWorkValidatesTheHandle) {
     SedsRouter* r = plain_router();
-    for (auto copy : {seds_router_copy_memory_counters, seds_router_copy_queue_counters}) {
-        EXPECT_EQ(copy(r, nullptr, 0), 16);
-        EXPECT_LT(copy(nullptr, nullptr, 0), 0);
-        EXPECT_LT(copy(r, nullptr, 1), 0);
-        uint32_t words[18];
-        std::fill(std::begin(words), std::end(words), UINT32_MAX);
-        EXPECT_EQ(copy(r, words, 2), 16);
-        EXPECT_EQ(words[0], 1u);
-        EXPECT_NE(words[1], UINT32_MAX);
-        for (size_t i = 2; i < 18; ++i) EXPECT_EQ(words[i], UINT32_MAX);
-        EXPECT_EQ(copy(r, words, 18), 16);
-        EXPECT_EQ(words[16], UINT32_MAX);
-        EXPECT_EQ(words[17], UINT32_MAX);
-        auto* misaligned = reinterpret_cast<uint32_t*>(reinterpret_cast<uint8_t*>(words) + 1);
-        EXPECT_LT(copy(r, misaligned, 1), 0);
-    }
     EXPECT_EQ(seds_router_has_queued_work(r), 0);
     EXPECT_LT(seds_router_has_queued_work(nullptr), 0);
     seds_router_free(r);
 }
 
-// Upstream `router_c_abi_runtime_stats_json_has_expected_schema` and the router
-// half of `c_abi_sender_id_setters_update_exported_topology`.
+// Upstream c_api/tests/stats_profiles.rs.
+TEST(CApiCoreStats, RouterCAbiRuntimeStatsJsonHasExpectedSchema) {
+    SedsRouter* router = seds_router_new(nullptr, nullptr, nullptr, 0);
+    ASSERT_NE(router, nullptr);
+    const char side_name[] = "UPLINK";
+    const int32_t side_id =
+        seds_router_add_side_packed(router, side_name, sizeof(side_name) - 1, packed_ok_cb, nullptr, false);
+    ASSERT_GE(side_id, 0);
+    const DataEndpoint ep(101);
+    auto discovery = discovery::build_discovery_announce("REMOTE_A", 0, std::span<const DataEndpoint>(&ep, 1));
+    ASSERT_TRUE(discovery.is_ok());
+    EXPECT_TRUE(router->inner->rx_from_side(discovery.value(), static_cast<size_t>(side_id)).is_ok());
+    const auto topology =
+        parse_json(export_json(router, seds_router_export_topology_len, seds_router_export_topology));
+    assert_topology_json_shape(topology, "TEST_PLATFORM");
+    const auto runtime =
+        parse_json(export_json(router, seds_router_export_runtime_stats_len, seds_router_export_runtime_stats));
+    assert_runtime_json_shape(runtime, "UPLINK");
+    seds_router_free(router);
+}
+
+// Upstream c_api/tests/stats_profiles.rs.
+TEST(CApiCoreStats, RouterCAbiPackedProfileSetsCompactSideOptions) {
+    SedsRouter* router = seds_router_new(nullptr, nullptr, nullptr, 0);
+    ASSERT_NE(router, nullptr);
+    const char name[] = "PROFILE_UPLINK";
+    const int32_t side_id = seds_router_add_side_packed_profile(router, name, sizeof(name) - 1, packed_ok_cb, nullptr,
+                                                                false, SEDS_SIDE_TRANSPORT_PROFILE_IPV4_LIKE, 0, 0, 2);
+    ASSERT_GE(side_id, 0);
+    EXPECT_EQ(seds_router_add_side_packed_profile(router, name, sizeof(name) - 1, packed_ok_cb, nullptr, false,
+                                                  static_cast<SedsSideTransportProfile>(99), 0, 0, 2),
+              status(TelemetryError::BadArg()));
+    const auto runtime =
+        parse_json(export_json(router, seds_router_export_runtime_stats_len, seds_router_export_runtime_stats));
+    const auto* side = find_by_str(jget(runtime, "sides"), "side_name", "PROFILE_UPLINK");
+    ASSERT_NE(side, nullptr);
+    const auto* profile = jget(*side, "side_transport_profile");
+    ASSERT_TRUE(is_str(profile));
+    EXPECT_EQ(profile->s, "ipv4_like");
+    const auto* target = jget(*side, "compact_header_target_bytes");
+    ASSERT_TRUE(is_u64(target));
+    EXPECT_EQ(target->u, router::IPV4_LIKE_COMPACT_HEADER_TARGET_BYTES);
+    const auto* templates = jget(*side, "max_side_transport_templates");
+    ASSERT_TRUE(is_u64(templates));
+    EXPECT_EQ(templates->u, 2u);
+    const auto* header = jget(*side, "header_template_enabled");
+    ASSERT_TRUE(is_bool(header));
+    EXPECT_TRUE(header->b);
+    seds_router_free(router);
+}
+
+// Not an upstream test: key-presence checks of the router JSON exports and
+// the sender / discovery-master / client-stats entry points.
 TEST(CApiCoreStats, RuntimeAndTopologyJsonHaveExpectedSchema) {
     SedsRouter* r = plain_router();
     const char side_name[] = "UPLINK";
@@ -226,22 +296,6 @@ TEST(CApiCoreStats, RuntimeAndTopologyJsonHaveExpectedSchema) {
     EXPECT_EQ(seds_router_request_topology(nullptr), SEDS_BAD_ARG);
     EXPECT_EQ(seds_router_request_schema(nullptr), SEDS_BAD_ARG);
     EXPECT_GT(seds_router_export_memory_layout_len(r), 2);
-    seds_router_free(r);
-}
-
-// Router half of upstream `c_abi_link_estimates_and_destination_paths`.
-TEST(CApiCoreStats, LinkEstimatesAndDestinationPaths) {
-    SedsRouter* r = plain_router();
-    const int32_t side = seds_router_add_side_packed(r, "LINK", 4, packed_ok_cb, nullptr, false);
-    ASSERT_EQ(seds_router_set_side_link_estimate(r, side, 2'400, 60'000), 0);
-    const std::string runtime = export_json(r, seds_router_export_runtime_stats_len, seds_router_export_runtime_stats);
-    EXPECT_NE(runtime.find("\"estimated_capacity_bps\":2400"), std::string::npos);
-    EXPECT_NE(runtime.find("\"latency_us\":60000"), std::string::npos);
-    EXPECT_NE(runtime.find("\"capacity_source\":3"), std::string::npos);
-    EXPECT_NE(runtime.find("\"health\":\"healthy\""), std::string::npos);
-    // Nothing measured to a board yet: an empty array.
-    EXPECT_EQ(export_json(r, seds_router_export_destination_paths_len, seds_router_export_destination_paths), "[]");
-    EXPECT_LT(seds_router_export_destination_paths_len(nullptr), 0);
     seds_router_free(r);
 }
 
@@ -432,7 +486,7 @@ TEST(CApiCoreLogging, BigEndianTypedPathMatchesLittleEndianPath) {
 
 #if SEDSNET_FEATURE_ZSTD_WORKSPACE
 // Upstream c_api/tests.rs `zstd_workspace_c_functions_build_without_compact_bundle`.
-TEST(CApiCoreBatch, ZstdWorkspaceFunctionsBuild) {
+TEST(CApiCoreBatch, ZstdWorkspaceCFunctionsBuildWithoutCompactBundle) {
     size_t dec = 0, enc = 0;
     ASSERT_EQ(seds_zstd_workspace_sizes(true, true, 11, &dec, &enc), 0);
     EXPECT_TRUE(dec > 0 && enc > 0);
@@ -507,7 +561,7 @@ std::vector<uint8_t> fec_frame(uint8_t seed, size_t len) {
 }  // namespace
 
 // Upstream c_api/fec.rs `c_codec_round_trip_and_side_settings`.
-TEST(CApiCoreFec, CodecRoundTripAndSideSettings) {
+TEST(CApiCoreFec, CCodecRoundTripAndSideSettings) {
     {
         std::lock_guard<std::mutex> g(FRAMES_MU);
         FRAMES.clear();
@@ -608,7 +662,7 @@ SedsResult capture_cb(const uint8_t* bytes, size_t len, void*) {
 }  // namespace
 
 // Upstream c_api/fec.rs `c_isr_path_rebuilds_a_lost_frame`.
-TEST(CApiCoreFec, IsrPathRebuildsALostFrame) {
+TEST(CApiCoreFec, CIsrPathRebuildsALostFrame) {
     test::ensure_common_test_schema();
     HITS = 0;
     {

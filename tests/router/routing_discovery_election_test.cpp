@@ -1,12 +1,9 @@
 // Port of upstream src/tests/router_tests/discovery_tests/election_and_recovery.rs:
 // discovery-master election, topology recovery and unknown-endpoint flooding.
-//
-// The relay role (upstream src/relay.rs) is not ported yet: the relay-only
-// tests are listed as not ported below, and the mixed router/relay recovery
-// test keeps its router half.
 #include <algorithm>
 
 #include "routing_discovery_helpers.hpp"
+#include "routing_relay_support.hpp"
 
 namespace sedsnet::routing_test {
 namespace {
@@ -138,8 +135,6 @@ TEST(RoutingDiscoveryElection, CompactSenderResolvesFromBridgeConnectionOnlyTopo
     }
 }
 
-// The relay half of upstream's test (a `Relay` fed the same frames, with its
-// own request counter) is not ported: relay.rs is not ported yet.
 TEST(RoutingDiscoveryElection, MissingTopologyBaselineRetriesBoundedRecoveryUntilFullSnapshotArrives) {
     ensure_topology_test_schema();
     PacketLog sent;
@@ -164,31 +159,51 @@ TEST(RoutingDiscoveryElection, MissingTopologyBaselineRetriesBoundedRecoveryUnti
 
     SharedClock now_ms;
     auto requests = std::make_shared<std::atomic<size_t>>(0);
+    auto relay_requests = std::make_shared<std::atomic<size_t>>(0);
     auto receiver = Router::new_with_clock(RouterConfig{}.with_sender("GS"), now_ms.boxed());
+    auto relay = new_relay(now_ms.boxed());
     const RouterSideId side = receiver->add_side_packet("pico", [requests](const Packet& p) -> Result<void> {
         if (p.data_type() == DataType::DISCOVERY_TOPOLOGY_REQUEST) requests->fetch_add(1);
+        return Ok();
+    });
+    const RelaySideId relay_side = relay->add_side_packet("pico", [relay_requests](const Packet& p) -> Result<void> {
+        if (p.data_type() == DataType::DISCOVERY_TOPOLOGY_REQUEST) relay_requests->fetch_add(1);
         return Ok();
     });
     // Drop the initial full topology but deliver the aggregate address. The
     // bridge is alive; its downstream identities are not yet a valid baseline.
     ASSERT_TRUE(receiver->rx_from_side(address, side).is_ok());
+    ASSERT_TRUE(relay->rx_from_side(relay_side, address).is_ok());
+    ASSERT_TRUE(relay->process_all_queues().is_ok());
     ASSERT_TRUE(receiver->poll_discovery().is_ok());
+    ASSERT_TRUE(relay->poll_discovery().is_ok());
     for (size_t expected : {size_t{1}, size_t{2}}) {
         now_ms.set(1'000 + (static_cast<uint64_t>(expected) - 1) * 5'000);
         ASSERT_TRUE(receiver->poll_discovery().is_ok());
+        ASSERT_TRUE(relay->poll_discovery().is_ok());
         ASSERT_TRUE(receiver->process_all_queues().is_ok());
+        ASSERT_TRUE(relay->process_all_queues().is_ok());
         EXPECT_EQ(requests->load(), expected) << "router must repair missing baseline";
+        EXPECT_EQ(relay_requests->load(), expected) << "relay must repair missing baseline";
         for (int i = 0; i < 10; ++i) {
             ASSERT_TRUE(receiver->poll_discovery().is_ok());
+            ASSERT_TRUE(relay->poll_discovery().is_ok());
             ASSERT_TRUE(receiver->process_all_queues().is_ok());
+            ASSERT_TRUE(relay->process_all_queues().is_ok());
         }
         EXPECT_EQ(requests->load(), expected) << "polling must not flood requests";
+        EXPECT_EQ(relay_requests->load(), expected);
     }
     ASSERT_TRUE(receiver->rx_from_side(full, side).is_ok());
+    ASSERT_TRUE(relay->rx_from_side(relay_side, full).is_ok());
+    ASSERT_TRUE(relay->process_all_queues().is_ok());
     now_ms.set(11'000);
     ASSERT_TRUE(receiver->poll_discovery().is_ok());
+    ASSERT_TRUE(relay->poll_discovery().is_ok());
     ASSERT_TRUE(receiver->process_all_queues().is_ok());
+    ASSERT_TRUE(relay->process_all_queues().is_ok());
     EXPECT_EQ(requests->load(), 2u) << "recovery must stop after full snapshot";
+    EXPECT_EQ(relay_requests->load(), 2u);
     for (const char* name : {"VB", "AB", "DAQ"}) {
         auto resolved = receiver->resolve_address(packet::sender_address_u32(name));
         ASSERT_TRUE(resolved.has_value());
@@ -197,10 +212,67 @@ TEST(RoutingDiscoveryElection, MissingTopologyBaselineRetriesBoundedRecoveryUnti
     }
 }
 
-// Not ported: relay_answers_recovery_request_with_full_ingress_snapshot
-// (relay.rs is not ported yet).
-// Not ported: relay_discovery_keeps_downstream_nodes_behind_the_bridge
-// (relay.rs is not ported yet).
+TEST(RoutingDiscoveryElection, RelayAnswersRecoveryRequestWithFullIngressSnapshot) {
+    ensure_topology_test_schema();
+    PacketLog returned;
+    PacketLog unrelated;
+    auto relay = new_relay(zero_clock());
+    const RelaySideId host = relay->add_side_packet("pico", returned.handler());
+    const RelaySideId can = relay->add_side_packet("can", unrelated.handler());
+    {
+        const std::vector<TopologyBoardNode> boards = {board("VB", {}, {DataEndpoint::named("RADIO")})};
+        auto topology = build_discovery_topology("VB", 0, boards);
+        ASSERT_TRUE(topology.is_ok());
+        ASSERT_TRUE(relay->rx_from_side(can, topology.value()).is_ok());
+    }
+    ASSERT_TRUE(relay->announce_discovery().is_ok());
+    // Drain both the queued ingress and its normal incremental announcements
+    // before observing traffic caused by the explicit recovery request.
+    for (int i = 0; i < 8; ++i) ASSERT_TRUE(relay->process_all_queues().is_ok());
+    returned.clear();
+    unrelated.clear();
+    auto request = build_discovery_topology_request("GS", 1);
+    ASSERT_TRUE(request.is_ok());
+    ASSERT_TRUE(relay->rx_from_side(host, request.value()).is_ok());
+    ASSERT_TRUE(relay->process_all_queues().is_ok());
+    const std::vector<Packet> packets = returned.snapshot();
+    const Packet* reply = find_type(packets, DataType::DISCOVERY_TOPOLOGY);
+    ASSERT_NE(reply, nullptr);
+    auto update = decode_discovery_topology_update(*reply);
+    ASSERT_TRUE(update.is_ok());
+    EXPECT_FALSE(update->incremental);
+    EXPECT_TRUE(std::any_of(update->boards.begin(), update->boards.end(),
+                            [](const TopologyBoardNode& b) { return b.sender_id == "VB"; }));
+    EXPECT_FALSE(any_of_type(unrelated.snapshot(), DataType::DISCOVERY_TOPOLOGY));
+}
+
+TEST(RoutingDiscoveryElection, RelayDiscoveryKeepsDownstreamNodesBehindTheBridge) {
+    ensure_topology_test_schema();
+    PacketLog sent;
+    auto relay = new_relay(zero_clock());
+    relay->set_sender("GB");
+    relay->add_side_packet("pico", sent.handler());
+    const RelaySideId can = relay->add_side_packet("can", drop_packets());
+    {
+        const std::vector<TopologyBoardNode> boards = {board("VB", {}, {DataEndpoint::named("RADIO")})};
+        auto topology = build_discovery_topology("VB", 0, boards);
+        ASSERT_TRUE(topology.is_ok());
+        ASSERT_TRUE(relay->rx_from_side(can, topology.value()).is_ok());
+    }
+    for (int i = 0; i < 8; ++i) ASSERT_TRUE(relay->process_all_queues().is_ok());
+    const std::vector<Packet> packets = sent.snapshot();
+    EXPECT_FALSE(any_topology_from(packets, "VB"))
+        << "forwarding a downstream advertisement makes it falsely appear directly attached";
+    bool advertised = false;
+    for (const Packet& p : packets) {
+        if (p.data_type() != DataType::DISCOVERY_TOPOLOGY || p.sender() != "GB") continue;
+        auto update = decode_discovery_topology_update(p);
+        ASSERT_TRUE(update.is_ok());
+        advertised = advertised || std::any_of(update->boards.begin(), update->boards.end(),
+                                               [](const TopologyBoardNode& b) { return b.sender_id == "VB"; });
+    }
+    EXPECT_TRUE(advertised) << "the bridge must advertise its retained downstream topology instead";
+}
 
 TEST(RoutingDiscoveryElection, DiscoveryMasterElectionUsesDeterministicTiebreaksAndFailsOver) {
     const std::vector<TopologyBoardNode> symmetric_ring = {

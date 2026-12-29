@@ -292,51 +292,63 @@ Result<SharedSlice<uint8_t>> encode_embedded_schema_payload() {
     uint32_t type_count = 0;
     for_types([&](const DataTypeDefinition&) { type_count += 1; });
 
-    std::vector<uint8_t> payload;
-    auto push_u32 = [&](uint32_t v) {
-        for (int i = 0; i < 4; ++i) payload.push_back(static_cast<uint8_t>(v >> (8 * i)));
-    };
-    auto push_string = [&](std::string_view s) {
-        push_u32(static_cast<uint32_t>(s.size()));
-        payload.insert(payload.end(), s.begin(), s.end());
-    };
-    // Upstream sizes the payload first, then admits it before allocating.
-    size_t len = 4 + 4 + 4;
-    for_endpoints([&](const EndpointDefinition& def) { len += 4 + 1 + 4 + def.name.size() + 4; });
-    for_types([&](const DataTypeDefinition& def) {
-        len += 4 + 4 + def.name.size() + 4 + 1 + 4 + 1 + 1 + 1 + 1 + 1 + 4 + 4 * def.endpoints.size();
-    });
-    SEDS_TRY(memory_admission::check(tuning_detail::saturating_add(len, 512), tuning_detail::saturating_add(len, 32)));
-    payload.reserve(len);
-    push_u32(3);
-    push_u32(endpoint_count);
-    for_endpoints([&](const EndpointDefinition& def) {
-        push_u32(def.id.value);
-        payload.push_back(def.link_local_only ? 1 : 0);
-        push_string(def.name);
-        push_string("");
-    });
-    push_u32(type_count);
-    for_types([&](const DataTypeDefinition& def) {
-        push_u32(def.id.value);
-        push_string(def.name);
-        push_string("");
-        if (def.element.is_static()) {
-            payload.push_back(0);
-            push_u32(static_cast<uint32_t>(def.element.count));
-        } else {
-            payload.push_back(1);
-            push_u32(0);
+    // Upstream's `SchemaWriter`: one pass counts (no buffer), a second
+    // writes straight into the single shared allocation of that length.
+    struct SchemaWriter {
+        uint8_t* bytes = nullptr;
+        size_t len = 0;
+        void push(uint8_t v) {
+            if (bytes != nullptr) bytes[len] = v;
+            len += 1;
         }
-        payload.push_back(message_data_type_code(def.element.data_type()));
-        payload.push_back(message_class_code(def.element.message_type()));
-        payload.push_back(reliable_code(def.reliable));
-        payload.push_back(def.priority);
-        payload.push_back(e2e_encryption_policy_code(def.e2e_encryption));
-        push_u32(static_cast<uint32_t>(def.endpoints.size()));
-        for (const auto& ep : def.endpoints) push_u32(ep.value);
+        void push_u32(uint32_t v) {
+            for (int i = 0; i < 4; ++i) push(static_cast<uint8_t>(v >> (8 * i)));
+        }
+        void push_string(std::string_view s) {
+            push_u32(static_cast<uint32_t>(s.size()));
+            for (char c : s) push(static_cast<uint8_t>(c));
+        }
+    };
+    auto encode = [&](SchemaWriter& payload) {
+        payload.push_u32(3);
+        payload.push_u32(endpoint_count);
+        for_endpoints([&](const EndpointDefinition& def) {
+            payload.push_u32(def.id.value);
+            payload.push(def.link_local_only ? 1 : 0);
+            payload.push_string(def.name);
+            payload.push_string("");
+        });
+        payload.push_u32(type_count);
+        for_types([&](const DataTypeDefinition& def) {
+            payload.push_u32(def.id.value);
+            payload.push_string(def.name);
+            payload.push_string("");
+            if (def.element.is_static()) {
+                payload.push(0);
+                payload.push_u32(static_cast<uint32_t>(def.element.count));
+            } else {
+                payload.push(1);
+                payload.push_u32(0);
+            }
+            payload.push(message_data_type_code(def.element.data_type()));
+            payload.push(message_class_code(def.element.message_type()));
+            payload.push(reliable_code(def.reliable));
+            payload.push(def.priority);
+            payload.push(e2e_encryption_policy_code(def.e2e_encryption));
+            payload.push_u32(static_cast<uint32_t>(def.endpoints.size()));
+            for (const auto& ep : def.endpoints) payload.push_u32(ep.value);
+        });
+    };
+    SchemaWriter count;
+    encode(count);
+    SEDS_TRY(memory_admission::check(tuning_detail::saturating_add(count.len, 512),
+                                     tuning_detail::saturating_add(count.len, 32)));
+    return SharedSlice<uint8_t>::build(count.len, [&](uint8_t* bytes) {
+        SchemaWriter writer{bytes, 0};
+        encode(writer);
+        // assert_eq!(writer.len, count.len): both passes visit the same
+        // definitions (the heads were loaded once above).
     });
-    return SharedSlice<uint8_t>::from_vector(std::move(payload));
 }
 
 }  // namespace sedsnet::config
