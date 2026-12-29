@@ -275,8 +275,8 @@ std::string decode_line(const std::string& name, const std::vector<uint8_t>& p,
         auto v = decode_address_view(p);
         std::string view = v.is_ok() ? "O:" + fnv(addr_fields(v->hostname, v->address, v->requested_address, v->mode,
                                                                 v->state, v->birth_ms, v->owner_hash,
-                                                                eps(v->endpoints()), tys(v->variables()),
-                                                                strs(v->sources()), v->link_capabilities))
+                                                                eps(v->endpoints().to_vec()), tys(v->variables().to_vec()),
+                                                                strs(v->sources().to_vec()), v->link_capabilities))
                                      : "E:" + v.error().to_string();
         auto pk = mk(DataType::DISCOVERY_ADDRESS, p);
         std::string d = pk.is_err() ? "P:" + pk.error().to_string() : res(decode_discovery_address(pk.value()), addr);

@@ -116,17 +116,30 @@ Result<bool> Router::refresh_known_address_payload(std::span<const uint8_t> payl
         DiscoverySideState& route = route_it->second;
         DiscoverySenderState* peer = find_announcer(route, sender);
         if (peer == nullptr) return false;
-        std::vector<DataEndpoint> endpoints;
+        // Compare the borrowed iterators in place (`Iterator::eq`): nothing
+        // is copied on this liveness path.
+        bool endpoints_equal = true;
+        auto advertised = peer->advertised_reachable.begin();
         for (DataEndpoint ep : ad.endpoints()) {
-            if (link_local || !ep.is_link_local_only()) endpoints.push_back(ep);
+            if (!link_local && ep.is_link_local_only()) continue;
+            if (advertised == peer->advertised_reachable.end() || *advertised != ep) {
+                endpoints_equal = false;
+                break;
+            }
+            ++advertised;
         }
-        const std::vector<std::string_view> sources = ad.sources();
+        endpoints_equal = endpoints_equal && advertised == peer->advertised_reachable.end();
+        const auto sources = ad.sources();
         const bool sources_equal =
             std::equal(sources.begin(), sources.end(), peer->advertised_reachable_timesync_sources.begin(),
                        peer->advertised_reachable_timesync_sources.end(),
                        [](std::string_view a, const std::string& b) { return a == b; });
-        if (peer->advertised_address != ad.address || endpoints != peer->advertised_reachable || !sources_equal ||
-            ad.variables() != peer->reachable_network_variables || peer->link_capabilities != ad.link_capabilities) {
+        const auto variables = ad.variables();
+        const bool variables_equal = std::equal(variables.begin(), variables.end(),
+                                                peer->reachable_network_variables.begin(),
+                                                peer->reachable_network_variables.end());
+        if (peer->advertised_address != ad.address || !endpoints_equal || !sources_equal || !variables_equal ||
+            peer->link_capabilities != ad.link_capabilities) {
             return false;
         }
         // A liveness update cannot add ownership, change identity, or enlarge
