@@ -5,8 +5,9 @@
 //
 // Not here: tests/compact_packet_no_alloc.rs (counts global allocations;
 // the port's store/pin/compact paths contain no allocation by
-// construction), `router_raw_queue_uses_arena_and_dispatches_after_default_replacement`
-// (needs the router port) and the ignored ten-minute codec soak.
+// construction). `router_raw_queue_uses_arena_and_dispatches_after_default_replacement`
+// and the ignored ten-minute codec soak are in
+// tests/integration/compact_packet_store_test.cpp.
 #include <gtest/gtest.h>
 
 #if SEDSNET_FEATURE_COMPACT_PACKET_STORE
