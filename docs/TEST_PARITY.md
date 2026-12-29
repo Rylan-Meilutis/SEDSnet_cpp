@@ -2524,7 +2524,7 @@ prints any upstream test it cannot map. Do not edit it by hand.
 
 | upstream test | C++ port |
 | --- | --- |
-| `compiled_catalog_and_runtime_parser_preserve_explicit_application_ids` | `tests/integration/embedded_schema_identity_test.cpp:EmbeddedSchemaIdentity.CompiledCatalogAndRuntimeParserPreserveExplicitApplicationIds` |
+| `compiled_catalog_and_runtime_parser_preserve_explicit_application_ids` | `tests/integration/embedded_schema_identity_test.cpp:EmbeddedSchemaIdentity.CompiledCatalogAndRuntimeParserPreserveExplicitApplicationIds`<br>`tests/unit/embedded_schema_catalog_test.cpp:EmbeddedSchemaCatalog.CompiledCatalogAndRuntimeParserPreserveExplicitApplicationIds` |
 | `embedded_registration_and_merge_reject_reserved_ids_without_partial_mutation` | `tests/integration/embedded_schema_identity_test.cpp:EmbeddedSchemaIdentity.EmbeddedRegistrationAndMergeRejectReservedIdsWithoutPartialMutation` |
 
 ### `tests/embedded_schema_memory.rs`
