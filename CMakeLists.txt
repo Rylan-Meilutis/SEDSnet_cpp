@@ -374,6 +374,22 @@ if(SEDSNET_ENABLE_TESTS)
     gtest_discover_tests(${_target} DISCOVERY_TIMEOUT 120 PROPERTIES TIMEOUT 300)
   endforeach()
 
+  # Upstream tests/test_c_identity_abi.py: the header's identity types keep
+  # their 32-bit ABI with and without -fshort-enums.
+  if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    foreach(_abi_variant normal short)
+      add_executable(sedsnet_identity_abi_${_abi_variant} "${CMAKE_CURRENT_SOURCE_DIR}/tests/abi/identity_abi.c")
+      target_include_directories(sedsnet_identity_abi_${_abi_variant} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/C-Headers")
+      set_target_properties(sedsnet_identity_abi_${_abi_variant} PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
+      target_compile_options(sedsnet_identity_abi_${_abi_variant} PRIVATE -Wall -Wextra -Werror)
+      if(_abi_variant STREQUAL "short")
+        target_compile_options(sedsnet_identity_abi_${_abi_variant} PRIVATE -fshort-enums)
+      endif()
+      add_test(NAME IdentityAbi.RegistryIdsRemainU32WithShortEnums_${_abi_variant}
+        COMMAND sedsnet_identity_abi_${_abi_variant})
+    endforeach()
+  endif()
+
   # Router and C API suites, ported from upstream's router and c_api tests.
   # They use upstream's #[cfg(test)] hooks, so they link a second build of
   # the library with SEDSNET_TEST_HOOKS=1; the shipped library never has them.
