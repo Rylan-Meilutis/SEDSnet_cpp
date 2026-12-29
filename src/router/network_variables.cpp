@@ -1,5 +1,6 @@
 // Port of src/router/network_variables.rs: the network (managed) variable API.
 #include "router.hpp"
+#include "router/test_hooks.hpp"
 
 namespace sedsnet::router {
 
@@ -124,6 +125,9 @@ Result<void> Router::set_network_variable(Packet pkt) const {
     SEDS_TRY(memory_admission::allow_drain(poll_discovery()));
     RouterTxItem item = RouterTxItem::Broadcast{RouterItem::from_packet(std::move(pkt))};
     const bool side_active = side_tx_active();
+#if SEDSNET_TEST_HOOKS && SEDSNET_FEATURE_STD
+    managed_order_side_gate_causal::observe(*this, "set_managed_side_active");
+#endif
     if (side_active) {
         return tx_queue_item_with_priority(std::move(item), false,
                                            transport_priority(DataType::MANAGED_VARIABLE_VALUE));
