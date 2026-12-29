@@ -13,18 +13,9 @@ namespace {
 
 std::atomic<Crc32Fn> g_hook{nullptr};
 
-// Table-driven CRC-32 (reflected IEEE polynomial), as crc32fast computes it.
-// Hosted builds slice by 8 (8 KiB of tables); embedded no-std builds use
-// the single 1 KiB table, trading speed for 7 KiB of flash. Both give the
-// same values; a board that needs the speed can install its hardware CRC
-// with seds_set_crc32_fn.
-#if SEDSNET_FEATURE_EMBEDDED && !SEDSNET_FEATURE_STD
-constexpr int kSlices = 1;
-#else
-constexpr int kSlices = 8;
-#endif
+// Slicing-by-8 tables for the reflected IEEE polynomial.
 struct Tables {
-    uint32_t t[kSlices][256];
+    uint32_t t[8][256];
     constexpr Tables() : t{} {
         for (uint32_t i = 0; i < 256; ++i) {
             uint32_t c = i;
@@ -32,7 +23,7 @@ struct Tables {
             t[0][i] = c;
         }
         for (uint32_t i = 0; i < 256; ++i) {
-            for (int s = 1; s < kSlices; ++s) t[s][i] = (t[s - 1][i] >> 8) ^ t[0][t[s - 1][i] & 0xFF];
+            for (int s = 1; s < 8; ++s) t[s][i] = (t[s - 1][i] >> 8) ^ t[0][t[s - 1][i] & 0xFF];
         }
     }
 };
@@ -61,7 +52,6 @@ Crc32Fn crc32_fn() { return g_hook.load(std::memory_order_acquire); }
 uint32_t crc32_software_update(uint32_t crc, const uint8_t* data, size_t len) {
     uint32_t c = ~crc;
     const auto& t = kTables.t;
-#if !(SEDSNET_FEATURE_EMBEDDED && !SEDSNET_FEATURE_STD)
     while (len >= 8) {
         uint32_t a = c ^ (uint32_t(data[0]) | uint32_t(data[1]) << 8 | uint32_t(data[2]) << 16 |
                           uint32_t(data[3]) << 24);
@@ -70,7 +60,6 @@ uint32_t crc32_software_update(uint32_t crc, const uint8_t* data, size_t len) {
         data += 8;
         len -= 8;
     }
-#endif
     while (len-- > 0) c = (c >> 8) ^ t[0][(c ^ *data++) & 0xFF];
     return ~c;
 }
