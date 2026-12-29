@@ -1,6 +1,7 @@
 // Port of src/router/side_events.rs: side TX/RX outcome notes and the
 // managed-variable packet cache.
 #include "router.hpp"
+#include "platform.hpp"
 
 namespace sedsnet::router {
 
@@ -110,7 +111,7 @@ Result<void> Router::cache_managed_variable_packet(const Packet& pkt, bool notif
         const uint32_t ty = pkt.data_type().as_u32();
         if (!st->is_managed_variable(ty)) return Ok();
         // "local services enabled"
-        if (!st->local_services) std::abort();
+        if (!st->local_services) SEDSNET_PANIC("local services enabled");
         LocalServicesState& local_services = *st->local_services;
         const ManagedVariableCacheEntry* existing = nullptr;
         if (auto it = local_services.managed_variable_latest.find(ty);

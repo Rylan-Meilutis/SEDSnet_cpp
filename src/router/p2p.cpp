@@ -1,6 +1,7 @@
 // Port of src/router/p2p.rs: P2P message and stream encoding, decoding and
 // dispatch.
 #include <cstdlib>
+#include "platform.hpp"
 
 #include "router.hpp"
 
@@ -13,7 +14,7 @@ using side_transport::write_uleb128_local;
 
 // `st.local_services.as_ref().expect("local services enabled")`.
 LocalServicesState& services_of(RouterInner& st) {
-    if (!st.local_services) std::abort();  // expect("local services enabled")
+    if (!st.local_services) SEDSNET_PANIC("local services enabled");  // expect("local services enabled")
     return *st.local_services;
 }
 
@@ -344,7 +345,7 @@ Result<void> Router::dispatch_p2p_stream_frame(const P2pDecoded& msg, const P2pS
 #endif
                 const auto& services = services_of(*st);
                 auto it = services.p2p_stream_sessions.find(*session_id);
-                if (it == services.p2p_stream_sessions.end()) std::abort();  // expect("validated session")
+                if (it == services.p2p_stream_sessions.end()) SEDSNET_PANIC("validated session");  // expect("validated session")
                 const P2pStreamSession& session = it->second;
                 auto handlers = handlers_for(services.p2p_stream_handlers, session.local_port);
                 events.push_back(PendingP2pStreamEvent{

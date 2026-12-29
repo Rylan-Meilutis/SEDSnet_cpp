@@ -72,7 +72,9 @@ TEST(ErrorDisplay, EveryErrorFormatsWithoutRecursing) {
     using E = TelemetryError;
     const std::pair<E, const char*> errors[] = {
         {E::GenericError(std::nullopt), "GenericError(None)"},
+#if SEDSNET_FEATURE_STD
         {E::GenericError(SharedStr("test error")), "GenericError(Some(\"test error\"))"},
+#endif
         {E::InvalidType(), "InvalidType"},
         {E::SizeMismatch(1, 4), "SizeMismatch { expected: 1, got: 4 }"},
         {E::SizeMismatchError(), "SizeMismatchError"},

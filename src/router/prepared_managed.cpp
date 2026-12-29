@@ -10,6 +10,7 @@
 // Upstream module gate: `#[cfg(feature = "std")]`.
 
 #include <cstdlib>
+#include "platform.hpp"
 #include <tuple>
 
 #include "router.hpp"
@@ -41,7 +42,7 @@ std::optional<std::vector<Packet>> PreparedManagedBatch::into_packets() && {
     std::vector<Packet> out;
     out.reserve(items.size());
     for (auto& item : items) {
-        if (!item.packet.has_value()) std::abort();  // expect("unadmitted original")
+        if (!item.packet.has_value()) SEDSNET_PANIC("unadmitted original");  // expect("unadmitted original")
         out.push_back(std::move(*item.packet));
     }
     return out;
@@ -144,7 +145,7 @@ Expected<PreparedManagedBatch, PrepareManagedBatchFailure> Router::prepare_netwo
     prepared.admitted = false;
     if (auto refreshed = refresh_managed_snapshot(prepared, true); refreshed.is_err()) {
         auto packets = std::move(prepared).into_packets();
-        if (!packets.has_value()) std::abort();  // expect("unadmitted")
+        if (!packets.has_value()) SEDSNET_PANIC("unadmitted");  // expect("unadmitted")
         return Out::err(PrepareManagedBatchFailure{refreshed.error(), std::move(*packets)});
     }
     return Out::ok(std::move(prepared));
@@ -192,7 +193,7 @@ Expected<void, TryManagedBatchError> Router::refresh_managed_snapshot(PreparedMa
             return Out::err(TryManagedBatchError::PreparationLimit);
         }
         for (const auto& item : prepared.items) {
-            if (!item.packet.has_value()) std::abort();  // unwrap()
+            if (!item.packet.has_value()) SEDSNET_PANIC("called `Option::unwrap()` on a `None` value");  // unwrap()
             if (!managed_variable_permissions_locked(*st, item.packet->data_type()).write) {
                 return Out::err(TryManagedBatchError::OriginNotAllowed);
             }
@@ -204,7 +205,7 @@ Expected<void, TryManagedBatchError> Router::refresh_managed_snapshot(PreparedMa
     }
     bool adds_registration = false;
     for (const auto& item : prepared.items) {
-        if (!item.packet.has_value()) std::abort();  // expect("unadmitted")
+        if (!item.packet.has_value()) SEDSNET_PANIC("unadmitted");  // expect("unadmitted")
         const Packet& packet = *item.packet;
         const uint32_t key = packet.data_type().as_u32();
         auto old = latest.find(key);
@@ -281,7 +282,7 @@ Expected<ManagedBatchAccepted, TryManagedBatchError> Router::try_commit_network_
         next_p2p = st.p2p_revision + 2 - 1;
     }
     for (const auto& item : prepared.items) {
-        if (!item.packet.has_value()) std::abort();  // expect("unadmitted")
+        if (!item.packet.has_value()) SEDSNET_PANIC("unadmitted");  // expect("unadmitted")
         const Packet& packet = *item.packet;
         bool endpoints_match = true;
         for (const auto& ep : item.endpoints) {
@@ -328,7 +329,7 @@ Expected<ManagedBatchAccepted, TryManagedBatchError> Router::try_commit_network_
         st.p2p_revision = next_p2p;
     }
     for (auto& item : prepared.items) {
-        if (!item.packet.has_value()) std::abort();  // expect("checked original owner")
+        if (!item.packet.has_value()) SEDSNET_PANIC("checked original owner");  // expect("checked original owner")
         Packet packet = std::move(*item.packet);
         item.packet.reset();
         const DataType ty = packet.data_type();

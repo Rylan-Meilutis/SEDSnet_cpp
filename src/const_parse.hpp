@@ -7,6 +7,7 @@
 #pragma once
 
 #include <cstddef>
+#include "platform.hpp"
 #include <cstdint>
 #include <cstdlib>
 #include <string_view>
@@ -17,7 +18,7 @@ namespace sedsnet {
 
 namespace const_parse_detail {
 // Not constexpr: reaching it during constant evaluation is a compile error.
-[[noreturn]] inline void parse_panic(const char*) { std::abort(); }
+[[noreturn]] inline void parse_panic(const char* msg) { SEDSNET_PANIC(msg); }
 }  // namespace const_parse_detail
 
 /// `parse_usize` (no overflow check, like upstream).

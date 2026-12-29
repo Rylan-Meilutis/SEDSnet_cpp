@@ -1,6 +1,7 @@
 // Port of src/c_api/packet.rs: packet payload accessors, packing and
 // unpacking.
 #include "../c_api.hpp"
+#include "platform.hpp"
 
 #include <cstring>
 #include <new>
@@ -59,13 +60,13 @@ SedsPacketView make_view(uint32_t ty, size_t data_size, std::string_view sender,
 
 }  // namespace
 
-extern "C" const void* seds_pkt_bytes_ptr(const SedsPacketView* pkt, size_t* out_len) {
+extern "C" SEDSNET_EXPORT const void* seds_pkt_bytes_ptr(const SedsPacketView* pkt, size_t* out_len) {
     if (pkt == nullptr) return nullptr;
     if (out_len != nullptr) *out_len = pkt->payload_len;
     return pkt->payload;
 }
 
-extern "C" const void* seds_pkt_data_ptr(const SedsPacketView* pkt, size_t elem_size, size_t* out_count) {
+extern "C" SEDSNET_EXPORT const void* seds_pkt_data_ptr(const SedsPacketView* pkt, size_t elem_size, size_t* out_count) {
     if (pkt == nullptr || !width_is_valid(elem_size)) return nullptr;
     if (elem_size == 0 || pkt->payload_len % elem_size != 0) {
         if (out_count != nullptr) *out_count = 0;
@@ -77,7 +78,7 @@ extern "C" const void* seds_pkt_data_ptr(const SedsPacketView* pkt, size_t elem_
 }
 
 #define SEDS_IMPL_PKT_GET(fname, method, T)                                                         \
-    extern "C" int32_t fname(const SedsPacketView* pkt, T* out, size_t out_elems) {                \
+    extern "C" SEDSNET_EXPORT int32_t fname(const SedsPacketView* pkt, T* out, size_t out_elems) {                \
         return get_typed_from_packet<T>(pkt, out, out_elems, [](const Packet& p) { return p.method(); }); \
     }
 
@@ -95,7 +96,7 @@ SEDS_IMPL_PKT_GET(seds_pkt_get_bool, data_as_bool, bool)
 
 #undef SEDS_IMPL_PKT_GET
 
-extern "C" int32_t seds_pkt_get_string(const SedsPacketView* pkt, char* buf, size_t buf_len) {
+extern "C" SEDSNET_EXPORT int32_t seds_pkt_get_string(const SedsPacketView* pkt, char* buf, size_t buf_len) {
     if (pkt == nullptr) return status_from_err(TelemetryError::BadArg());
     auto tpkt = view_to_packet(*pkt);
     if (!tpkt) return status_from_err(TelemetryError::BadArg());
@@ -104,7 +105,7 @@ extern "C" int32_t seds_pkt_get_string(const SedsPacketView* pkt, char* buf, siz
     return write_str_to_buf(s.value(), buf, buf_len);
 }
 
-extern "C" int32_t seds_pkt_get_string_len(const SedsPacketView* pkt) {
+extern "C" SEDSNET_EXPORT int32_t seds_pkt_get_string_len(const SedsPacketView* pkt) {
     if (pkt == nullptr) return status_from_err(TelemetryError::BadArg());
     auto tpkt = view_to_packet(*pkt);
     if (!tpkt) return status_from_err(TelemetryError::BadArg());
@@ -113,7 +114,7 @@ extern "C" int32_t seds_pkt_get_string_len(const SedsPacketView* pkt) {
     return static_cast<int32_t>(s.value().size() + 1);
 }
 
-extern "C" int32_t seds_pkt_copy_bytes(const SedsPacketView* pkt, void* dst, size_t dst_len) {
+extern "C" SEDSNET_EXPORT int32_t seds_pkt_copy_bytes(const SedsPacketView* pkt, void* dst, size_t dst_len) {
     if (pkt == nullptr) return status_from_err(TelemetryError::BadArg());
     const size_t needed = pkt->payload_len;
     if (needed == 0) return 0;
@@ -123,7 +124,7 @@ extern "C" int32_t seds_pkt_copy_bytes(const SedsPacketView* pkt, void* dst, siz
     return static_cast<int32_t>(needed);
 }
 
-extern "C" int32_t seds_pkt_copy_data(const SedsPacketView* pkt, size_t elem_size, void* dst, size_t dst_elems) {
+extern "C" SEDSNET_EXPORT int32_t seds_pkt_copy_data(const SedsPacketView* pkt, size_t elem_size, void* dst, size_t dst_elems) {
     if (pkt == nullptr || !width_is_valid(elem_size)) return status_from_err(TelemetryError::BadArg());
     if (elem_size == 0 || pkt->payload_len % elem_size != 0) return status_from_err(TelemetryError::BadArg());
     const size_t count = pkt->payload_len / elem_size;
@@ -135,7 +136,7 @@ extern "C" int32_t seds_pkt_copy_data(const SedsPacketView* pkt, size_t elem_siz
     return static_cast<int32_t>(count);
 }
 
-extern "C" SedsResult seds_pkt_get_typed(const SedsPacketView* pkt, void* out, size_t count, size_t elem_size,
+extern "C" SEDSNET_EXPORT SedsResult seds_pkt_get_typed(const SedsPacketView* pkt, void* out, size_t count, size_t elem_size,
                                          SedsElemKind elem_kind) {
     if (pkt == nullptr || !width_is_valid(elem_size)) return as_seds_result(status_from_err(TelemetryError::BadArg()));
     const SedsPacketView& view = *pkt;
@@ -178,7 +179,7 @@ extern "C" SedsResult seds_pkt_get_typed(const SedsPacketView* pkt, void* out, s
     return as_seds_result(static_cast<int32_t>(needed));
 }
 
-extern "C" int32_t seds_pkt_pack_len(const SedsPacketView* view) {
+extern "C" SEDSNET_EXPORT int32_t seds_pkt_pack_len(const SedsPacketView* view) {
     if (view == nullptr) return status_from_err(TelemetryError::BadArg());
     auto pkt = view_to_packet(*view);
     if (!pkt) return status_from_err(TelemetryError::BadArg());
@@ -186,7 +187,7 @@ extern "C" int32_t seds_pkt_pack_len(const SedsPacketView* view) {
     return static_cast<int32_t>(wire_format::packet_wire_size(*pkt));
 }
 
-extern "C" int32_t seds_pkt_pack(const SedsPacketView* view, uint8_t* out, size_t out_len) {
+extern "C" SEDSNET_EXPORT int32_t seds_pkt_pack(const SedsPacketView* view, uint8_t* out, size_t out_len) {
     if (view == nullptr) return status_from_err(TelemetryError::BadArg());
     auto pkt = view_to_packet(*view);
     if (!pkt) return status_from_err(TelemetryError::BadArg());
@@ -198,7 +199,7 @@ extern "C" int32_t seds_pkt_pack(const SedsPacketView* view, uint8_t* out, size_
     return static_cast<int32_t>(needed);
 }
 
-extern "C" SedsOwnedPacket* seds_pkt_unpack_owned(const uint8_t* bytes, size_t len) {
+extern "C" SEDSNET_EXPORT SedsOwnedPacket* seds_pkt_unpack_owned(const uint8_t* bytes, size_t len) {
     if (len > 0 && bytes == nullptr) return nullptr;
     auto tpkt = wire_format::unpack_packet(byte_span(bytes, len));
     if (tpkt.is_err()) return nullptr;
@@ -208,9 +209,9 @@ extern "C" SedsOwnedPacket* seds_pkt_unpack_owned(const uint8_t* bytes, size_t l
     return new (std::nothrow) SedsOwnedPacket{std::move(tpkt).value(), std::move(endpoints_u32)};
 }
 
-extern "C" void seds_owned_pkt_free(SedsOwnedPacket* p) { delete p; }
+extern "C" SEDSNET_EXPORT void seds_owned_pkt_free(SedsOwnedPacket* p) { delete p; }
 
-extern "C" SedsResult seds_owned_pkt_view(const SedsOwnedPacket* pkt, SedsPacketView* out_view) {
+extern "C" SEDSNET_EXPORT SedsResult seds_owned_pkt_view(const SedsOwnedPacket* pkt, SedsPacketView* out_view) {
     if (pkt == nullptr || out_view == nullptr) return as_seds_result(status_from_err(TelemetryError::BadArg()));
     const Packet& inner = pkt->inner;
     const auto payload = inner.payload();
@@ -219,14 +220,14 @@ extern "C" SedsResult seds_owned_pkt_view(const SedsOwnedPacket* pkt, SedsPacket
     return as_seds_result(status_from_result_code(SedsResultCode::SedsOk));
 }
 
-extern "C" SedsResult seds_pkt_validate_packed(const uint8_t* bytes, size_t len) {
+extern "C" SEDSNET_EXPORT SedsResult seds_pkt_validate_packed(const uint8_t* bytes, size_t len) {
     if (len > 0 && bytes == nullptr) return as_seds_result(status_from_err(TelemetryError::BadArg()));
     auto p = wire_format::unpack_packet(byte_span(bytes, len));
     if (p.is_err()) return as_seds_result(status_from_err(TelemetryError::Unpack("bad packet")));
     return as_seds_result(ok_or_status(p->validate()));
 }
 
-extern "C" SedsOwnedHeader* seds_pkt_unpack_header_owned(const uint8_t* bytes, size_t len) {
+extern "C" SEDSNET_EXPORT SedsOwnedHeader* seds_pkt_unpack_header_owned(const uint8_t* bytes, size_t len) {
     if (len > 0 && bytes == nullptr) return nullptr;
     auto env = wire_format::peek_envelope(byte_span(bytes, len));
     if (env.is_err()) return nullptr;
@@ -242,9 +243,9 @@ extern "C" SedsOwnedHeader* seds_pkt_unpack_header_owned(const uint8_t* bytes, s
     return owned;
 }
 
-extern "C" void seds_owned_header_free(SedsOwnedHeader* h) { delete h; }
+extern "C" SEDSNET_EXPORT void seds_owned_header_free(SedsOwnedHeader* h) { delete h; }
 
-extern "C" SedsResult seds_owned_header_view(const SedsOwnedHeader* h, SedsPacketView* out_view) {
+extern "C" SEDSNET_EXPORT SedsResult seds_owned_header_view(const SedsOwnedHeader* h, SedsPacketView* out_view) {
     if (h == nullptr || out_view == nullptr) return as_seds_result(status_from_err(TelemetryError::BadArg()));
     *out_view = make_view(h->ty, 0, h->sender.view(), h->endpoints_u32, h->timestamp, {}, nullptr, h->time_epoch);
     return as_seds_result(status_from_result_code(SedsResultCode::SedsOk));

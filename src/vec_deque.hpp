@@ -14,6 +14,7 @@
 #pragma once
 
 #include <cstddef>
+#include "platform.hpp"
 #include <cstdint>
 #include <cstdlib>
 #include <new>
@@ -36,14 +37,14 @@ public:
     /// `VecDeque::with_capacity` (exact; aborts on allocation failure).
     static VecDeque with_capacity(size_t cap) {
         VecDeque out;
-        if (cap != 0 && !out.try_reserve_exact(cap)) std::abort();
+        if (cap != 0 && !out.try_reserve_exact(cap)) SEDSNET_PANIC("memory allocation failed");
         return out;
     }
 
     /// `Clone`: a new deque with capacity `len` holding copies.
     VecDeque(const VecDeque& other) {
         if (other.len_ != 0) {
-            if (!try_reserve_exact(other.len_)) std::abort();
+            if (!try_reserve_exact(other.len_)) SEDSNET_PANIC("memory allocation failed");
             for (size_t i = 0; i < other.len_; ++i) push_back(other[i]);
         }
     }
@@ -136,7 +137,7 @@ public:
 
     /// `insert`: `index <= len` (Rust panics otherwise; here it aborts).
     void insert(size_t index, T value) {
-        if (index > len_) std::abort();
+        if (index > len_) SEDSNET_PANIC("index out of bounds");
         if (len_ == cap_) grow_one();
         size_t k = len_ - index;
         if (k < index) {
@@ -260,7 +261,7 @@ private:
         return cap;
     }
     void grow_one() {
-        if (!grow_to(amortized(cap_ + 1))) std::abort();
+        if (!grow_to(amortized(cap_ + 1))) SEDSNET_PANIC("memory allocation failed");
     }
 
     static T* allocate(size_t n) {

@@ -1,5 +1,6 @@
 // Port of src/wire_format/pack.rs: packet packing (encode) paths.
 #include <cstdlib>
+#include "platform.hpp"
 
 #include "discovery.hpp"
 #include "memory_admission.hpp"
@@ -20,7 +21,7 @@ WirePayload payload_for_encoding(const Packet& pkt, bool compression_allowed) {
 
 SharedSlice<uint8_t> pack_packet_inner(const Packet& pkt, std::optional<ReliableHeader> reliable) {
     auto r = pack_packet_inner_with_contract(pkt, reliable, pkt.wire_shape(), pkt.wire_target_senders(), std::nullopt);
-    if (r.is_err()) std::abort();  // "plaintext packet packing failed"
+    if (r.is_err()) SEDSNET_PANIC("plaintext packet packing failed");  // "plaintext packet packing failed"
     return std::move(r).value();
 }
 
@@ -180,7 +181,7 @@ Result<void> detail::build_frame_parts(const Packet& pkt, std::optional<Reliable
     bool endpoints_explicit = packet_endpoints_explicit(pkt, shape, target_senders);
     EndpointList unique = unique_sorted_endpoints(pkt.endpoints());
     size_t nep_unique = unique.size();
-    if (nep_unique > UINT8_MAX) std::abort();  // "too many endpoints selected to fit the endpoint count"
+    if (nep_unique > UINT8_MAX) SEDSNET_PANIC("too many endpoints selected to fit the endpoint count");  // "too many endpoints selected to fit the endpoint count"
     size_t endpoint_bytes = endpoints_explicit ? endpoint_field_size(pkt.endpoints()) : 0;
 
     uint32_t source_address = source_address_for_sender(pkt.sender());

@@ -47,8 +47,12 @@ uint64_t hash_bytes_u64(uint64_t h, std::span<const uint8_t> bytes);
 /// `sender_address_u32`: the compact-wire source identity of a sender string.
 uint32_t sender_address_u32(std::string_view sender);
 
-/// `size_of::<Packet>()` upstream (160 on 64-bit, 120 on 32-bit targets with
-/// the default `MAX_STACK_PAYLOAD`), for queue byte accounting.
+/// `size_of::<Packet>()` upstream, for queue byte accounting: fixed fields
+/// plus a `StandardSmallPayload`, rounded to `u64` alignment. 160 on 64-bit
+/// (168 with `compact-packet-store` and `std`) and 120 on 32-bit ARM for the
+/// default `MAX_STACK_PAYLOAD`; checked against rustc 1.99.1 measurements of
+/// upstream 6b8f12a for `MAX_STACK_PAYLOAD` = 1..300 (see
+/// `rust_layout` in small_payload.hpp).
 inline constexpr size_t PACKET_STRUCT_BYTES =
     ((sizeof(void*) == 8 ? 84 : 52) + config::STANDARD_SMALL_PAYLOAD_BYTES + 7) / 8 * 8;
 

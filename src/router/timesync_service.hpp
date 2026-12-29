@@ -29,6 +29,10 @@ struct PendingTimeSyncRequest {
 
 /// `RemoteTimeSyncSource`.
 struct RemoteTimeSyncSource {
+    /// Rust `size_of::<RemoteTimeSyncSource>()` (40 on aarch64-apple-darwin,
+    /// 32 on thumbv7em-none-eabihf and arm-linux-androideabi; measured with
+    /// rustc 1.99.1 on upstream 6b8f12a), charged by `peer_record`.
+    static constexpr size_t RUST_SIZE = sizeof(void*) == 8 ? 40 : 32;
     uint64_t last_sample_mono_ms = 0;
     uint64_t sample_unix_ms = 0;
     std::optional<RouterSideId> side;

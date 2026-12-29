@@ -17,6 +17,11 @@ namespace sedsnet::timesync {
 /// `NetworkTimeSourceState` (private upstream; named here because the
 /// source table's type spells it).
 struct NetworkTimeSourceState {
+    /// Rust `size_of::<NetworkTimeSourceState>()` (72 on 32-bit ARM and
+    /// 64-bit targets alike; measured with rustc 1.99.1 on
+    /// thumbv7em-none-eabihf and aarch64-apple-darwin), charged by
+    /// `peer_record`.
+    static constexpr size_t RUST_SIZE = 72;
     uint64_t priority = 0;
     uint64_t updated_mono_ms = 0;
     uint64_t anchor_mono_ns = 0;

@@ -28,10 +28,11 @@ uint64_t hash_message_element(uint64_t h, const MessageElement& element);
 bool is_internal_endpoint(DataEndpoint ep);
 bool is_internal_data_type(DataType ty);
 
-/// `size_of::<(DataEndpoint, EndpointMeta)>()` upstream (48 on 64-bit
-/// targets, 24 on 32-bit), measured from the Rust layout.
+/// `size_of::<(DataEndpoint, EndpointMeta)>()` upstream: 48 on
+/// aarch64-apple-darwin, 24 on thumbv7em-none-eabihf and
+/// arm-linux-androideabi (measured with rustc 1.99.1 on upstream 6b8f12a; std and embedded agree).
 inline constexpr size_t ENDPOINT_META_PAIR_BYTES = sizeof(void*) == 8 ? 48 : 24;
-/// `size_of::<(DataType, MessageMeta)>()` upstream (80 / 40).
+/// `size_of::<(DataType, MessageMeta)>()` upstream (80 / 40, measured likewise).
 inline constexpr size_t TYPE_META_PAIR_BYTES = sizeof(void*) == 8 ? 80 : 40;
 
 size_t endpoint_schema_byte_cost(size_t name_len, size_t description_len);

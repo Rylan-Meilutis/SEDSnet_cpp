@@ -6,6 +6,7 @@
 // Upstream module gate: `#[cfg(feature = "std")]`.
 
 #include <cstdlib>
+#include "platform.hpp"
 
 #include "router.hpp"
 
@@ -334,7 +335,7 @@ Expected<P2pAdmission, TryP2pError> Router::try_queue_prepared_p2p(PreparedP2p& 
     // sequence/cursor and complete queue batch commit. No eviction/growth.
     LocalServicesState& services = *st.local_services;
     if (auto* open = std::get_if<Action::Open>(&prepared.action.v)) {
-        if (!open->session.has_value()) std::abort();  // expect("unadmitted open")
+        if (!open->session.has_value()) SEDSNET_PANIC("unadmitted open");  // expect("unadmitted open")
         services.p2p_stream_sessions.insert_or_assign(prepared.stream_id, std::move(*open->session));
         open->session.reset();
         services.next_p2p_stream_id = std::max<P2pStreamId>(prepared.stream_id + 1, 1);
@@ -350,12 +351,12 @@ Expected<P2pAdmission, TryP2pError> Router::try_queue_prepared_p2p(PreparedP2p& 
             }
         } else {
             auto it = services.p2p_stream_sessions.find(prepared.stream_id);
-            if (it == services.p2p_stream_sessions.end()) std::abort();  // expect("validated session")
+            if (it == services.p2p_stream_sessions.end()) SEDSNET_PANIC("validated session");  // expect("validated session")
             it->second.next_sequence = std::max<uint32_t>(it->second.next_sequence + 1, 1);
         }
     }
     for (size_t n = 0; n < prepared.count; ++n) {
-        if (!prepared.frames[n].has_value()) std::abort();  // expect("prepared frame")
+        if (!prepared.frames[n].has_value()) SEDSNET_PANIC("prepared frame");  // expect("prepared frame")
         RouterItem data = std::move(*prepared.frames[n]);
         prepared.frames[n].reset();
         if (prepared.local_delivery) {

@@ -1,5 +1,6 @@
 // Port of src/router/rx_queue.rs.
 #include "router.hpp"
+#include "platform.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -232,7 +233,7 @@ Expected<size_t, std::pair<TelemetryError, size_t>> Router::retry_with_attempts(
         }
         last_err = std::make_pair(std::move(result).error(), attempt + 1);
     }
-    if (!last_err.has_value()) std::abort();  // expect("times > 0")
+    if (!last_err.has_value()) SEDSNET_PANIC("times > 0");  // expect("times > 0")
     return Out::err(std::move(*last_err));
 }
 
@@ -279,7 +280,7 @@ Result<void> Router::call_handler_with_retries(DataEndpoint dest, const Endpoint
     const RouterItem& item_for_ctx = *owned_tmp;
 
     if (const PacketHandlerFn* f = handler.handler.as_packet()) {
-        if (pkt_for_ctx == nullptr) std::abort();  // expect("Packet handler requires Packet context")
+        if (pkt_for_ctx == nullptr) SEDSNET_PANIC("Packet handler requires Packet context");  // expect("Packet handler requires Packet context")
         const Packet& pkt = *pkt_for_ctx;
         auto run = [&]() { return (*f)(pkt); };
         return with_retries(*this, dest, item_for_ctx, pkt_for_ctx, env_for_ctx, called_from_queue, run);

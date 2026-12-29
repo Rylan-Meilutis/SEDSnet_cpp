@@ -1,6 +1,7 @@
 // Port of src/router/receipts.rs: proxy edge receipts, reliable return
 // routes and local reliable admission.
 #include <algorithm>
+#include "platform.hpp"
 #include <cstring>
 
 #include "router.hpp"
@@ -65,7 +66,7 @@ Result<void> Router::queue_duplicate_proxy_edge_receipt(const RouterRxItem& item
         auto st = state.lock();
         if (eligible(st.get()) != std::optional<bool>(true)) return Ok();
         auto owner = st->end_to_end_reliable_tx.find(packet_id);
-        if (owner == st->end_to_end_reliable_tx.end()) std::abort();  // expect("eligible owner")
+        if (owner == st->end_to_end_reliable_tx.end()) SEDSNET_PANIC("eligible owner");  // expect("eligible owner")
         const RouterItem& retained = owner->second->data;
         uint32_t retained_address;
         if (const Packet* packet = retained.as_packet()) {

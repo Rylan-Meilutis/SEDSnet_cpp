@@ -18,7 +18,8 @@ namespace sedsnet::payload_codec {
 /// `Ledger`.
 class Ledger {
 public:
-    /// Upstream `size_of::<Peer>()` (56 on 64-bit, 48 on 32-bit targets).
+    /// Upstream `size_of::<Peer>()`: 56 on aarch64-apple-darwin, 48 on
+    /// thumbv7em-none-eabihf and arm-linux-androideabi (measured with rustc 1.99.1 on upstream 6b8f12a).
     static constexpr size_t PEER_BYTES = sizeof(void*) == 8 ? 56 : 48;
 
     struct Peer {

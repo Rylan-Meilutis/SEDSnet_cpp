@@ -1,5 +1,6 @@
 // Port of src/router/config.rs.
 #include <cstdlib>
+#include "platform.hpp"
 
 #include "router.hpp"
 
@@ -21,7 +22,7 @@ RouterE2eEncryptionMode RouterConfig::default_e2e_encryption_mode() { return Rou
 RouterConfig RouterConfig::make(std::vector<EndpointHandler> handlers) {
     for (const EndpointHandler& handler : handlers) {
         // assert!: "reserved internal endpoint handlers must not be user-registered"
-        if (endpoint_is_router_internal(handler.endpoint)) std::abort();
+        if (endpoint_is_router_internal(handler.endpoint)) SEDSNET_PANIC("reserved internal endpoint handlers must not be user-registered");
     }
     RouterConfig cfg;
     cfg.role = routing_config::RoutingRole::Router;

@@ -1,5 +1,6 @@
 // Port of src/router/bound_control.rs.
 #include "router.hpp"
+#include "platform.hpp"
 
 #include <bit>
 #include <charconv>
@@ -217,7 +218,7 @@ Result<void> Router::commit_bound_control_receipt(RouterSideId side, DataType ty
         return TelemetryError::Io("network control receipt owner changed");
     }
     auto it = state->reliable_rx.find(reliable_key(side, ty));
-    if (it == state->reliable_rx.end()) std::abort();  // expect("checked row")
+    if (it == state->reliable_rx.end()) SEDSNET_PANIC("checked row");  // expect("checked row")
     ReliableRxState& row = it->second;
     if (row.control_mode != ControlRxMode::BoundReceipt) {
         // Only this unACKed network-control buffering retires at this

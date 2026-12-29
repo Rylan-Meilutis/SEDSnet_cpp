@@ -1,5 +1,6 @@
 // Port of src/config/registry.rs: hosted (std) schema registry storage.
 #include "config/registry.hpp"
+#include "platform.hpp"
 
 #if SEDSNET_FEATURE_STD
 
@@ -79,7 +80,7 @@ Registry Registry::make() {
     Registry reg;
     auto ep = [&](DataEndpoint id, std::string_view name) {
         auto r = reg.register_endpoint_definition(EndpointDefinition{id, name, "", false});
-        if (r.is_err()) std::abort();  // "built-in endpoint"
+        if (r.is_err()) SEDSNET_PANIC("built-in endpoint");  // "built-in endpoint"
     };
     ep(DataEndpoint::TELEMETRY_ERROR, "SEDSNET_ERROR");
     ep(DataEndpoint::TIME_SYNC, "SEDSNET_TIME_SYNC");
@@ -89,7 +90,7 @@ Registry Registry::make() {
                   ReliableMode reliable, uint8_t priority) {
         auto r = reg.register_type_definition(
             DataTypeDefinition{id, name, "", element, eps, reliable, priority, E2eEncryptionPolicy::PreferOff});
-        if (r.is_err()) std::abort();  // "built-in type"
+        if (r.is_err()) SEDSNET_PANIC("built-in type");  // "built-in type"
     };
     using MDT = MessageDataType;
     using RM = ReliableMode;

@@ -22,7 +22,13 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
 else()
   set(_SEDSNET_TOP_LEVEL OFF)
 endif()
-option(SEDSNET_ENABLE_TESTS "Build SEDSnet C++ tests" ${_SEDSNET_TOP_LEVEL})
+set(_SEDSNET_TESTS_DEFAULT ${_SEDSNET_TOP_LEVEL})
+if(CMAKE_CROSSCOMPILING)
+  # Cross builds (for example cmake/arm-none-eabi-cortex-m4f.cmake) build the
+  # library only: the test programs need a host to run on.
+  set(_SEDSNET_TESTS_DEFAULT OFF)
+endif()
+option(SEDSNET_ENABLE_TESTS "Build SEDSnet C++ tests" ${_SEDSNET_TESTS_DEFAULT})
 
 # ------------------------------------------------------------------
 # Options shared with the upstream CMakeLists.txt
@@ -55,8 +61,8 @@ option(SEDSNET_FAIR_ADMISSION "Reclaim competing bulk traffic on embedded memory
 option(SEDSNET_COMPACT_PACKET_STORE "Enable private compactable packet arena" OFF)
 option(SEDSNET_COMPACT_PACKET_COMPRESSION "Enable indexed Zstd arena buffers" OFF)
 option(SEDSNET_PATH_ESTIMATION "Embedded opt-in: measured path estimation (implied by host builds)" OFF)
-option(SEDSNET_ZSTD_LEAN "Accepted for upstream compatibility (no effect: the port links the system zstd)" OFF)
-option(SEDSNET_ZSTD_LTO "Accepted for upstream compatibility" OFF)
+option(SEDSNET_ZSTD_LEAN "Opt-in: omit zstd long-distance matching and target-block-size code SEDSnet never uses (frames unchanged)" OFF)
+option(SEDSNET_ZSTD_LTO "Opt-in (embedded GCC): build zstd as fat LTO objects for an -flto firmware link" OFF)
 option(SEDSNET_EMBEDDED_BUILD_STD "Accepted for upstream compatibility" OFF)
 
 if(NOT SEDSNET_EMBEDDED_BUILD)
@@ -67,6 +73,28 @@ if(NOT SEDSNET_EMBEDDED_BUILD)
     set(SEDSNET_EMBEDDED_BUILD ON CACHE BOOL "Build sedsnet for embedded" FORCE)
   endif()
 endif()
+
+# Upstream's `cfg(all(not(feature = "std"), target_os = "none"))` build: an
+# embedded build for a bare-metal target (CMAKE_SYSTEM_NAME Generic, as
+# bare-metal toolchain files set it).
+set(_SEDSNET_BARE_METAL OFF)
+if(SEDSNET_EMBEDDED_BUILD AND CMAKE_SYSTEM_NAME STREQUAL "Generic")
+  set(_SEDSNET_BARE_METAL ON)
+endif()
+# Position-independent code only where a shared object may link the library:
+# on bare metal it costs GOT loads in every function (several percent of
+# flash) and buys nothing, as upstream's thumbv7em staticlib is not PIC.
+set(_SEDSNET_PIC ON)
+if(CMAKE_SYSTEM_NAME STREQUAL "Generic")
+  set(_SEDSNET_PIC OFF)
+endif()
+# Upstream's bare-metal build routes every allocation through the
+# application's telemetryMalloc / telemetryFree (src/embedded_alloc.rs). The
+# C++ equivalent replaces the global operator new / delete, which applies to
+# the whole program the library is linked into, not only to SEDSnet.
+option(SEDSNET_EMBEDDED_ALLOCATOR
+  "Replace global operator new/delete with telemetryMalloc/telemetryFree (process-wide; default ON for bare-metal embedded builds)"
+  ${_SEDSNET_BARE_METAL})
 
 if(SEDSNET_MAX_QUEUE_BUDGET STREQUAL "" AND NOT SEDSNET_MAX_QUEUE_SIZE STREQUAL "")
   set(SEDSNET_MAX_QUEUE_BUDGET "${SEDSNET_MAX_QUEUE_SIZE}")
@@ -132,13 +160,19 @@ endif()
 if(SEDSNET_PATH_ESTIMATION)
   _sedsnet_feature(PATH_ESTIMATION)
 endif()
+if(SEDSNET_ZSTD_LEAN)
+  _sedsnet_feature(ZSTD_LEAN)
+endif()
+if(SEDSNET_EMBEDDED_ALLOCATOR)
+  list(APPEND _SEDSNET_FEATURES "SEDSNET_EMBEDDED_ALLOCATOR=1")
+endif()
 list(REMOVE_DUPLICATES _SEDSNET_FEATURES)
 
 # ------------------------------------------------------------------
 # Library
 # ------------------------------------------------------------------
-# zstd: upstream bundles zstd 1.5.7 (zstd-sys) into its static library, so the
-# port builds the vendored copy into libsedsnet.a the same way. A system zstd
+# zstd: upstream builds zstd (zstd-sys, zstd 1.5.x-1.6.0) into its static
+# library, so the port builds the vendored 1.5.7 into libsedsnet.a the same way. A system zstd
 # can be used instead with SEDSNET_SYSTEM_ZSTD=ON.
 option(SEDSNET_SYSTEM_ZSTD "Link a system zstd instead of the vendored zstd 1.5.7" OFF)
 set(_SEDSNET_ZSTD_LINK "")
@@ -156,15 +190,60 @@ else()
     "${ZSTD_INCLUDE_DIR}/common/*.c"
     "${ZSTD_INCLUDE_DIR}/compress/*.c"
     "${ZSTD_INCLUDE_DIR}/decompress/*.c")
+  if(SEDSNET_ZSTD_LEAN)
+    # src/zstd_lean.c defines the entry points these two objects provide
+    # (upstream src/zstd_lean.rs), so they are left out of the library.
+    list(FILTER _SEDSNET_ZSTD_SOURCES EXCLUDE REGEX "/compress/(zstd_ldm|zstd_compress_superblock)\\.c$")
+    list(APPEND _SEDSNET_ZSTD_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/zstd_lean.c")
+  endif()
   add_library(sedsnet_zstd OBJECT ${_SEDSNET_ZSTD_SOURCES})
   target_include_directories(sedsnet_zstd PRIVATE "${ZSTD_INCLUDE_DIR}")
   # As zstd-sys builds it: no legacy formats and no multithreading.
   # The x86-64 decoder assembly only changes speed, never output, so it is off.
   target_compile_definitions(sedsnet_zstd PRIVATE
     ZSTD_LEGACY_SUPPORT=0 ZSTD_DISABLE_ASM=1)
-  set_target_properties(sedsnet_zstd PROPERTIES POSITION_INDEPENDENT_CODE ON C_VISIBILITY_PRESET hidden)
+  set_target_properties(sedsnet_zstd PROPERTIES POSITION_INDEPENDENT_CODE ${_SEDSNET_PIC} C_VISIBILITY_PRESET hidden)
   if(SEDSNET_FORCE_RELEASE AND NOT MSVC)
     target_compile_options(sedsnet_zstd PRIVATE -O2)
+  endif()
+  # Upstream's build.py `apply_embedded_cflags_defaults`: embedded cross
+  # builds compile zstd for size, with only the level-1 (`fast`) block
+  # compressor, the single-symbol/short decoder paths and a 1 KiB decoder
+  # literal buffer. Frames stay standard, but the decoder context (what
+  # seds_zstd_workspace_sizes reports) shrinks, so the port matches it.
+  # Opt out with SEDSNET_EMBEDDED_CFLAGS_AUTO=0 (cache or environment).
+  set(_seds_cflags_auto ON)
+  if(DEFINED SEDSNET_EMBEDDED_CFLAGS_AUTO)
+    set(_seds_cflags_auto_val "${SEDSNET_EMBEDDED_CFLAGS_AUTO}")
+  elseif(DEFINED ENV{SEDSNET_EMBEDDED_CFLAGS_AUTO})
+    set(_seds_cflags_auto_val "$ENV{SEDSNET_EMBEDDED_CFLAGS_AUTO}")
+  else()
+    set(_seds_cflags_auto_val "1")
+  endif()
+  if(_seds_cflags_auto_val MATCHES "^(0|false|False)$")
+    set(_seds_cflags_auto OFF)
+  endif()
+  if(SEDSNET_EMBEDDED_BUILD AND CMAKE_CROSSCOMPILING AND _seds_cflags_auto AND NOT MSVC)
+    include(CheckCCompilerFlag)
+    check_c_compiler_flag(-Oz _SEDSNET_CC_HAS_OZ)
+    if(_SEDSNET_CC_HAS_OZ)
+      target_compile_options(sedsnet_zstd PRIVATE -Oz)
+    else()
+      target_compile_options(sedsnet_zstd PRIVATE -Os)
+    endif()
+    target_compile_options(sedsnet_zstd PRIVATE -ffunction-sections -fdata-sections
+      -fomit-frame-pointer -fno-unwind-tables -fno-asynchronous-unwind-tables)
+    target_compile_definitions(sedsnet_zstd PRIVATE
+      ZSTD_EXCLUDE_DFAST_BLOCK_COMPRESSOR ZSTD_EXCLUDE_GREEDY_BLOCK_COMPRESSOR
+      ZSTD_EXCLUDE_LAZY_BLOCK_COMPRESSOR ZSTD_EXCLUDE_LAZY2_BLOCK_COMPRESSOR
+      ZSTD_EXCLUDE_BTLAZY2_BLOCK_COMPRESSOR ZSTD_EXCLUDE_BTOPT_BLOCK_COMPRESSOR
+      ZSTD_EXCLUDE_BTULTRA_BLOCK_COMPRESSOR
+      HUF_FORCE_DECOMPRESS_X1=1 ZSTD_FORCE_DECOMPRESS_SEQUENCES_SHORT=1
+      ZSTD_DECODER_INTERNAL_BUFFER=1024 ZSTD_NO_INLINE=1 ZSTD_STRIP_ERROR_STRINGS=1
+      DYNAMIC_BMI2=0)
+    if(SEDSNET_ZSTD_LTO)
+      target_compile_options(sedsnet_zstd PRIVATE -flto -ffat-lto-objects)
+    endif()
   endif()
   set(_SEDSNET_ZSTD_OBJECTS "$<TARGET_OBJECTS:sedsnet_zstd>")
 endif()
@@ -180,12 +259,67 @@ if(_SEDSNET_ZSTD_LINK)
 endif()
 target_compile_definitions(sedsnet PRIVATE ${_SEDSNET_FEATURES}
   SEDSNET_UPSTREAM_VERSION_STR="${SEDSNET_UPSTREAM_VERSION}")
-set_target_properties(sedsnet PROPERTIES LINKER_LANGUAGE CXX POSITION_INDEPENDENT_CODE ON)
+set_target_properties(sedsnet PROPERTIES LINKER_LANGUAGE CXX POSITION_INDEPENDENT_CODE ${_SEDSNET_PIC})
 if(NOT MSVC)
   target_compile_options(sedsnet PRIVATE -Wall -Wextra -Wno-unused-parameter)
+  if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    # GCC notes ABI changes from before GCC 7.1 on ARM; nothing here mixes those.
+    target_compile_options(sedsnet PRIVATE -Wno-psabi)
+  endif()
 endif()
 if(SEDSNET_FORCE_RELEASE AND NOT MSVC)
   target_compile_options(sedsnet PRIVATE -O2)
+endif()
+# Embedded cross builds are built for size, as upstream's release-embedded
+# profile is (opt-level "z"), whatever flags the firmware's toolchain file
+# sets: -Os (after the configuration flags, so it wins) unless this is a
+# Debug build without SEDSNET_FORCE_RELEASE, one section per function and
+# object for --gc-sections, and no exceptions, RTTI, unwind tables or
+# thread-safe static guards (library code never needs them).
+if(SEDSNET_EMBEDDED_BUILD AND CMAKE_CROSSCOMPILING AND NOT MSVC)
+  target_compile_options(sedsnet PRIVATE
+    -ffunction-sections -fdata-sections
+    $<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions -fno-rtti -fno-threadsafe-statics>
+    -fno-asynchronous-unwind-tables -fno-unwind-tables)
+  if(SEDSNET_FORCE_RELEASE OR NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
+    target_compile_options(sedsnet PRIVATE -Os)
+  endif()
+endif()
+
+# Whole-library link-time optimisation for bare-metal GCC builds, the
+# counterpart of upstream's release-embedded `lto = "fat"`: the sources are
+# compiled to GCC IR, then a post-build step runs LTO over the whole archive
+# as one relocatable link (`-r -flinker-output=nolto-rel`) and replaces the
+# archive's members with that single machine-code object. The firmware link
+# needs no -flto and no matching GCC, and --gc-sections still drops unused
+# functions (the object keeps one section per function). -fwhole-program
+# makes everything but the SEDSNET_EXPORT symbols (the C ABI and the global
+# operator new/delete) local, so single-use helpers inline and the rest can
+# be dropped, as in a Rust staticlib.
+set(_SEDSNET_LTO_DEFAULT OFF)
+if(_SEDSNET_BARE_METAL AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
+  set(_SEDSNET_LTO_DEFAULT ON)
+endif()
+option(SEDSNET_EMBEDDED_LTO
+  "Bare-metal GCC: prelink the library with whole-archive LTO into one object (smaller flash)"
+  ${_SEDSNET_LTO_DEFAULT})
+if(SEDSNET_EMBEDDED_LTO)
+  if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    message(FATAL_ERROR "SEDSNET_EMBEDDED_LTO needs GCC (relocatable LTO link)")
+  endif()
+  target_compile_options(sedsnet PRIVATE -flto)
+  separate_arguments(_seds_lto_flags NATIVE_COMMAND "${CMAKE_CXX_FLAGS}")
+  set(_seds_lto_obj "${CMAKE_CURRENT_BINARY_DIR}/sedsnet_lto.o")
+  add_custom_command(TARGET sedsnet POST_BUILD
+    COMMAND "${CMAKE_CXX_COMPILER}" ${_seds_lto_flags} -Os -flto -flto-partition=one -fwhole-program
+      -ffunction-sections -fdata-sections -fno-exceptions -fno-rtti -nostdlib
+      -r -flinker-output=nolto-rel
+      -Wl,--whole-archive "$<TARGET_FILE:sedsnet>" -Wl,--no-whole-archive
+      -o "${_seds_lto_obj}"
+    COMMAND "${CMAKE_COMMAND}" -E rm -f "$<TARGET_FILE:sedsnet>"
+    COMMAND "${CMAKE_AR}" rcs "$<TARGET_FILE:sedsnet>" "${_seds_lto_obj}"
+    COMMENT "Prelinking libsedsnet with whole-archive LTO"
+    VERBATIM COMMAND_EXPAND_LISTS)
 endif()
 # Upstream's static library carries its own runtime, so C-only consumers (for
 # example a project(... C) that links sedsnet) link it with the C linker. Name
@@ -197,7 +331,9 @@ if(NOT MSVC)
     target_link_libraries(sedsnet INTERFACE "$<$<LINK_LANGUAGE:C>:stdc++>" m)
   endif()
 endif()
-find_package(Threads)
+if(NOT SEDSNET_EMBEDDED_BUILD)
+  find_package(Threads)
+endif()
 if(Threads_FOUND AND NOT SEDSNET_EMBEDDED_BUILD)
   target_link_libraries(sedsnet PUBLIC Threads::Threads)
 endif()
@@ -382,3 +518,5 @@ if(SEDSNET_ENABLE_RUST_INTEROP)
   enable_testing()
   add_subdirectory(tests/interop)
 endif()
+
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbeddedSchema.cmake")

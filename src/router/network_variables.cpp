@@ -1,5 +1,6 @@
 // Port of src/router/network_variables.rs: the network (managed) variable API.
 #include "router.hpp"
+#include "platform.hpp"
 
 namespace sedsnet::router {
 
@@ -7,7 +8,7 @@ namespace {
 
 /// `st.local_services.as_mut().expect("local services enabled")`.
 LocalServicesState& local_services_expect(RouterInner& st) {
-    if (!st.local_services) std::abort();  // expect("local services enabled")
+    if (!st.local_services) SEDSNET_PANIC("local services enabled");  // expect("local services enabled")
     return *st.local_services;
 }
 

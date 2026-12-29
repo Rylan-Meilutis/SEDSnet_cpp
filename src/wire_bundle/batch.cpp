@@ -30,7 +30,9 @@ constexpr uint8_t P_SAME = 0x10;
 constexpr uint8_t P_XOR = 0x20;
 
 /// Upstream `size_of::<Group>()` (five `Vec`s, two `usize`, a `u64`, a `u32`
-/// and a `bool`): 152 bytes on 64-bit targets, 88 on 32-bit ones. Used for
+/// and a `bool`): 152 bytes on aarch64-apple-darwin, 88 on
+/// thumbv7em-none-eabihf and arm-linux-androideabi with `batch-delta`
+/// (measured with rustc 1.99.1 on upstream 6b8f12a). Used for
 /// `heap_bytes`, so memory budgets match a Rust node.
 constexpr size_t RUST_GROUP_BYTES = sizeof(void*) == 8 ? 152 : 88;
 

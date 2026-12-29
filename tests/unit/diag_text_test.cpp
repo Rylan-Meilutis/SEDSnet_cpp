@@ -31,8 +31,10 @@ TEST(DiagText, ErrorDebugText) {
     };
     const Case cases[] = {
         {TelemetryError::GenericError(), "GenericError(None)"},
+#if SEDSNET_FEATURE_STD
         {TelemetryError::GenericError(SharedStr(std::string_view("quote \" back \\ tab\t nl\n cr\r nul\0 esc\x1b del\x7f \xc3\xa9", 45))),
          "GenericError(Some(\"quote \\\" back \\\\ tab\\t nl\\n cr\\r nul\\0 esc\\u{1b} del\\u{7f} \xc3\xa9\"))"},
+#endif
         {TelemetryError::InvalidType(), "InvalidType"},
         {TelemetryError::SizeMismatch(0, SIZE_MAX),
          sizeof(size_t) == 8 ? "SizeMismatch { expected: 0, got: 18446744073709551615 }"

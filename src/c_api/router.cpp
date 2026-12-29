@@ -1,5 +1,6 @@
 // Port of src/c_api/router.rs: router lifecycle, identity and addressing.
 #include "c_api/router.hpp"
+#include "platform.hpp"
 
 #include <cstdint>
 #include <memory>
@@ -127,7 +128,7 @@ SedsRouter* seds_router_new_impl(SedsRouterNewOptions opts) {
 }  // namespace
 
 /// Router constructor (no TX callback; sides are added separately).
-extern "C" SedsRouter* seds_router_new(SedsNowMsFn now_ms_cb, void* user, const SedsLocalEndpointDesc* handlers,
+extern "C" SEDSNET_EXPORT SedsRouter* seds_router_new(SedsNowMsFn now_ms_cb, void* user, const SedsLocalEndpointDesc* handlers,
                                        size_t n_handlers) {
     return seds_router_new_impl(SedsRouterNewOptions{
         now_ms_cb,
@@ -140,7 +141,7 @@ extern "C" SedsRouter* seds_router_new(SedsNowMsFn now_ms_cb, void* user, const 
     });
 }
 
-extern "C" SedsRouter* seds_router_new_ex(SedsNowMsFn now_ms_cb, void* user, const SedsLocalEndpointDesc* handlers,
+extern "C" SEDSNET_EXPORT SedsRouter* seds_router_new_ex(SedsNowMsFn now_ms_cb, void* user, const SedsLocalEndpointDesc* handlers,
                                           size_t n_handlers, uint8_t e2e_mode, uint32_t e2e_key_id) {
     auto mode = router_e2e_mode_from_code(e2e_mode);
     if (!mode) {
@@ -157,7 +158,7 @@ extern "C" SedsRouter* seds_router_new_ex(SedsNowMsFn now_ms_cb, void* user, con
     });
 }
 
-extern "C" SedsRouter* seds_router_new_with_memory(SedsNowMsFn now_ms_cb, void* user,
+extern "C" SEDSNET_EXPORT SedsRouter* seds_router_new_with_memory(SedsNowMsFn now_ms_cb, void* user,
                                                    const SedsLocalEndpointDesc* handlers, size_t n_handlers,
                                                    uint8_t e2e_mode, uint32_t e2e_key_id,
                                                    const SedsRuntimeMemoryConfig* memory) {
@@ -180,7 +181,7 @@ extern "C" SedsRouter* seds_router_new_with_memory(SedsNowMsFn now_ms_cb, void* 
     });
 }
 
-extern "C" void seds_router_free(SedsRouter* r) {
+extern "C" SEDSNET_EXPORT void seds_router_free(SedsRouter* r) {
     if (r == nullptr) {
         return;
     }
@@ -192,7 +193,7 @@ extern "C" void seds_router_free(SedsRouter* r) {
     delete r;
 }
 
-extern "C" SedsResult seds_router_set_sender_id(SedsRouter* r, const char* sender, size_t sender_len) {
+extern "C" SEDSNET_EXPORT SedsResult seds_router_set_sender_id(SedsRouter* r, const char* sender, size_t sender_len) {
     if (r == nullptr || (sender_len > 0 && sender == nullptr)) {
         return as_result(status_from_err(TelemetryError::BadArg()));
     }
@@ -206,7 +207,7 @@ extern "C" SedsResult seds_router_set_sender_id(SedsRouter* r, const char* sende
 
 /// Prefer a named discovery master, independently of time-sync leadership.
 /// Passing a zero-length hostname restores topology-based election.
-extern "C" SedsResult seds_router_set_preferred_discovery_master(SedsRouter* r, const char* hostname,
+extern "C" SEDSNET_EXPORT SedsResult seds_router_set_preferred_discovery_master(SedsRouter* r, const char* hostname,
                                                                 size_t hostname_len) {
     if (r == nullptr || (hostname_len > 0 && hostname == nullptr)) {
         return as_result(status_from_err(TelemetryError::BadArg()));
@@ -222,7 +223,7 @@ extern "C" SedsResult seds_router_set_preferred_discovery_master(SedsRouter* r, 
     return as_result(SEDS_OK_CODE);
 }
 
-extern "C" SedsResult seds_router_current_address(SedsRouter* r, uint32_t* out_address) {
+extern "C" SEDSNET_EXPORT SedsResult seds_router_current_address(SedsRouter* r, uint32_t* out_address) {
     if (r == nullptr || out_address == nullptr) {
         return as_result(status_from_err(TelemetryError::BadArg()));
     }
@@ -230,7 +231,7 @@ extern "C" SedsResult seds_router_current_address(SedsRouter* r, uint32_t* out_a
     return as_result(SEDS_OK_CODE);
 }
 
-extern "C" SedsResult seds_router_configure_address(SedsRouter* r, uint8_t address_mode, uint32_t requested_address) {
+extern "C" SEDSNET_EXPORT SedsResult seds_router_configure_address(SedsRouter* r, uint8_t address_mode, uint32_t requested_address) {
     using sedsnet::router::AddressAssignmentMode;
     if (r == nullptr) {
         return as_result(status_from_err(TelemetryError::BadArg()));
@@ -260,7 +261,7 @@ extern "C" SedsResult seds_router_configure_address(SedsRouter* r, uint8_t addre
 /// Match a counted UTF-8 sender identity to a fixed station name (see
 /// `Router::sender_matches_station`). Returns false for null/empty/invalid
 /// inputs and compact collisions. Does not allocate.
-extern "C" bool seds_router_sender_matches_station(const SedsRouter* r, const char* sender, size_t sender_len,
+extern "C" SEDSNET_EXPORT bool seds_router_sender_matches_station(const SedsRouter* r, const char* sender, size_t sender_len,
                                                    const char* station, size_t station_len) {
     constexpr size_t ISIZE_MAX = static_cast<size_t>(PTRDIFF_MAX);
     if (r == nullptr || sender == nullptr || station == nullptr || sender_len == 0 || station_len == 0 ||
@@ -277,7 +278,7 @@ extern "C" bool seds_router_sender_matches_station(const SedsRouter* r, const ch
 
 /// Match a counted UTF-8 sender identity to a literal expected hostname.
 /// Returns false for null/empty/invalid inputs or unknown/ambiguous aliases.
-extern "C" bool seds_router_sender_matches_hostname(const SedsRouter* r, const char* sender, size_t sender_len,
+extern "C" SEDSNET_EXPORT bool seds_router_sender_matches_hostname(const SedsRouter* r, const char* sender, size_t sender_len,
                                                     const char* expected_hostname, size_t hostname_len) {
     constexpr size_t ISIZE_MAX = static_cast<size_t>(PTRDIFF_MAX);
     if (r == nullptr || sender == nullptr || expected_hostname == nullptr || sender_len == 0 || hostname_len == 0 ||
@@ -292,7 +293,7 @@ extern "C" bool seds_router_sender_matches_hostname(const SedsRouter* r, const c
     return r->inner->sender_matches_hostname(*s, *h);
 }
 
-extern "C" SedsResult seds_router_resolve_hostname_address(SedsRouter* r, const char* hostname, size_t hostname_len,
+extern "C" SEDSNET_EXPORT SedsResult seds_router_resolve_hostname_address(SedsRouter* r, const char* hostname, size_t hostname_len,
                                                            uint32_t* out_address) {
     if (r == nullptr || out_address == nullptr || (hostname_len > 0 && hostname == nullptr)) {
         return as_result(status_from_err(TelemetryError::BadArg()));

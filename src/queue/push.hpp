@@ -101,7 +101,7 @@ template <class T>
 template <class F>
 void BoundedDeque<T>::push_prepared_batch_item(T value, size_t cost, uint8_t priority, F priority_of) {
     const size_t one[1] = {cost};
-    if (!fits_prepared_batch(one)) std::abort();
+    if (!fits_prepared_batch(one)) SEDSNET_PANIC("invariant violated in push.hpp");
     insert_prioritized_prepared(std::move(value), cost, priority, priority_of);
 }
 #endif
@@ -130,11 +130,11 @@ bool BoundedDeque<T>::fits_replacement_group(size_t index, std::span<const size_
 template <class T>
 void BoundedDeque<T>::replace_prepared_item(size_t index, T item, size_t cost) {
     const T* current = q_.get(index);
-    if (current == nullptr) std::abort();  // "checked retained owner"
+    if (current == nullptr) SEDSNET_PANIC("checked retained owner");  // "checked retained owner"
     const size_t old = byte_cost(*current);
-    if (old > cur_bytes_) std::abort();
+    if (old > cur_bytes_) SEDSNET_PANIC("invariant violated in push.hpp");
     const size_t used = cur_bytes_ - old;
-    if (cost > SIZE_MAX - used) std::abort();
+    if (cost > SIZE_MAX - used) SEDSNET_PANIC("invariant violated in push.hpp");
     cur_bytes_ = used + cost;
     q_[index] = std::move(item);
     lane_changed(index);
@@ -145,7 +145,7 @@ template <class T>
 template <class F>
 void BoundedDeque<T>::replace_prepared_group(size_t index, std::vector<std::pair<T, size_t>> values, F priority_of) {
     // Costs and values were checked as one transaction by the caller.
-    if (values.empty()) std::abort();
+    if (values.empty()) SEDSNET_PANIC("invariant violated in push.hpp");
     auto it = values.begin();
     replace_prepared_item(index, std::move(it->first), it->second);
     for (++it; it != values.end(); ++it) {
@@ -266,4 +266,5 @@ Result<void> BoundedDeque<T>::push_back_prioritized_select(T v, F priority_of, V
     return Ok();
 }
 
-}  // namespace sedsnet::queue
+}  // namespace sedsnet::queue#include "platform.hpp"
+
