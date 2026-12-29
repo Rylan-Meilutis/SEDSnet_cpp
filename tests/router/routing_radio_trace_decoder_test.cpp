@@ -5,8 +5,11 @@
 // Upstream builds serde_json rows and decodes capture files named by a JSON
 // manifest. This port keeps the decoder (UART candidate scan, relay envelope,
 // side codec, packet rows) with plain structs and decodes the self-contained
-// fixture in memory; decoding external capture manifests
-// (SEDSNET_RADIO_TRACE_MANIFEST / _OUTPUT) is not ported.
+// fixture in memory. Not ported: the external-capture branch of
+// decode_capture (SEDSNET_RADIO_TRACE_MANIFEST / _OUTPUT set), an offline
+// diagnostic that decodes capture files named by a run-time manifest and
+// writes JSON rows; its assertions check that manifest's contents, not
+// library behaviour, and no capture ships with upstream.
 #include "routing_support.hpp"
 
 #include "crc32.hpp"

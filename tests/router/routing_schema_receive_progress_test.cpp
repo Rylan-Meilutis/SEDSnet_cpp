@@ -200,7 +200,9 @@ TEST(RoutingSchemaReceiveProgress, RestartWithoutFirstChunkAndCorruptFragmentKee
 // Offline peer-identity audit (`#[ignore]` upstream). Without capture
 // arguments it validates the bundled actual-codec peer fixture.
 // Not ported: the external-capture branch (SEDS_SCHEMA_PEER_AUDIT_INPUT /
-// _OUTPUT, a JSON diagnostic writer).
+// _OUTPUT set): an offline diagnostic that decodes a capture file supplied
+// at run time and writes a JSON report about it; it checks the capture's
+// contents, not library behaviour, and no capture ships with upstream.
 TEST(RoutingSchemaReceiveProgress, DISABLED_AuditCapturedCanSchemaPeers) {
     if (std::getenv("SEDS_SCHEMA_PEER_AUDIT_INPUT") == nullptr && std::getenv("SEDS_SCHEMA_PEER_AUDIT_OUTPUT") == nullptr) {
         captured_same_peer_progress_body();
