@@ -94,8 +94,7 @@ public:
     static TelemetryError InvalidType() { return TelemetryError(Kind::InvalidType); }
     static TelemetryError SizeMismatch(size_t expected, size_t got) {
         TelemetryError e(Kind::SizeMismatch);
-        e.expected_ = expected;
-        e.got_ = got;
+        e.sizes_ = Sizes{expected, got};
         return e;
     }
     static TelemetryError SizeMismatchError() { return TelemetryError(Kind::SizeMismatchError); }
@@ -111,8 +110,7 @@ public:
     static TelemetryError InvalidUtf8() { return TelemetryError(Kind::InvalidUtf8); }
     static TelemetryError TypeMismatch(size_t expected, size_t got) {
         TelemetryError e(Kind::TypeMismatch);
-        e.expected_ = expected;
-        e.got_ = got;
+        e.sizes_ = Sizes{expected, got};
         return e;
     }
     static TelemetryError InvalidLinkId(const char* msg) { return with_static(Kind::InvalidLinkId, msg); }
@@ -122,7 +120,9 @@ public:
     Kind kind() const { return kind_; }
     /// The `&'static str` of HandlerError/Pack/Unpack/Io/InvalidLinkId/PacketTooLarge
     /// (empty for other variants).
-    std::string_view message() const { return msg_ ? std::string_view(msg_) : std::string_view(); }
+    std::string_view message() const {
+        return (!is_mismatch() && msg_ != nullptr) ? std::string_view(msg_) : std::string_view();
+    }
     /// The `Option<Arc<str>>` of GenericError.
 #if SEDSNET_FEATURE_STD
     const std::optional<SharedStr>& generic_text() const { return generic_; }
@@ -130,9 +130,11 @@ public:
     std::optional<SharedStr> generic_text() const { return std::nullopt; }
 #endif
     /// `expected` of SizeMismatch / TypeMismatch.
-    size_t expected() const { return expected_; }
+    size_t expected() const { return is_mismatch() ? sizes_.expected : 0; }
     /// `got` of SizeMismatch / TypeMismatch.
-    size_t got() const { return got_; }
+    size_t got() const { return is_mismatch() ? sizes_.got : 0; }
+    /// SizeMismatch / TypeMismatch (the variants that carry `expected`).
+    bool is_mismatch() const { return kind_ == Kind::SizeMismatch || kind_ == Kind::TypeMismatch; }
 
     /// `TelemetryError::to_error_code`.
     TelemetryErrorCode to_error_code() const;
@@ -156,12 +158,20 @@ private:
     }
 
     Kind kind_;
-    const char* msg_ = nullptr;
+    // No variant carries both a message and sizes, so they share storage
+    // (12 bytes on 32-bit targets, like upstream's enum) and building a
+    // message or unit variant is two stores.
+    struct Sizes {
+        size_t expected;
+        size_t got;
+    };
+    union {
+        const char* msg_ = nullptr;
+        Sizes sizes_;
+    };
 #if SEDSNET_FEATURE_STD
     std::optional<SharedStr> generic_;
 #endif
-    size_t expected_ = 0;
-    size_t got_ = 0;
 };
 
 /// Marker returned by `Err(...)`: converts to any `Result<T>`.
