@@ -1,6 +1,6 @@
-// Port of the JSON schema integration tests: tests/schema_reliability.rs,
-// the runtime half of tests/schema_macro_identity.rs and the runtime-parser
-// half of tests/embedded_schema_identity.rs.
+// Port of the JSON schema integration tests: tests/schema_reliability.rs
+// and the runtime half of tests/schema_macro_identity.rs
+// (tests/embedded_schema_identity.rs is in tests/integration).
 #include <gtest/gtest.h>
 
 #include <string>
@@ -91,47 +91,6 @@ TEST(SchemaMacroIdentity, RuntimeSnapshotAndGenericHashes) {
                                runtime->endpoints.begin(), runtime->endpoints.end()));
         EXPECT_EQ(DataType::identity(runtime->name), ty);
     }
-}
-
-// ---- tests/embedded_schema_identity.rs ---------------------------------------
-// The compiled-catalog half (RADIO = 101 and GPS_DATA = 100 in flash) needs
-// the generated embedded catalog, which the C++ build does not have yet
-// (src/config/embedded_register.cpp). The runtime-parser half applies to
-// both builds.
-
-TEST(EmbeddedSchemaIdentity, RuntimeParserPreservesExplicitApplicationIds) {
-    auto arbitrary = schema_snapshot_from_json_str(
-        R"({"endpoints":[{"name":"ANY_DESTINATION","id":100}],"types":[{"name":"ANY_READING","id":101,"class":"Data","element":{"kind":"Dynamic","data_type":"Binary"},"endpoints":["ANY_DESTINATION"],"reliable":"Off"}]})");
-    ASSERT_TRUE(arbitrary.is_ok());
-    EXPECT_EQ(arbitrary.value().endpoints[0].id, DataEndpoint(100));
-    EXPECT_EQ(arbitrary.value().types[0].id, DataType(101));
-    EXPECT_EQ(arbitrary.value().types[0].endpoints, std::vector<DataEndpoint>{DataEndpoint(100)});
-    EXPECT_NE(DataEndpoint::identity("RADIO"), DataEndpoint(101));
-    EXPECT_NE(DataType::identity("GPS_DATA"), DataType(100));
-    auto test_schema = schema_snapshot_from_json_str(test::read_file(test::root_path("telemetry_config.test.json")));
-    ASSERT_TRUE(test_schema.is_ok());
-    EXPECT_FALSE(test_schema.value().endpoints.empty());
-}
-
-TEST(EmbeddedSchemaIdentity, RegistrationAndMergeRejectReservedIdsWithoutPartialMutation) {
-    (void)export_schema();  // hosted: an uninitialized registry reports 0 bytes
-    size_t before = schema_bytes_used();
-    EXPECT_TRUE(register_endpoint_id(DataEndpoint(200), "APP_DESTINATION", false).is_err());
-    EXPECT_TRUE(register_data_type_id(DataType(1), "APP_READING",
-                                      MessageElement::Dynamic(MessageDataType::Binary, MessageClass::Data), {},
-                                      ReliableMode::None, 0)
-                    .is_err());
-    OwnedRuntimeSchemaSnapshot snapshot;
-    snapshot.endpoints.push_back(OwnedEndpointDefinition{DataEndpoint(645321), "SHOULD_NOT_REGISTER", "", false});
-    OwnedDataTypeDefinition forged;
-    forged.id = DataType(1);
-    forged.name = "FORGED_PROTOCOL";
-    forged.element = MessageElement::Dynamic(MessageDataType::Binary, MessageClass::Data);
-    forged.reliable = ReliableMode::None;
-    snapshot.types.push_back(forged);
-    EXPECT_TRUE(merge_owned_schema_snapshot_with_budget(snapshot, SIZE_MAX).is_err());
-    EXPECT_FALSE(DataEndpoint::try_named("SHOULD_NOT_REGISTER").has_value());
-    EXPECT_EQ(before, schema_bytes_used());
 }
 
 }  // namespace

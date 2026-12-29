@@ -1,8 +1,9 @@
 // Port of the runtime schema integration tests that need only the schema
 // layer (plus packets): tests/runtime_schema_cohesion.rs,
-// tests/runtime_schema_process.rs, tests/embedded_dynamic_schema.rs,
+// tests/embedded_dynamic_schema.rs,
 // tests/embedded_lookup_cache.rs and tests/embedded_schema_memory.rs.
 // Router/Relay/discovery parts are left out (see each test).
+// tests/runtime_schema_process.rs is ported whole in tests/integration.
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -130,50 +131,6 @@ TEST(RuntimeSchemaCohesion, RuntimeDeclarationsAndComplementaryCatalogsFormOneRo
     ASSERT_TRUE(again.is_ok());
     EXPECT_FALSE(again.value().changed());
     EXPECT_EQ(schema_bytes_used(), retained);
-}
-
-// ---- tests/runtime_schema_process.rs -----------------------------------------
-// Upstream runs three processes that exchange discovery schema packets and
-// ends with Router delivery. The discovery/Router layers are out of scope
-// here; this keeps the receive role's schema assertions, merging the two
-// senders' declarations directly.
-
-TEST(RuntimeSchemaProcess, ReceiverMergesComplementarySenderSchemas) {
-    DataEndpoint a = DataEndpoint::identity("PROCESS_SCHEMA_A");
-    DataEndpoint b = DataEndpoint::identity("PROCESS_SCHEMA_B");
-    DataType ty = DataType::identity("PROCESS_SCHEMA_FLOW");
-    MessageElement element = MessageElement::Static(1, MessageDataType::Float32, MessageClass::Data);
-    EXPECT_FALSE(data_type_exists(ty));
-    auto node = [&](const char* name, DataEndpoint ep, uint8_t priority) {
-        OwnedRuntimeSchemaSnapshot s;
-        s.endpoints.push_back(OwnedEndpointDefinition{ep, name, "", false});
-        s.types.push_back(owned_type(ty, "PROCESS_SCHEMA_FLOW", element, {ep}, ReliableMode::None, priority));
-        return s;
-    };
-    // Node a knows the type (its own declaration) and addresses b, which it
-    // has never heard of.
-    ASSERT_TRUE(merge_owned_schema_snapshot_with_budget(node("PROCESS_SCHEMA_A", a, 10), 65536).is_ok());
-    EXPECT_FALSE(endpoint_exists(b));
-    DataEndpoint b_eps[] = {b};
-    const float v[] = {7.5f};
-    auto packet = Packet::from_f32_slice(ty, v, b_eps, 123);
-    ASSERT_TRUE(packet.is_ok());
-    auto bytes = wire_format::pack_packet(packet.value());
-    uint64_t expected = packet.value().packet_id();
-    auto before = wire_format::unpack_packet(bytes.span());
-    ASSERT_TRUE(before.is_ok());
-    ASSERT_EQ(before.value().endpoints().size(), 1u);
-    EXPECT_EQ(before.value().endpoints()[0], b);
-    EXPECT_EQ(before.value().packet_id(), expected);
-    ASSERT_TRUE(merge_owned_schema_snapshot_with_budget(node("PROCESS_SCHEMA_B", b, 20), 65536).is_ok());
-    auto definition = data_type_definition(ty);
-    ASSERT_TRUE(definition.has_value());
-    EXPECT_EQ(definition->priority, 20);
-    EXPECT_TRUE(contains(definition->endpoints, a) && contains(definition->endpoints, b));
-    EXPECT_EQ(definition->endpoints.size(), 2u);
-    auto after = wire_format::unpack_packet(bytes.span());
-    ASSERT_TRUE(after.is_ok());
-    EXPECT_EQ(after.value().packet_id(), expected);
 }
 
 #if !SEDSNET_FEATURE_STD

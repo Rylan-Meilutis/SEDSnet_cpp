@@ -98,8 +98,9 @@ TEST(RelayWireCompatibility, LegacyCanonicalFramesKeepBytesAndIdentity) {
 // --- tests/wire_overhead_report.rs (canonical frames) ---------------------
 //
 // `canonical_rows()`, with the exact frames upstream 11.0.0 produces (from
-// a scratch run of the same construction). The templated-link, discovery
-// and compact-bundle rows need the Router / wire_bundle and are not ported.
+// a scratch run of the same construction). The whole upstream test,
+// including its templated-link, discovery and bundle rows, is ported in
+// tests/integration/wire_overhead_report_test.cpp.
 constexpr uint64_t NOW_MS = 1'795'000'000'000ull;
 
 struct OverheadSchema {
