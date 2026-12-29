@@ -1253,6 +1253,22 @@ public:
 
 };
 
+#if SEDSNET_TEST_HOOKS && SEDSNET_FEATURE_STD
+/// `#[cfg(all(test, feature = "std"))] plain_transit_test_switch`: sends
+/// plain transit down the general receive path, for differential tests of
+/// `Router::try_plain_transit`. Per thread, like upstream's thread-locals.
+namespace plain_transit_test_switch {
+inline thread_local bool DISABLED = false;
+inline thread_local std::array<size_t, 2> TAKEN{0, 0};
+inline bool disabled() { return DISABLED; }
+/// Count a frame that took a plain transit path (0: receive, 1: send).
+inline void note_taken(size_t path) { TAKEN[path] += 1; }
+/// Frames that took the plain receive and send paths on this thread.
+inline std::array<size_t, 2> taken() { return TAKEN; }
+inline void set_disabled(bool disabled) { DISABLED = disabled; }
+}  // namespace plain_transit_test_switch
+#endif
+
 }  // namespace sedsnet::router
 
 // Member-template bodies of the receive path (see each header).
