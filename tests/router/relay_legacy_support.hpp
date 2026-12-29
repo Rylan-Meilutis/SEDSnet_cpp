@@ -10,7 +10,10 @@
 #include <cstdint>
 #include <cstdlib>
 #include <optional>
+#include <utility>
+#include <vector>
 
+#include "discovery.hpp"
 #include "relay.hpp"
 #include "router.hpp"
 #include "reliable_support.hpp"
@@ -100,6 +103,44 @@ inline bool test_hop_history_retired(const Router& router, size_t side, DataType
     auto it = st->reliable_tx.find(Router::reliable_key(side, ty));
     return it != st->reliable_tx.end() && it->second.next_seq != 0 && it->second.sent.empty() &&
            it->second.sent_order.is_empty();
+}
+
+/// `#[cfg(test)] Router::test_hold_schema_owner` (reliable_tx.rs): send a
+/// real schema packet reliably on `side` and return the retained (seq,
+/// bytes) of its original.
+inline Result<std::pair<uint32_t, router::SharedBytes>> test_hold_schema_owner(const Router& router, size_t side,
+                                                                                uint64_t at) {
+    SEDS_TRY_ASSIGN(Packet packet, discovery::build_discovery_schema(router.sender_arc().view(), at));
+    SEDS_TRY(test::reliable::send_reliable_to_side(router, side, RouterItem::from_packet(std::move(packet)), false));
+    std::pair<uint32_t, router::SharedBytes> retained;
+    {
+        auto state = router.state.lock();
+        auto stream = state->reliable_tx.find(std::make_pair(side, DataType::DISCOVERY_SCHEMA.as_u32()));
+        if (stream == state->reliable_tx.end()) return Err(TelemetryError::HandlerError("fixture schema stream absent"));
+        if (stream->second.sent_order.empty()) return Err(TelemetryError::HandlerError("fixture schema owner absent"));
+        const uint32_t seq = *stream->second.sent_order.back();
+        auto sent = stream->second.sent.find(seq);
+        if (sent == stream->second.sent.end()) return Err(TelemetryError::HandlerError("fixture schema history absent"));
+        retained = std::make_pair(seq, sent->second.bytes);
+    }
+    SEDS_TRY_ASSIGN(const wire_format::TelemetryFrameInfo frame,
+                    wire_format::peek_frame_info_unchecked(std::span<const uint8_t>(retained.second)));
+    if (frame.envelope.ty != DataType::DISCOVERY_SCHEMA || frame.envelope.timestamp_ms != at ||
+        !(frame.reliable && frame.reliable->seq == retained.first && frame.reliable->seq > 0 &&
+          frame.reliable->flags == 0)) {
+        return Err(TelemetryError::HandlerError("fixture schema is not sequenced original"));
+    }
+    return retained;
+}
+
+/// `frames.collect::<Vec<_>>()` of a `SideTransportFrames` iterator.
+inline std::vector<std::vector<uint8_t>> collect_frames(side_transport::SideTransportFrames frames) {
+    std::vector<std::vector<uint8_t>> out;
+    while (auto frame = frames.next()) {
+        const std::span<const uint8_t> bytes(*frame);
+        out.emplace_back(bytes.begin(), bytes.end());
+    }
+    return out;
 }
 
 /// `queued_data`: the original publication of a queued item (panics on a
