@@ -1,5 +1,6 @@
 // Port of src/c_api/p2p.rs: P2P service ports, messages and streams.
 #include <cstdint>
+#include "platform.hpp"
 #include <span>
 #include <string_view>
 
@@ -29,7 +30,7 @@ std::span<const uint8_t> payload_span(const uint8_t* payload, size_t payload_len
 
 }  // namespace
 
-extern "C" SedsResult seds_router_bind_p2p_port(SedsRouter* r, uint16_t port, SedsP2pHandlerFn cb, void* user) {
+extern "C" SEDSNET_EXPORT SedsResult seds_router_bind_p2p_port(SedsRouter* r, uint16_t port, SedsP2pHandlerFn cb, void* user) {
     if (r == nullptr || cb == nullptr) {
         return bad_arg();
     }
@@ -51,7 +52,7 @@ extern "C" SedsResult seds_router_bind_p2p_port(SedsRouter* r, uint16_t port, Se
     })));
 }
 
-extern "C" SedsResult seds_router_clear_p2p_port(SedsRouter* r, uint16_t port) {
+extern "C" SEDSNET_EXPORT SedsResult seds_router_clear_p2p_port(SedsRouter* r, uint16_t port) {
     if (r == nullptr) {
         return bad_arg();
     }
@@ -59,7 +60,7 @@ extern "C" SedsResult seds_router_clear_p2p_port(SedsRouter* r, uint16_t port) {
     return as_result(SEDS_OK_CODE);
 }
 
-extern "C" SedsResult seds_router_send_p2p_to_hostname(SedsRouter* r, const char* hostname, size_t hostname_len,
+extern "C" SEDSNET_EXPORT SedsResult seds_router_send_p2p_to_hostname(SedsRouter* r, const char* hostname, size_t hostname_len,
                                                        uint16_t dst_port, uint16_t src_port, const uint8_t* payload,
                                                        size_t payload_len) {
     if (r == nullptr || (hostname_len > 0 && hostname == nullptr) || (payload_len > 0 && payload == nullptr)) {
@@ -73,7 +74,7 @@ extern "C" SedsResult seds_router_send_p2p_to_hostname(SedsRouter* r, const char
         ok_or_status(r->inner->send_p2p_to_hostname(*name, dst_port, src_port, payload_span(payload, payload_len))));
 }
 
-extern "C" SedsResult seds_router_send_p2p_to_address(SedsRouter* r, uint32_t address, uint16_t dst_port,
+extern "C" SEDSNET_EXPORT SedsResult seds_router_send_p2p_to_address(SedsRouter* r, uint32_t address, uint16_t dst_port,
                                                       uint16_t src_port, const uint8_t* payload, size_t payload_len) {
     if (r == nullptr || (payload_len > 0 && payload == nullptr)) {
         return bad_arg();
@@ -82,7 +83,7 @@ extern "C" SedsResult seds_router_send_p2p_to_address(SedsRouter* r, uint32_t ad
         ok_or_status(r->inner->send_p2p_to_address(address, dst_port, src_port, payload_span(payload, payload_len))));
 }
 
-extern "C" SedsResult seds_router_bind_p2p_stream_port(SedsRouter* r, uint16_t port, SedsP2pStreamHandlerFn cb,
+extern "C" SEDSNET_EXPORT SedsResult seds_router_bind_p2p_stream_port(SedsRouter* r, uint16_t port, SedsP2pStreamHandlerFn cb,
                                                        void* user) {
     if (r == nullptr || cb == nullptr) {
         return bad_arg();
@@ -128,7 +129,7 @@ extern "C" SedsResult seds_router_bind_p2p_stream_port(SedsRouter* r, uint16_t p
         })));
 }
 
-extern "C" SedsResult seds_router_clear_p2p_stream_port(SedsRouter* r, uint16_t port) {
+extern "C" SEDSNET_EXPORT SedsResult seds_router_clear_p2p_stream_port(SedsRouter* r, uint16_t port) {
     if (r == nullptr) {
         return bad_arg();
     }
@@ -136,7 +137,7 @@ extern "C" SedsResult seds_router_clear_p2p_stream_port(SedsRouter* r, uint16_t 
     return as_result(SEDS_OK_CODE);
 }
 
-extern "C" SedsResult seds_router_open_p2p_stream_to_hostname(SedsRouter* r, const char* hostname,
+extern "C" SEDSNET_EXPORT SedsResult seds_router_open_p2p_stream_to_hostname(SedsRouter* r, const char* hostname,
                                                               size_t hostname_len, uint16_t dst_port,
                                                               uint16_t src_port, uint32_t* out_stream_id) {
     if (r == nullptr || out_stream_id == nullptr || (hostname_len > 0 && hostname == nullptr)) {
@@ -154,7 +155,7 @@ extern "C" SedsResult seds_router_open_p2p_stream_to_hostname(SedsRouter* r, con
     return as_result(SEDS_OK_CODE);
 }
 
-extern "C" SedsResult seds_router_open_p2p_stream_to_address(SedsRouter* r, uint32_t address, uint16_t dst_port,
+extern "C" SEDSNET_EXPORT SedsResult seds_router_open_p2p_stream_to_address(SedsRouter* r, uint32_t address, uint16_t dst_port,
                                                              uint16_t src_port, uint32_t* out_stream_id) {
     if (r == nullptr || out_stream_id == nullptr) {
         return bad_arg();
@@ -167,7 +168,7 @@ extern "C" SedsResult seds_router_open_p2p_stream_to_address(SedsRouter* r, uint
     return as_result(SEDS_OK_CODE);
 }
 
-extern "C" SedsResult seds_router_send_p2p_stream(SedsRouter* r, uint32_t stream_id, const uint8_t* payload,
+extern "C" SEDSNET_EXPORT SedsResult seds_router_send_p2p_stream(SedsRouter* r, uint32_t stream_id, const uint8_t* payload,
                                                   size_t payload_len) {
     if (r == nullptr || (payload_len > 0 && payload == nullptr)) {
         return bad_arg();
@@ -175,14 +176,14 @@ extern "C" SedsResult seds_router_send_p2p_stream(SedsRouter* r, uint32_t stream
     return as_result(ok_or_status(r->inner->send_p2p_stream(stream_id, payload_span(payload, payload_len))));
 }
 
-extern "C" SedsResult seds_router_close_p2p_stream(SedsRouter* r, uint32_t stream_id) {
+extern "C" SEDSNET_EXPORT SedsResult seds_router_close_p2p_stream(SedsRouter* r, uint32_t stream_id) {
     if (r == nullptr) {
         return bad_arg();
     }
     return as_result(ok_or_status(r->inner->close_p2p_stream(stream_id)));
 }
 
-extern "C" SedsResult seds_router_reset_p2p_stream(SedsRouter* r, uint32_t stream_id) {
+extern "C" SEDSNET_EXPORT SedsResult seds_router_reset_p2p_stream(SedsRouter* r, uint32_t stream_id) {
     if (r == nullptr) {
         return bad_arg();
     }

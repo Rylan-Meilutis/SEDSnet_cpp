@@ -1,6 +1,7 @@
 // Port of src/router/reliable_state.rs: end-to-end record allocation and the
 // reliable local-admission lease.
 #include <new>
+#include "platform.hpp"
 
 #include "router.hpp"
 #include "router/test_hooks.hpp"
@@ -34,7 +35,7 @@ Result<void> ReliableLocalAdmissionGuard::begin_commit(bool local_accepted) cons
     auto state = router->state.lock();
     SEDS_TRY(check_locked(state.get()));
     auto it = state->reliable_return_routes.find(packet_id);
-    if (it == state->reliable_return_routes.end()) std::abort();  // expect("checked lease")
+    if (it == state->reliable_return_routes.end()) SEDSNET_PANIC("checked lease");  // expect("checked lease")
     it->second.admission_committing = true;
     it->second.local_admission_completed |= local_accepted;
     return Ok();

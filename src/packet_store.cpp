@@ -1,5 +1,6 @@
 // Port of src/packet_store.rs.
 #include "packet_store.hpp"
+#include "platform.hpp"
 
 #if SEDSNET_FEATURE_COMPACT_PACKET_STORE
 
@@ -25,7 +26,7 @@ namespace {
 TelemetryError pressure() { return TelemetryError::Io("memory pressure"); }
 
 size_t checked_inc(size_t v) {
-    if (v == SIZE_MAX) std::abort();  // "packet handle overflow" / "packet pin overflow"
+    if (v == SIZE_MAX) SEDSNET_PANIC("packet handle overflow");  // "packet handle overflow" / "packet pin overflow"
     return v + 1;
 }
 
@@ -364,7 +365,7 @@ std::shared_ptr<PacketStore> default_store() { return *default_store_cell().lock
 // ---------------------------------------------------------------------------
 
 ParkedPayload::ParkedPayload(StoredBytes handle) : handle_(std::move(handle)) {
-    if (handle_.is_compressed()) std::abort();  // assert!(!handle.is_compressed())
+    if (handle_.is_compressed()) SEDSNET_PANIC("assertion failed: assert!(!handle.is_compressed())");  // assert!(!handle.is_compressed())
 }
 
 ParkedPayload& ParkedPayload::operator=(const ParkedPayload& other) {
@@ -399,7 +400,7 @@ std::span<const uint8_t> ParkedPayload::as_slice() const {
     auto view = view_.lock();
     if (!view->has_value()) {
         auto pinned = handle_.pin();
-        if (pinned.is_err()) std::abort();  // "plain parked payload"
+        if (pinned.is_err()) SEDSNET_PANIC("plain parked payload");  // "plain parked payload"
         view->emplace(std::move(pinned).value());
     }
     // The pin remains in self until an exclusive park releases it or self is
@@ -631,7 +632,7 @@ static_assert(sizeof(SedsPacketStoreStats) == sizeof(sedsnet::packet_store::Stor
 /// Configure the default arena before worker startup. A zero capacity disables
 /// parking for new items; existing handles retain their old arena safely.
 /// Status matches SEDS_OK (0) / SEDS_IO (-14).
-extern "C" int32_t seds_packet_store_configure(size_t capacity, size_t handles, size_t movable_limit) {
+extern "C" SEDSNET_EXPORT int32_t seds_packet_store_configure(size_t capacity, size_t handles, size_t movable_limit) {
     using namespace sedsnet;
     if (capacity == 0) {
         packet_store::set_default_store(nullptr);
@@ -643,12 +644,12 @@ extern "C" int32_t seds_packet_store_configure(size_t capacity, size_t handles, 
     return 0;
 }
 
-extern "C" void seds_packet_store_compact(void) {
+extern "C" SEDSNET_EXPORT void seds_packet_store_compact(void) {
     if (auto store = sedsnet::packet_store::default_store()) store->compact();
 }
 
 /// Copy statistics for the current default arena. No allocation.
-extern "C" int32_t seds_packet_store_stats(SedsPacketStoreStats* out) {
+extern "C" SEDSNET_EXPORT int32_t seds_packet_store_stats(SedsPacketStoreStats* out) {
     using namespace sedsnet;
     if (out == nullptr) return static_cast<int32_t>(TelemetryErrorCode::BadArg);
     auto store = packet_store::default_store();

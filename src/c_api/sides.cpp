@@ -1,6 +1,7 @@
 // Port of src/c_api/sides.rs: router side registration, side flags and route
 // policy, plus the relay's latest-value egress setter.
 #include <cstdint>
+#include "platform.hpp"
 #include <optional>
 #include <span>
 #include <string>
@@ -109,12 +110,12 @@ int32_t seds_router_add_side_packed_impl(SedsRouter* r, const char* name, size_t
 
 }  // namespace
 
-extern "C" int32_t seds_router_add_side_packed(SedsRouter* r, const char* name, size_t name_len, SedsTransmitFn tx,
+extern "C" SEDSNET_EXPORT int32_t seds_router_add_side_packed(SedsRouter* r, const char* name, size_t name_len, SedsTransmitFn tx,
                                                void* tx_user, bool reliable_enabled) {
     return seds_router_add_side_packed_impl(r, name, name_len, tx, tx_user, reliable_enabled, PackedSideMode{});
 }
 
-extern "C" int32_t seds_router_add_side_packed_small_packets(SedsRouter* r, const char* name, size_t name_len,
+extern "C" SEDSNET_EXPORT int32_t seds_router_add_side_packed_small_packets(SedsRouter* r, const char* name, size_t name_len,
                                                              SedsTransmitFn tx, void* tx_user, bool reliable_enabled,
                                                              size_t max_frame_bytes) {
     PackedSideMode mode;
@@ -123,7 +124,7 @@ extern "C" int32_t seds_router_add_side_packed_small_packets(SedsRouter* r, cons
     return seds_router_add_side_packed_impl(r, name, name_len, tx, tx_user, reliable_enabled, mode);
 }
 
-extern "C" int32_t seds_router_add_side_packed_profile(SedsRouter* r, const char* name, size_t name_len,
+extern "C" SEDSNET_EXPORT int32_t seds_router_add_side_packed_profile(SedsRouter* r, const char* name, size_t name_len,
                                                        SedsTransmitFn tx, void* tx_user, bool reliable_enabled,
                                                        SedsSideTransportProfile profile, size_t max_frame_bytes,
                                                        size_t compact_header_target_bytes,
@@ -141,7 +142,7 @@ extern "C" int32_t seds_router_add_side_packed_profile(SedsRouter* r, const char
     return seds_router_add_side_packed_impl(r, name, name_len, tx, tx_user, reliable_enabled, mode);
 }
 
-extern "C" int32_t seds_router_add_side_packed_profile_with_priority(
+extern "C" SEDSNET_EXPORT int32_t seds_router_add_side_packed_profile_with_priority(
     SedsRouter* r, const char* name, size_t name_len, SedsTransmitPriorityFn tx, void* tx_user, bool reliable_enabled,
     SedsSideTransportProfile profile, size_t max_frame_bytes, size_t compact_header_target_bytes,
     size_t max_side_transport_templates) {
@@ -168,7 +169,7 @@ extern "C" int32_t seds_router_add_side_packed_profile_with_priority(
         r->inner->add_side_packed_with_priority_and_options(side_name, std::move(tx_fn), opts));
 }
 
-extern "C" int32_t seds_router_add_side_packet(SedsRouter* r, const char* name, size_t name_len,
+extern "C" SEDSNET_EXPORT int32_t seds_router_add_side_packet(SedsRouter* r, const char* name, size_t name_len,
                                                SedsEndpointHandlerFn tx, void* tx_user, bool reliable_enabled) {
     if (r == nullptr) {
         return bad_arg();
@@ -196,28 +197,28 @@ extern "C" int32_t seds_router_add_side_packet(SedsRouter* r, const char* name, 
     return static_cast<int32_t>(router.add_side_packet_with_options(side_name, std::move(tx_closure), opts));
 }
 
-extern "C" SedsResult seds_router_remove_side(SedsRouter* r, int32_t side_id) {
+extern "C" SEDSNET_EXPORT SedsResult seds_router_remove_side(SedsRouter* r, int32_t side_id) {
     if (r == nullptr || side_id < 0) {
         return as_result(bad_arg());
     }
     return as_result(ok_or_status(r->inner->remove_side(static_cast<RouterSideId>(side_id))));
 }
 
-extern "C" SedsResult seds_router_set_side_ingress_enabled(SedsRouter* r, int32_t side_id, bool enabled) {
+extern "C" SEDSNET_EXPORT SedsResult seds_router_set_side_ingress_enabled(SedsRouter* r, int32_t side_id, bool enabled) {
     if (r == nullptr || side_id < 0) {
         return as_result(bad_arg());
     }
     return as_result(ok_or_status(r->inner->set_side_ingress_enabled(static_cast<RouterSideId>(side_id), enabled)));
 }
 
-extern "C" SedsResult seds_router_set_side_egress_enabled(SedsRouter* r, int32_t side_id, bool enabled) {
+extern "C" SEDSNET_EXPORT SedsResult seds_router_set_side_egress_enabled(SedsRouter* r, int32_t side_id, bool enabled) {
     if (r == nullptr || side_id < 0) {
         return as_result(bad_arg());
     }
     return as_result(ok_or_status(r->inner->set_side_egress_enabled(static_cast<RouterSideId>(side_id), enabled)));
 }
 
-extern "C" SedsResult seds_router_note_side_link_probe_sample(SedsRouter* r, int32_t side_id, size_t bytes,
+extern "C" SEDSNET_EXPORT SedsResult seds_router_note_side_link_probe_sample(SedsRouter* r, int32_t side_id, size_t bytes,
                                                               uint64_t duration_ms) {
     if (r == nullptr || side_id < 0) {
         return as_result(bad_arg());
@@ -226,7 +227,7 @@ extern "C" SedsResult seds_router_note_side_link_probe_sample(SedsRouter* r, int
         r->inner->note_side_link_probe_sample(static_cast<RouterSideId>(side_id), bytes, duration_ms)));
 }
 
-extern "C" SedsResult seds_router_set_side_link_estimate(SedsRouter* r, int32_t side_id, uint64_t rate_bps,
+extern "C" SEDSNET_EXPORT SedsResult seds_router_set_side_link_estimate(SedsRouter* r, int32_t side_id, uint64_t rate_bps,
                                                          uint32_t latency_us) {
     if (r == nullptr || side_id < 0) {
         return as_result(bad_arg());
@@ -235,7 +236,7 @@ extern "C" SedsResult seds_router_set_side_link_estimate(SedsRouter* r, int32_t 
         ok_or_status(r->inner->set_side_link_estimate(static_cast<RouterSideId>(side_id), rate_bps, latency_us)));
 }
 
-extern "C" SedsResult seds_router_set_route(SedsRouter* r, int32_t src_side_id, int32_t dst_side_id, bool enabled) {
+extern "C" SEDSNET_EXPORT SedsResult seds_router_set_route(SedsRouter* r, int32_t src_side_id, int32_t dst_side_id, bool enabled) {
     if (r == nullptr || dst_side_id < 0 || src_side_id < -1) {
         return as_result(bad_arg());
     }
@@ -243,14 +244,14 @@ extern "C" SedsResult seds_router_set_route(SedsRouter* r, int32_t src_side_id, 
         ok_or_status(r->inner->set_route(src_side(src_side_id), static_cast<RouterSideId>(dst_side_id), enabled)));
 }
 
-extern "C" SedsResult seds_router_clear_route(SedsRouter* r, int32_t src_side_id, int32_t dst_side_id) {
+extern "C" SEDSNET_EXPORT SedsResult seds_router_clear_route(SedsRouter* r, int32_t src_side_id, int32_t dst_side_id) {
     if (r == nullptr || dst_side_id < 0 || src_side_id < -1) {
         return as_result(bad_arg());
     }
     return as_result(ok_or_status(r->inner->clear_route(src_side(src_side_id), static_cast<RouterSideId>(dst_side_id))));
 }
 
-extern "C" SedsResult seds_router_set_typed_route(SedsRouter* r, int32_t src_side_id, uint32_t ty, int32_t dst_side_id,
+extern "C" SEDSNET_EXPORT SedsResult seds_router_set_typed_route(SedsRouter* r, int32_t src_side_id, uint32_t ty, int32_t dst_side_id,
                                                   bool enabled) {
     if (r == nullptr || dst_side_id < 0 || src_side_id < -1) {
         return as_result(bad_arg());
@@ -263,7 +264,7 @@ extern "C" SedsResult seds_router_set_typed_route(SedsRouter* r, int32_t src_sid
         r->inner->set_typed_route(src_side(src_side_id), *dt, static_cast<RouterSideId>(dst_side_id), enabled)));
 }
 
-extern "C" SedsResult seds_router_clear_typed_route(SedsRouter* r, int32_t src_side_id, uint32_t ty,
+extern "C" SEDSNET_EXPORT SedsResult seds_router_clear_typed_route(SedsRouter* r, int32_t src_side_id, uint32_t ty,
                                                     int32_t dst_side_id) {
     if (r == nullptr || dst_side_id < 0 || src_side_id < -1) {
         return as_result(bad_arg());
@@ -276,7 +277,7 @@ extern "C" SedsResult seds_router_clear_typed_route(SedsRouter* r, int32_t src_s
         ok_or_status(r->inner->clear_typed_route(src_side(src_side_id), *dt, static_cast<RouterSideId>(dst_side_id))));
 }
 
-extern "C" SedsResult seds_router_set_source_route_mode(SedsRouter* r, int32_t src_side_id,
+extern "C" SEDSNET_EXPORT SedsResult seds_router_set_source_route_mode(SedsRouter* r, int32_t src_side_id,
                                                         SedsRouteSelectionMode mode) {
     if (r == nullptr || src_side_id < -1) {
         return as_result(bad_arg());
@@ -288,14 +289,14 @@ extern "C" SedsResult seds_router_set_source_route_mode(SedsRouter* r, int32_t s
     return as_result(ok_or_status(r->inner->set_source_route_mode(src_side(src_side_id), *m)));
 }
 
-extern "C" SedsResult seds_router_clear_source_route_mode(SedsRouter* r, int32_t src_side_id) {
+extern "C" SEDSNET_EXPORT SedsResult seds_router_clear_source_route_mode(SedsRouter* r, int32_t src_side_id) {
     if (r == nullptr || src_side_id < -1) {
         return as_result(bad_arg());
     }
     return as_result(ok_or_status(r->inner->clear_source_route_mode(src_side(src_side_id))));
 }
 
-extern "C" SedsResult seds_router_set_route_weight(SedsRouter* r, int32_t src_side_id, int32_t dst_side_id,
+extern "C" SEDSNET_EXPORT SedsResult seds_router_set_route_weight(SedsRouter* r, int32_t src_side_id, int32_t dst_side_id,
                                                    uint32_t weight) {
     if (r == nullptr || dst_side_id < 0 || src_side_id < -1) {
         return as_result(bad_arg());
@@ -304,7 +305,7 @@ extern "C" SedsResult seds_router_set_route_weight(SedsRouter* r, int32_t src_si
         r->inner->set_route_weight(src_side(src_side_id), static_cast<RouterSideId>(dst_side_id), weight)));
 }
 
-extern "C" SedsResult seds_router_clear_route_weight(SedsRouter* r, int32_t src_side_id, int32_t dst_side_id) {
+extern "C" SEDSNET_EXPORT SedsResult seds_router_clear_route_weight(SedsRouter* r, int32_t src_side_id, int32_t dst_side_id) {
     if (r == nullptr || dst_side_id < 0 || src_side_id < -1) {
         return as_result(bad_arg());
     }
@@ -312,7 +313,7 @@ extern "C" SedsResult seds_router_clear_route_weight(SedsRouter* r, int32_t src_
         ok_or_status(r->inner->clear_route_weight(src_side(src_side_id), static_cast<RouterSideId>(dst_side_id))));
 }
 
-extern "C" SedsResult seds_router_set_route_priority(SedsRouter* r, int32_t src_side_id, int32_t dst_side_id,
+extern "C" SEDSNET_EXPORT SedsResult seds_router_set_route_priority(SedsRouter* r, int32_t src_side_id, int32_t dst_side_id,
                                                      uint32_t priority) {
     if (r == nullptr || dst_side_id < 0 || src_side_id < -1) {
         return as_result(bad_arg());
@@ -321,7 +322,7 @@ extern "C" SedsResult seds_router_set_route_priority(SedsRouter* r, int32_t src_
         r->inner->set_route_priority(src_side(src_side_id), static_cast<RouterSideId>(dst_side_id), priority)));
 }
 
-extern "C" SedsResult seds_router_clear_route_priority(SedsRouter* r, int32_t src_side_id, int32_t dst_side_id) {
+extern "C" SEDSNET_EXPORT SedsResult seds_router_clear_route_priority(SedsRouter* r, int32_t src_side_id, int32_t dst_side_id) {
     if (r == nullptr || dst_side_id < 0 || src_side_id < -1) {
         return as_result(bad_arg());
     }
@@ -336,7 +337,7 @@ extern "C" SedsResult seds_router_clear_route_priority(SedsRouter* r, int32_t sr
 extern "C" int32_t seds_router_set_latest_value_side(SedsRouter* r, int32_t side);
 
 /// Opt one packed egress into latest pending reports. -1 disables; IDs 0..126.
-extern "C" int32_t seds_router_set_latest_value_side(SedsRouter* r, int32_t side) {
+extern "C" SEDSNET_EXPORT int32_t seds_router_set_latest_value_side(SedsRouter* r, int32_t side) {
     if (r == nullptr || !(side >= -1 && side < 127)) {
         return bad_arg();
     }
@@ -350,7 +351,7 @@ extern "C" int32_t seds_router_set_latest_value_side(SedsRouter* r, int32_t side
 extern "C" int32_t seds_relay_set_latest_value_side(SedsRelay* r, int32_t side);
 
 /// Opt one relay packed egress into latest pending reports. -1 disables; IDs 0..126.
-extern "C" int32_t seds_relay_set_latest_value_side(SedsRelay* r, int32_t side) {
+extern "C" SEDSNET_EXPORT int32_t seds_relay_set_latest_value_side(SedsRelay* r, int32_t side) {
     if (r == nullptr || !(side >= -1 && side < 127)) {
         return bad_arg();
     }
@@ -364,7 +365,7 @@ extern "C" int32_t seds_relay_set_latest_value_side(SedsRelay* r, int32_t side) 
 
 /// Declare a side point to point (one peer): header templates are used
 /// before discovery has heard that peer.
-extern "C" int32_t seds_router_set_side_point_to_point(SedsRouter* r, uint32_t side_id, bool enabled) {
+extern "C" SEDSNET_EXPORT int32_t seds_router_set_side_point_to_point(SedsRouter* r, uint32_t side_id, bool enabled) {
     if (r == nullptr) {
         return bad_arg();
     }

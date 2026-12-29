@@ -13,11 +13,14 @@
 #include "discovery.hpp"
 #include "peer_record.hpp"
 #include "router/common.hpp"
+#include "router/rust_sizes.hpp"
 
 namespace sedsnet::router {
 
 /// `DiscoverySenderState` (`#[derive(Clone, Default, PartialEq)]`).
 struct DiscoverySenderState {
+    /// Rust `size_of::<DiscoverySenderState>()`, charged by `peer_record`.
+    static constexpr size_t RUST_SIZE = rust_size::DISCOVERY_SENDER_STATE;
     /// Numeric identity advertised for this hostname. Compact frames may carry
     /// this address instead of the hostname, so routing must accept either.
     std::optional<uint32_t> advertised_address;

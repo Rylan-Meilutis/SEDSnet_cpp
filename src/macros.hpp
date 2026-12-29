@@ -11,6 +11,7 @@
 // `__int128`), so `sedsnet::u128` / `sedsnet::i128` carry the two halves.
 #pragma once
 
+#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -91,6 +92,27 @@ inline T read_le(const uint8_t* in) {
             v = static_cast<U>(v | in[i]);
         }
         return static_cast<T>(v);
+    }
+}
+
+/// `ptr::read_unaligned::<T>`: a value from the host's native memory
+/// representation (what a C caller's array holds). `u128` / `i128` are
+/// assembled from their native 128-bit layout: low half first on
+/// little-endian hosts, high half first on big-endian ones.
+template <class T, bool BigEndian = (std::endian::native == std::endian::big)>
+inline T read_native(const uint8_t* in) {
+    if constexpr (std::is_same_v<T, u128> || std::is_same_v<T, i128>) {
+        uint64_t first, second;
+        std::memcpy(&first, in, 8);
+        std::memcpy(&second, in + 8, 8);
+        const uint64_t lo = BigEndian ? second : first;
+        const uint64_t hi = BigEndian ? first : second;
+        if constexpr (std::is_same_v<T, u128>) return u128{lo, hi};
+        else return i128{lo, static_cast<int64_t>(hi)};
+    } else {
+        T value;
+        std::memcpy(&value, in, sizeof(T));
+        return value;
     }
 }
 

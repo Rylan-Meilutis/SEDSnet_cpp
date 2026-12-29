@@ -293,22 +293,30 @@ Test-only upstream files get no .cpp: `router/hop_timeout_causal_tests.rs`,
   types; peers observe those decisions (what is admitted or evicted). The
   router therefore uses `router::rust_size::*` (router/rust_sizes.hpp),
   measured with rustc on 64-bit (aarch64, std and embedded features) and
-  thumbv7em (embedded), with `compact-packet-store` and
-  `latest-value-egress` variants, never `sizeof` of the C++ type. Add a
-  constant there (measured, with both pointer widths) when your file needs
-  another size; private types not listed (`ManagedItem`,
-  `PreparedManagedBatch`, `PriorSessionLayout`, ...) must be measured by
-  whoever ports that file.
+  32-bit ARM (thumbv7em embedded, arm-linux-androideabi std), with
+  `compact-packet-store` and `latest-value-egress` variants, never `sizeof`
+  of the C++ type. `std` and embedded differ on some types even at the same
+  pointer width, and types embedding a `Packet` follow `MAX_STACK_PAYLOAD`
+  (`packet::PACKET_STRUCT_BYTES`, from the enum layout rules in
+  small_payload.hpp `rust_layout`). Add a constant there (measured, for
+  every pointer width and feature set that changes it) when your file
+  needs another size.
 - `queue::RustSizeOf` is specialized for `RouterRxItem` and `TxQueued`
-  (queue element caps). `peer_record::allocation_bytes<T>()` uses the C++
-  `sizeof`; router code uses `rust_size::allocation_bytes(rust_size)`.
+  (queue element caps). `peer_record::try_box` and `allocation_bytes<T>()`
+  charge `T::RUST_SIZE`, which every boxed record class declares
+  (`DiscoverySenderState`, `AddressBookEntry`, `RemoteTimeSyncSource`,
+  `TimeSyncSource`, `NetworkTimeSourceState`); a type without one fails to
+  compile. Router accounting code uses `rust_size::allocation_bytes(n)`.
 - `size_of` of primitives (`u64`, `u8`, `bool`) is the same in C++ and is
   written with `sizeof`.
 
 ### Other rules
 
-- Panics (`assert!`, `expect`, `unreachable!`) abort, with the upstream
-  message in a comment. `debug_assert!` is omitted.
+- Panics (`assert!`, `expect`, `unreachable!`) call `SEDSNET_PANIC("<upstream
+  message>")` (src/platform.hpp): on bare metal that reports through
+  `telemetry_panic_hook` and halts, as upstream's panic handler does; hosted
+  builds print the message and abort. Never call `std::abort()` directly.
+  `debug_assert!` is omitted.
 - Feature gates: `#[cfg(feature = "x-y")]` -> `#if SEDSNET_FEATURE_X_Y`;
   `cfg(sedsnet_fec_rx)` -> `SEDSNET_FEC_RX` and `cfg(sedsnet_fec_xor)` ->
   `SEDSNET_FEC_XOR` (both from fec.hpp). Module gates are in the table.

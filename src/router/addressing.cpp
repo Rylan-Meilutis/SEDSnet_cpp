@@ -1,6 +1,7 @@
 // Port of src/router/addressing.rs: hostname/address resolution, address
 // advertisements and E2E ACK sender encoding.
 #include "router.hpp"
+#include "platform.hpp"
 
 #include <charconv>
 
@@ -358,7 +359,7 @@ Result<bool> Router::ingest_prepared_address(discovery::AddressAdvertisement ad,
         std::unique_ptr<AddressBookEntry> record = std::move(fresh_peer);
         if (!record) {
             auto it = st->address_book.find(ad.hostname);
-            if (it == st->address_book.end()) std::abort();  // "known peer remains present"
+            if (it == st->address_book.end()) SEDSNET_PANIC("known peer remains present");  // "known peer remains present"
             record = std::move(it->second);
             st->address_book.erase(it);
         }

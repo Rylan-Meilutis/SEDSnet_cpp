@@ -2,6 +2,7 @@
 // network-time sources beyond the basic `seds_router_configure_timesync` /
 // local-time setters (feature `timesync`).
 #include <cstdint>
+#include "platform.hpp"
 #include <optional>
 
 #include "sedsnet.h"
@@ -21,7 +22,7 @@ using sedsnet::timesync::TimeSyncConfig;
 using sedsnet::timesync::TimeSyncRole;
 
 /// `seds_router_configure_timesync` with every `TimeSyncConfig` field.
-extern "C" SedsResult seds_router_configure_timesync_ex(SedsRouter* r, bool enabled, uint32_t role, uint64_t priority,
+extern "C" SEDSNET_EXPORT SedsResult seds_router_configure_timesync_ex(SedsRouter* r, bool enabled, uint32_t role, uint64_t priority,
                                                         uint64_t source_timeout_ms, uint64_t announce_interval_ms,
                                                         uint64_t request_interval_ms, bool consumer_promotion_enabled,
                                                         uint32_t max_slew_ppm, uint64_t step_threshold_ms,
@@ -65,7 +66,7 @@ extern "C" SedsResult seds_router_configure_timesync_ex(SedsRouter* r, bool enab
 /// Supply (or refresh) a named network-time source with its priority; fields
 /// with `has_* == false` are left to other sources. `has_ttl == false` keeps
 /// it until cleared with `seds_router_clear_network_time_source`.
-extern "C" SedsResult seds_router_update_network_time_source(
+extern "C" SEDSNET_EXPORT SedsResult seds_router_update_network_time_source(
     SedsRouter* r, const char* source, size_t source_len, uint64_t priority, bool has_year, int32_t year,
     bool has_month, uint8_t month, bool has_day, uint8_t day, bool has_hour, uint8_t hour, bool has_minute,
     uint8_t minute, bool has_second, uint8_t second, bool has_nanosecond, uint32_t nanosecond, bool has_ttl,
@@ -94,7 +95,7 @@ extern "C" SedsResult seds_router_update_network_time_source(
 }
 
 /// Remove every locally supplied network-time fragment.
-extern "C" SedsResult seds_router_clear_local_network_time(SedsRouter* r) {
+extern "C" SEDSNET_EXPORT SedsResult seds_router_clear_local_network_time(SedsRouter* r) {
     if (r == nullptr) {
         return as_result(status_from_err(TelemetryError::BadArg()));
     }
@@ -103,7 +104,7 @@ extern "C" SedsResult seds_router_clear_local_network_time(SedsRouter* r) {
 }
 
 /// Remove a named network-time source.
-extern "C" SedsResult seds_router_clear_network_time_source(SedsRouter* r, const char* source, size_t source_len) {
+extern "C" SEDSNET_EXPORT SedsResult seds_router_clear_network_time_source(SedsRouter* r, const char* source, size_t source_len) {
     if (r == nullptr) {
         return as_result(status_from_err(TelemetryError::BadArg()));
     }

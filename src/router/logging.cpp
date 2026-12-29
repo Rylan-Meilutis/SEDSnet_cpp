@@ -11,14 +11,7 @@
 #include "../config.hpp"
 #include "message_meta.hpp"
 
-#if !SEDSNET_FEATURE_STD && !defined(__unix__) && !defined(__APPLE__) && !defined(_WIN32)
-// `cfg(all(not(feature = "std"), target_os = "none"))`: bare-metal targets
-// define none of the hosted-OS macros.
-#define SEDSNET_TARGET_OS_NONE 1
-extern "C" void seds_error_msg(const uint8_t* msg, size_t len);
-#else
-#define SEDSNET_TARGET_OS_NONE 0
-#endif
+#include "platform.hpp"
 
 #if SEDSNET_TEST_HOOKS
 namespace sedsnet {

@@ -61,7 +61,8 @@ struct Slot {
     size_t source = 0;
 };
 /// `size_of::<Slot>()` upstream (five words, an `Option<usize>` and a bool):
-/// 64 bytes on 64-bit targets, 32 on 32-bit ones.
+/// 64 bytes on aarch64-apple-darwin, 32 on thumbv7em-none-eabihf (measured
+/// with rustc 1.99.1 on upstream 6b8f12a, `compact-packet-store`).
 inline constexpr size_t RUST_SLOT_BYTES = 8 * sizeof(size_t);
 
 /// The arena state (`State`, private upstream).
@@ -316,7 +317,9 @@ private:
 };
 
 /// `size_of::<BoundedPacketCodec>()` upstream (four `Vec`s and two `usize`:
-/// 14 words), counted in a bounded codec's budget.
+/// 14 words: 112 / 56 bytes measured on aarch64-apple-darwin /
+/// thumbv7em-none-eabihf with `compact-packet-compression`), counted in a
+/// bounded codec's budget.
 inline constexpr size_t RUST_BOUNDED_PACKET_CODEC_BYTES = 14 * sizeof(size_t);
 #endif  // SEDSNET_FEATURE_COMPACT_PACKET_COMPRESSION
 

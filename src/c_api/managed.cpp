@@ -1,6 +1,7 @@
 // Port of src/c_api/managed.rs: reliable completion, discovery,
 // managed/network variables and periodic service.
 #include <algorithm>
+#include "platform.hpp"
 #include <cstdint>
 #include <cstring>
 #include <optional>
@@ -75,7 +76,7 @@ SedsResult unpack_validate_then(const uint8_t* bytes, size_t len, F&& f) {
 /// Completes one pending end-to-end reliable send by packet id. SEDS_OK when
 /// it was pending and is now complete, a not-found status when nothing was
 /// pending, and a permission-denied status for urgent types.
-extern "C" SedsResult seds_router_complete_reliable(SedsRouter* r, uint64_t packet_id) {
+extern "C" SEDSNET_EXPORT SedsResult seds_router_complete_reliable(SedsRouter* r, uint64_t packet_id) {
     if (r == nullptr) {
         return bad_arg();
     }
@@ -91,7 +92,7 @@ extern "C" SedsResult seds_router_complete_reliable(SedsRouter* r, uint64_t pack
 
 /// True when `bytes` (a frame this router handed to `side_id`) is a relayed
 /// reliable copy every destination owner has already acknowledged.
-extern "C" bool seds_router_relayed_frame_satisfied(SedsRouter* r, uint32_t side_id, const uint8_t* bytes, size_t len) {
+extern "C" SEDSNET_EXPORT bool seds_router_relayed_frame_satisfied(SedsRouter* r, uint32_t side_id, const uint8_t* bytes, size_t len) {
     if (r == nullptr || bytes == nullptr || len == 0) {
         return false;
     }
@@ -101,7 +102,7 @@ extern "C" bool seds_router_relayed_frame_satisfied(SedsRouter* r, uint32_t side
 #if SEDSNET_FEATURE_TIMESYNC
 /// Decodes a 7-bit time sync error code to an upper bound in microseconds;
 /// UINT32_MAX for 127 (unknown).
-extern "C" uint32_t seds_timesync_error_code_us(uint8_t code) {
+extern "C" SEDSNET_EXPORT uint32_t seds_timesync_error_code_us(uint8_t code) {
     const uint64_t ns = sedsnet::timesync_discipline::decode_error_code(code);
     if (ns == UINT64_MAX) {
         return UINT32_MAX;
@@ -109,7 +110,7 @@ extern "C" uint32_t seds_timesync_error_code_us(uint8_t code) {
     return static_cast<uint32_t>(std::min<uint64_t>(ns / 1'000, static_cast<uint64_t>(UINT32_MAX - 1)));
 }
 
-extern "C" SedsResult seds_router_poll_timesync(SedsRouter* r, bool* out_did_queue) {
+extern "C" SEDSNET_EXPORT SedsResult seds_router_poll_timesync(SedsRouter* r, bool* out_did_queue) {
     if (r == nullptr) {
         return bad_arg();
     }
@@ -124,21 +125,21 @@ extern "C" SedsResult seds_router_poll_timesync(SedsRouter* r, bool* out_did_que
 }
 #endif
 
-extern "C" SedsResult seds_router_announce_discovery(SedsRouter* r) {
+extern "C" SEDSNET_EXPORT SedsResult seds_router_announce_discovery(SedsRouter* r) {
     if (r == nullptr) {
         return bad_arg();
     }
     return as_result(ok_or_status(r->inner->announce_discovery()));
 }
 
-extern "C" SedsResult seds_router_announce_leave(SedsRouter* r) {
+extern "C" SEDSNET_EXPORT SedsResult seds_router_announce_leave(SedsRouter* r) {
     if (r == nullptr) {
         return bad_arg();
     }
     return as_result(ok_or_status(r->inner->announce_leave()));
 }
 
-extern "C" SedsResult seds_router_poll_discovery(SedsRouter* r, bool* out_did_queue) {
+extern "C" SEDSNET_EXPORT SedsResult seds_router_poll_discovery(SedsRouter* r, bool* out_did_queue) {
     if (r == nullptr) {
         return bad_arg();
     }
@@ -154,14 +155,14 @@ extern "C" SedsResult seds_router_poll_discovery(SedsRouter* r, bool* out_did_qu
 
 // `ty: DataType` crosses the ABI as its raw `u32` (no registry check).
 
-extern "C" SedsResult seds_router_enable_managed_variable(SedsRouter* r, SedsDataType ty) {
+extern "C" SEDSNET_EXPORT SedsResult seds_router_enable_managed_variable(SedsRouter* r, SedsDataType ty) {
     if (r == nullptr) {
         return bad_arg();
     }
     return as_result(ok_or_status(r->inner->enable_managed_variable(DataType(ty))));
 }
 
-extern "C" SedsResult seds_router_enable_network_variable(SedsRouter* r, SedsDataType ty, bool can_read,
+extern "C" SEDSNET_EXPORT SedsResult seds_router_enable_network_variable(SedsRouter* r, SedsDataType ty, bool can_read,
                                                           bool can_write) {
     if (r == nullptr) {
         return bad_arg();
@@ -172,7 +173,7 @@ extern "C" SedsResult seds_router_enable_network_variable(SedsRouter* r, SedsDat
     return as_result(ok_or_status(r->inner->enable_network_variable(DataType(ty), perms)));
 }
 
-extern "C" SedsResult seds_router_on_network_variable_update(SedsRouter* r, SedsDataType ty, SedsEndpointHandlerFn cb,
+extern "C" SEDSNET_EXPORT SedsResult seds_router_on_network_variable_update(SedsRouter* r, SedsDataType ty, SedsEndpointHandlerFn cb,
                                                              void* user) {
     if (r == nullptr) {
         return bad_arg();
@@ -192,14 +193,14 @@ extern "C" SedsResult seds_router_on_network_variable_update(SedsRouter* r, Seds
         })));
 }
 
-extern "C" void seds_router_disable_managed_variable(SedsRouter* r, SedsDataType ty) {
+extern "C" SEDSNET_EXPORT void seds_router_disable_managed_variable(SedsRouter* r, SedsDataType ty) {
     if (r == nullptr) {
         return;
     }
     r->inner->disable_managed_variable(DataType(ty));
 }
 
-extern "C" SedsResult seds_router_invalidate_network_variable_cache(SedsRouter* r, SedsDataType ty,
+extern "C" SEDSNET_EXPORT SedsResult seds_router_invalidate_network_variable_cache(SedsRouter* r, SedsDataType ty,
                                                                     bool* out_invalidated) {
     if (r == nullptr) {
         return bad_arg();
@@ -211,7 +212,7 @@ extern "C" SedsResult seds_router_invalidate_network_variable_cache(SedsRouter* 
     return as_result(SEDS_OK_CODE);
 }
 
-extern "C" SedsResult seds_router_clear_network_variable_caches(SedsRouter* r, size_t* out_count) {
+extern "C" SEDSNET_EXPORT SedsResult seds_router_clear_network_variable_caches(SedsRouter* r, size_t* out_count) {
     if (r == nullptr) {
         return bad_arg();
     }
@@ -222,28 +223,28 @@ extern "C" SedsResult seds_router_clear_network_variable_caches(SedsRouter* r, s
     return as_result(SEDS_OK_CODE);
 }
 
-extern "C" SedsResult seds_router_request_managed_variable(SedsRouter* r, SedsDataType ty) {
+extern "C" SEDSNET_EXPORT SedsResult seds_router_request_managed_variable(SedsRouter* r, SedsDataType ty) {
     if (r == nullptr) {
         return bad_arg();
     }
     return as_result(ok_or_status(r->inner->request_managed_variable(DataType(ty))));
 }
 
-extern "C" SedsResult seds_router_set_network_variable_packed(SedsRouter* r, const uint8_t* bytes, size_t len) {
+extern "C" SEDSNET_EXPORT SedsResult seds_router_set_network_variable_packed(SedsRouter* r, const uint8_t* bytes, size_t len) {
     if (r == nullptr || bytes == nullptr) {
         return bad_arg();
     }
     return unpack_validate_then(bytes, len, [r](Packet pkt) { return r->inner->set_network_variable(std::move(pkt)); });
 }
 
-extern "C" SedsResult seds_router_seed_managed_variable_packed(SedsRouter* r, const uint8_t* bytes, size_t len) {
+extern "C" SEDSNET_EXPORT SedsResult seds_router_seed_managed_variable_packed(SedsRouter* r, const uint8_t* bytes, size_t len) {
     if (r == nullptr || bytes == nullptr) {
         return bad_arg();
     }
     return unpack_validate_then(bytes, len, [r](Packet pkt) { return r->inner->seed_managed_variable(std::move(pkt)); });
 }
 
-extern "C" int32_t seds_router_cached_managed_variable_packed_len(SedsRouter* r, SedsDataType ty) {
+extern "C" SEDSNET_EXPORT int32_t seds_router_cached_managed_variable_packed_len(SedsRouter* r, SedsDataType ty) {
     if (r == nullptr) {
         return status_from_err(TelemetryError::BadArg());
     }
@@ -254,7 +255,7 @@ extern "C" int32_t seds_router_cached_managed_variable_packed_len(SedsRouter* r,
     return len_i32(sedsnet::wire_format::pack_packet(*pkt).size());
 }
 
-extern "C" int32_t seds_router_get_network_variable_packed_len(SedsRouter* r, SedsDataType ty,
+extern "C" SEDSNET_EXPORT int32_t seds_router_get_network_variable_packed_len(SedsRouter* r, SedsDataType ty,
                                                                uint32_t stale_after_ms) {
     if (r == nullptr) {
         return status_from_err(TelemetryError::BadArg());
@@ -269,7 +270,7 @@ extern "C" int32_t seds_router_get_network_variable_packed_len(SedsRouter* r, Se
     return len_i32(sedsnet::wire_format::pack_packet(**res).size());
 }
 
-extern "C" int32_t seds_router_cached_managed_variable_packed(SedsRouter* r, SedsDataType ty, uint8_t* out,
+extern "C" SEDSNET_EXPORT int32_t seds_router_cached_managed_variable_packed(SedsRouter* r, SedsDataType ty, uint8_t* out,
                                                               size_t out_len) {
     if (r == nullptr || out == nullptr) {
         return status_from_err(TelemetryError::BadArg());
@@ -281,7 +282,7 @@ extern "C" int32_t seds_router_cached_managed_variable_packed(SedsRouter* r, Sed
     return copy_packed(*pkt, out, out_len);
 }
 
-extern "C" int32_t seds_router_get_network_variable_packed(SedsRouter* r, SedsDataType ty, uint32_t stale_after_ms,
+extern "C" SEDSNET_EXPORT int32_t seds_router_get_network_variable_packed(SedsRouter* r, SedsDataType ty, uint32_t stale_after_ms,
                                                            uint8_t* out, size_t out_len) {
     if (r == nullptr || out == nullptr) {
         return status_from_err(TelemetryError::BadArg());
@@ -296,14 +297,14 @@ extern "C" int32_t seds_router_get_network_variable_packed(SedsRouter* r, SedsDa
     return copy_packed(**res, out, out_len);
 }
 
-extern "C" SedsResult seds_router_periodic(SedsRouter* r, uint32_t timeout_ms) {
+extern "C" SEDSNET_EXPORT SedsResult seds_router_periodic(SedsRouter* r, uint32_t timeout_ms) {
     if (r == nullptr) {
         return bad_arg();
     }
     return as_result(ok_or_status(r->inner->periodic(timeout_ms)));
 }
 
-extern "C" SedsResult seds_router_periodic_no_timesync(SedsRouter* r, uint32_t timeout_ms) {
+extern "C" SEDSNET_EXPORT SedsResult seds_router_periodic_no_timesync(SedsRouter* r, uint32_t timeout_ms) {
     if (r == nullptr) {
         return bad_arg();
     }

@@ -1,6 +1,7 @@
 // Port of src/config/registry_api.rs: hosted registry locking,
 // registration and snapshot merge entry points.
 #include "config/registry.hpp"
+#include "platform.hpp"
 
 #if SEDSNET_FEATURE_STD
 
@@ -255,7 +256,7 @@ SchemaMergeReport merge_schema_snapshot(const RuntimeSchemaSnapshot& snapshot) {
 
 SchemaMergeReport merge_owned_schema_snapshot(OwnedRuntimeSchemaSnapshot snapshot) {
     auto r = merge_owned_schema_snapshot_with_budget(std::move(snapshot), SIZE_MAX);
-    if (r.is_err()) std::abort();  // "unbounded schema merge should not fail budget"
+    if (r.is_err()) SEDSNET_PANIC("unbounded schema merge should not fail budget");  // "unbounded schema merge should not fail budget"
     return r.value();
 }
 

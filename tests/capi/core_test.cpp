@@ -411,6 +411,75 @@ TEST(CApiCoreLogging, TypedNativeLoggingKeepsBytesPaddingUnalignedInputsAndQueue
     }
 }
 
+namespace sedsnet::c_api::test_hooks {
+int32_t log_typed_big_endian_path(SedsRouter* r, uint32_t ty_u32, const void* data, size_t count, size_t elem_size,
+                                  uint32_t kind, const uint64_t* ts, bool queue);
+}
+
+// Port check (no upstream test): the `cfg(target_endian = "big")` body of
+// seds_router_log_typed_ex decodes native values and re-encodes them
+// little-endian. On this little-endian host native memory already is the
+// wire form, so both bodies must log the same payloads and statuses.
+TEST(CApiCoreLogging, BigEndianTypedPathMatchesLittleEndianPath) {
+    const DataEndpoint endpoint = config::register_endpoint_with_description("TYPED_BE_SINK", "", false).value();
+    auto reg = [&](const char* name, MessageElement el) {
+        return config::register_data_type_with_description(name, "", el, std::span<const DataEndpoint>(&endpoint, 1),
+                                                            ReliableMode::None, 16)
+            .value();
+    };
+    struct Case {
+        DataType ty;
+        uint32_t kind;
+        size_t width;
+        size_t count;
+    };
+    const DataType u16s = reg("TYPED_BE_U16", MessageElement::Static(4, MessageDataType::UInt16, MessageClass::Data));
+    const DataType i32s = reg("TYPED_BE_I32", MessageElement::Static(3, MessageDataType::Int32, MessageClass::Data));
+    const DataType u64s = reg("TYPED_BE_U64", MessageElement::Static(2, MessageDataType::UInt64, MessageClass::Data));
+    const DataType u128s = reg("TYPED_BE_U128", MessageElement::Static(2, MessageDataType::UInt128, MessageClass::Data));
+    const DataType i128s = reg("TYPED_BE_I128", MessageElement::Static(1, MessageDataType::Int128, MessageClass::Data));
+    const DataType f32s = reg("TYPED_BE_F32", MessageElement::Static(3, MessageDataType::Float32, MessageClass::Data));
+    const DataType f64d = reg("TYPED_BE_F64", MessageElement::Dynamic(MessageDataType::Float64, MessageClass::Data));
+    const DataType u16d = reg("TYPED_BE_U16D", MessageElement::Dynamic(MessageDataType::UInt16, MessageClass::Data));
+    const DataType none = reg("TYPED_BE_NONE", MessageElement::Static(0, MessageDataType::NoData, MessageClass::Data));
+    const Case cases[] = {
+        {u16s, SEDS_EK_UNSIGNED, 2, 4}, {u16s, SEDS_EK_UNSIGNED, 2, 2},  // short input: zero padded
+        {u16s, SEDS_EK_UNSIGNED, 2, 9},                                   // long input: truncated
+        {i32s, SEDS_EK_SIGNED, 4, 3},   {u64s, SEDS_EK_UNSIGNED, 8, 2},  {u128s, SEDS_EK_UNSIGNED, 16, 2},
+        {i128s, SEDS_EK_SIGNED, 16, 1}, {f32s, SEDS_EK_FLOAT, 4, 3},     {f64d, SEDS_EK_FLOAT, 8, 5},
+        {u16d, SEDS_EK_UNSIGNED, 2, 7}, {u16d, SEDS_EK_UNSIGNED, 2, 0},  // dynamic, empty: error
+        {none, SEDS_EK_FLOAT, 4, 0},    {i32s, SEDS_EK_SIGNED, 8, 1},    // width not dividing the schema
+    };
+    uint8_t input[160];
+    for (size_t i = 0; i < sizeof(input); ++i) input[i] = static_cast<uint8_t>(i * 37 + 11);
+    for (int queued : {0, 1}) {
+        auto seen = std::make_shared<std::vector<std::vector<uint8_t>>>();
+        std::vector<router::EndpointHandler> handlers;
+        handlers.push_back(router::EndpointHandler::new_packet_handler(endpoint, [seen](const Packet& p) -> Result<void> {
+            seen->emplace_back(p.payload().begin(), p.payload().end());
+            return Ok();
+        }));
+        SedsRouter* r = wrap(router::Router::new_with_clock(router::RouterConfig::make(std::move(handlers)),
+                                                           router::make_fn_clock([] { return uint64_t{0}; })));
+        uint64_t stamp = 7;
+        for (const Case& c : cases) {
+            const void* data = c.count == 0 ? nullptr : static_cast<const void*>(input + 1);
+            seen->clear();
+            const int32_t le = seds_router_log_typed_ex(r, c.ty.as_u32(), data, c.count, c.width,
+                                                        static_cast<SedsElemKind>(c.kind), &stamp, queued);
+            ASSERT_TRUE(r->inner->drain_queues_with_timeout(0).is_ok());
+            const auto le_seen = *seen;
+            seen->clear();
+            const int32_t be = sedsnet::c_api::test_hooks::log_typed_big_endian_path(r, c.ty.as_u32(), data, c.count, c.width, c.kind,
+                                                                     &stamp, queued != 0);
+            ASSERT_TRUE(r->inner->drain_queues_with_timeout(0).is_ok());
+            EXPECT_EQ(le, be) << c.ty.as_u32() << " count " << c.count;
+            EXPECT_EQ(le_seen, *seen) << c.ty.as_u32() << " count " << c.count;
+        }
+        seds_router_free(r);
+    }
+}
+
 // ---------------------------------------------------------------------------
 // batch.rs / compact_bundle.rs
 // ---------------------------------------------------------------------------

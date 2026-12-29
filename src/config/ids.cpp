@@ -1,5 +1,6 @@
 // Port of src/config/ids.rs.
 #include "config/ids.hpp"
+#include "platform.hpp"
 
 #include <cstdlib>
 
@@ -37,7 +38,7 @@ std::optional<DataEndpoint> DataEndpoint::try_named(std::string_view name) {
 
 DataEndpoint DataEndpoint::named(std::string_view name) {
     auto ep = try_named(name);
-    if (!ep) std::abort();  // "unknown data endpoint: {name}"
+    if (!ep) SEDSNET_PANIC("unknown data endpoint: {name}");  // "unknown data endpoint: {name}"
     return *ep;
 }
 
@@ -83,7 +84,7 @@ std::optional<DataType> DataType::try_named(std::string_view name) {
 
 DataType DataType::named(std::string_view name) {
     auto ty = try_named(name);
-    if (!ty) std::abort();  // "unknown data type: {name}"
+    if (!ty) SEDSNET_PANIC("unknown data type: {name}");  // "unknown data type: {name}"
     return *ty;
 }
 

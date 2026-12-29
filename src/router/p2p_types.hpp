@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "router/common.hpp"
+#include "router/rust_sizes.hpp"
 
 namespace sedsnet::router {
 
@@ -94,6 +95,8 @@ struct AddressChange {
 
 /// `AddressBookEntry`.
 struct AddressBookEntry {
+    /// Rust `size_of::<AddressBookEntry>()`, charged by `peer_record`.
+    static constexpr size_t RUST_SIZE = rust_size::ADDRESS_BOOK_ENTRY;
     SharedStr hostname;
     NodeAddress address = 0;
     NodeAddress requested_address = 0;

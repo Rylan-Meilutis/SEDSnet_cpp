@@ -23,7 +23,8 @@ namespace sedsnet::side_transport {
 /// C++ `std::optional<SharedSlice<uint8_t>>`, so receive budgets admit and evict
 /// exactly what a Rust node of the same pointer width would.
 struct SideChunkAssembly {
-    /// Upstream `size_of::<Option<Arc<[u8]>>>()`: a fat pointer.
+    /// Upstream `size_of::<Option<Arc<[u8]>>>()`: a fat pointer (16 / 8,
+    /// measured on aarch64-apple-darwin / thumbv7em-none-eabihf).
     static constexpr size_t DESCRIPTOR_SLOT_BYTES = 2 * sizeof(void*);
     /// Arc/allocator bookkeeping and padding, excluding the separately
     /// charged descriptor vector.

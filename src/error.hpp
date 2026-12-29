@@ -10,6 +10,7 @@
 #include <string_view>
 #include <type_traits>
 #include <utility>
+#include <new>
 #include <variant>
 
 #include "shared_slice.hpp"
@@ -77,11 +78,19 @@ public:
     };
 
     // ---- Constructors, one per upstream variant ----
+#if SEDSNET_FEATURE_STD
     static TelemetryError GenericError(std::optional<SharedStr> text = std::nullopt) {
         TelemetryError e(Kind::GenericError);
         e.generic_ = std::move(text);
         return e;
     }
+#else
+    // Upstream builds `GenericError(Some(text))` only in its std `From`
+    // conversions, so no-std builds only ever hold `GenericError(None)`.
+    // Leaving the text out keeps TelemetryError (and every Result) trivially
+    // copyable, which removes the copy/destroy code at each `?`.
+    static TelemetryError GenericError(std::nullopt_t = std::nullopt) { return TelemetryError(Kind::GenericError); }
+#endif
     static TelemetryError InvalidType() { return TelemetryError(Kind::InvalidType); }
     static TelemetryError SizeMismatch(size_t expected, size_t got) {
         TelemetryError e(Kind::SizeMismatch);
@@ -115,7 +124,11 @@ public:
     /// (empty for other variants).
     std::string_view message() const { return msg_ ? std::string_view(msg_) : std::string_view(); }
     /// The `Option<Arc<str>>` of GenericError.
+#if SEDSNET_FEATURE_STD
     const std::optional<SharedStr>& generic_text() const { return generic_; }
+#else
+    std::optional<SharedStr> generic_text() const { return std::nullopt; }
+#endif
     /// `expected` of SizeMismatch / TypeMismatch.
     size_t expected() const { return expected_; }
     /// `got` of SizeMismatch / TypeMismatch.
@@ -144,7 +157,9 @@ private:
 
     Kind kind_;
     const char* msg_ = nullptr;
+#if SEDSNET_FEATURE_STD
     std::optional<SharedStr> generic_;
+#endif
     size_t expected_ = 0;
     size_t got_ = 0;
 };
@@ -156,38 +171,106 @@ struct ErrValue {
 inline ErrValue Err(TelemetryError e) { return ErrValue{std::move(e)}; }
 
 /// `TelemetryResult<T>` = `Result<T, TelemetryError>`.
+namespace result_detail {
+[[noreturn]] void bad_access(bool want_ok) noexcept;
+}  // namespace result_detail
+
+/// `TelemetryResult<T>`: a tagged union (not `std::variant`, whose
+/// visitation tables and exception paths cost flash on every instantiation).
+/// Special members are trivial whenever `T`'s are, like a Rust move.
 template <class T>
 class [[nodiscard]] Result {
+    static constexpr bool kTrivialCopy =
+        std::is_trivially_copy_constructible_v<T> && std::is_trivially_copy_constructible_v<TelemetryError>;
+    static constexpr bool kTrivialMove =
+        std::is_trivially_move_constructible_v<T> && std::is_trivially_move_constructible_v<TelemetryError>;
+    static constexpr bool kTrivialCopyAssign = kTrivialCopy && std::is_trivially_copy_assignable_v<T> &&
+                                               std::is_trivially_copy_assignable_v<TelemetryError> &&
+                                               std::is_trivially_destructible_v<T> &&
+                                               std::is_trivially_destructible_v<TelemetryError>;
+    static constexpr bool kTrivialMoveAssign = kTrivialMove && std::is_trivially_move_assignable_v<T> &&
+                                               std::is_trivially_move_assignable_v<TelemetryError> &&
+                                               std::is_trivially_destructible_v<T> &&
+                                               std::is_trivially_destructible_v<TelemetryError>;
+    static constexpr bool kTrivialDtor =
+        std::is_trivially_destructible_v<T> && std::is_trivially_destructible_v<TelemetryError>;
+
 public:
     using value_type = T;
-    Result(const T& v) : v_(std::in_place_index<0>, v) {}  // NOLINT(google-explicit-constructor)
-    Result(T&& v) : v_(std::in_place_index<0>, std::move(v)) {}  // NOLINT
+    Result(const T& v) : ok_(true) { ::new (static_cast<void*>(&val_)) T(v); }  // NOLINT(google-explicit-constructor)
+    Result(T&& v) : ok_(true) { ::new (static_cast<void*>(&val_)) T(std::move(v)); }  // NOLINT
     template <class U,
               std::enable_if_t<std::is_constructible_v<T, U&&> && !std::is_same_v<std::decay_t<U>, T> &&
                                    !std::is_same_v<std::decay_t<U>, ErrValue> &&
                                    !std::is_same_v<std::decay_t<U>, TelemetryError> &&
                                    !std::is_same_v<std::decay_t<U>, Result<T>>,
                                int> = 0>
-    Result(U&& v) : v_(std::in_place_index<0>, T(std::forward<U>(v))) {}  // NOLINT
-    Result(ErrValue e) : v_(std::in_place_index<1>, std::move(e.error)) {}  // NOLINT
-    Result(TelemetryError e) : v_(std::in_place_index<1>, std::move(e)) {}  // NOLINT
+    Result(U&& v) : ok_(true) {  // NOLINT
+        ::new (static_cast<void*>(&val_)) T(std::forward<U>(v));
+    }
+    Result(ErrValue e) : ok_(false) { ::new (static_cast<void*>(&err_)) TelemetryError(std::move(e.error)); }  // NOLINT
+    Result(TelemetryError e) : ok_(false) { ::new (static_cast<void*>(&err_)) TelemetryError(std::move(e)); }  // NOLINT
 
-    bool is_ok() const { return v_.index() == 0; }
-    bool is_err() const { return v_.index() == 1; }
+    Result(const Result&) requires kTrivialCopy = default;
+    Result(const Result& o) : ok_(o.ok_) {
+        if (ok_) ::new (static_cast<void*>(&val_)) T(o.val_);
+        else ::new (static_cast<void*>(&err_)) TelemetryError(o.err_);
+    }
+    Result(Result&&) requires kTrivialMove = default;
+    Result(Result&& o) noexcept(std::is_nothrow_move_constructible_v<T>) : ok_(o.ok_) {
+        if (ok_) ::new (static_cast<void*>(&val_)) T(std::move(o.val_));
+        else ::new (static_cast<void*>(&err_)) TelemetryError(std::move(o.err_));
+    }
+    Result& operator=(const Result&) requires kTrivialCopyAssign = default;
+    Result& operator=(const Result& o) {
+        if (this != &o) {
+            if (ok_ && o.ok_) {
+                val_ = o.val_;
+            } else if (!ok_ && !o.ok_) {
+                err_ = o.err_;
+            } else {
+                destroy();
+                ok_ = o.ok_;
+                if (ok_) ::new (static_cast<void*>(&val_)) T(o.val_);
+                else ::new (static_cast<void*>(&err_)) TelemetryError(o.err_);
+            }
+        }
+        return *this;
+    }
+    Result& operator=(Result&&) requires kTrivialMoveAssign = default;
+    Result& operator=(Result&& o) noexcept(std::is_nothrow_move_assignable_v<T>) {
+        if (this != &o) {
+            if (ok_ && o.ok_) {
+                val_ = std::move(o.val_);
+            } else if (!ok_ && !o.ok_) {
+                err_ = std::move(o.err_);
+            } else {
+                destroy();
+                ok_ = o.ok_;
+                if (ok_) ::new (static_cast<void*>(&val_)) T(std::move(o.val_));
+                else ::new (static_cast<void*>(&err_)) TelemetryError(std::move(o.err_));
+            }
+        }
+        return *this;
+    }
+    ~Result() requires kTrivialDtor = default;
+    ~Result() { destroy(); }
+
+    bool is_ok() const { return ok_; }
+    bool is_err() const { return !ok_; }
     explicit operator bool() const { return is_ok(); }
 
-    T& value() & { return std::get<0>(v_); }
-    const T& value() const& { return std::get<0>(v_); }
-    T value() && { return std::get<0>(std::move(v_)); }
-    T* operator->() { return &std::get<0>(v_); }
-    const T* operator->() const { return &std::get<0>(v_); }
+    T& value() & { return checked_val(); }
+    const T& value() const& { return const_cast<Result*>(this)->checked_val(); }
+    T value() && { return std::move(checked_val()); }
+    T* operator->() { return &checked_val(); }
+    const T* operator->() const { return &const_cast<Result*>(this)->checked_val(); }
     T& operator*() & { return value(); }
     const T& operator*() const& { return value(); }
 
-    const TelemetryError& error() const& { return std::get<1>(v_); }
-    TelemetryError error() && { return std::get<1>(std::move(v_)); }
+    const TelemetryError& error() const& { return const_cast<Result*>(this)->checked_err(); }
+    TelemetryError error() && { return std::move(checked_err()); }
 
-    /// `Result::ok()`.
     std::optional<T> ok() const& {
         if (is_ok()) return value();
         return std::nullopt;
@@ -196,11 +279,29 @@ public:
         if (is_ok()) return std::move(*this).value();
         return std::nullopt;
     }
-    /// `unwrap_or`.
     T value_or(T fallback) const& { return is_ok() ? value() : std::move(fallback); }
 
 private:
-    std::variant<T, TelemetryError> v_;
+    void destroy() {
+        if constexpr (!kTrivialDtor) {
+            if (ok_) val_.~T();
+            else err_.~TelemetryError();
+        }
+    }
+    T& checked_val() {
+        if (!ok_) result_detail::bad_access(true);
+        return val_;
+    }
+    TelemetryError& checked_err() {
+        if (ok_) result_detail::bad_access(false);
+        return err_;
+    }
+
+    bool ok_;
+    union {
+        T val_;
+        TelemetryError err_;
+    };
 };
 
 template <>

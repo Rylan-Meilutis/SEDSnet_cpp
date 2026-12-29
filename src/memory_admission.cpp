@@ -1,5 +1,6 @@
 // Port of src/memory_admission.rs.
 #include "memory_admission.hpp"
+#include "platform.hpp"
 
 #include <atomic>
 
@@ -132,10 +133,10 @@ Result<void> check_frame(size_t len, bool ack) { return check_frame_kind(len, ac
 
 }  // namespace sedsnet::memory_admission
 
-extern "C" void seds_set_memory_admission_probe(SedsMemoryAdmissionProbe probe) {
+extern "C" SEDSNET_EXPORT void seds_set_memory_admission_probe(SedsMemoryAdmissionProbe probe) {
     sedsnet::memory_admission::set_probe(probe);
 }
-extern "C" void seds_set_memory_admission_probe_v2(SedsMemoryAdmissionProbeV2 probe) {
+extern "C" SEDSNET_EXPORT void seds_set_memory_admission_probe_v2(SedsMemoryAdmissionProbeV2 probe) {
     sedsnet::memory_admission::set_probe_v2(probe);
 }
-extern "C" size_t seds_memory_admission_rejected(void) { return sedsnet::memory_admission::rejected_operations(); }
+extern "C" SEDSNET_EXPORT size_t seds_memory_admission_rejected(void) { return sedsnet::memory_admission::rejected_operations(); }

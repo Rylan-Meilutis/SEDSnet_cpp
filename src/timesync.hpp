@@ -151,6 +151,10 @@ uint32_t timesync_sender_tag(std::string_view sender);
 
 /// Snapshot of a remote time source learned from announce traffic.
 struct TimeSyncSource {
+    /// Rust `size_of::<TimeSyncSource>()` (48 on 64-bit, 40 on 32-bit ARM;
+    /// measured with rustc 1.99.1 on aarch64-apple-darwin and
+    /// thumbv7em-none-eabihf), charged by `peer_record`.
+    static constexpr size_t RUST_SIZE = sizeof(void*) == 8 ? 48 : 40;
     /// Sender identifier for the remote source.
     std::string sender;
     /// Advertised announce priority word. Lower is better. Qualified announces

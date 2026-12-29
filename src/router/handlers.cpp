@@ -1,5 +1,6 @@
 // Port of src/router/handlers.rs.
 #include "router.hpp"
+#include "platform.hpp"
 
 #include <chrono>
 #include <cstdlib>
@@ -43,10 +44,10 @@ bool endpoint_is_router_internal(DataEndpoint endpoint) {
 
 EndpointHandler EndpointHandler::new_packet_handler(DataEndpoint endpoint, PacketHandlerFn f) {
     // assert!: "reserved internal endpoint handlers must not be user-registered"
-    if (endpoint_is_router_internal(endpoint)) std::abort();
+    if (endpoint_is_router_internal(endpoint)) SEDSNET_PANIC("reserved internal endpoint handlers must not be user-registered");
 #if SEDSNET_FEATURE_STD
     // expect("endpoint handler endpoint registration failed")
-    if (config::ensure_endpoint_id(endpoint, false).is_err()) std::abort();
+    if (config::ensure_endpoint_id(endpoint, false).is_err()) SEDSNET_PANIC("endpoint handler endpoint registration failed");
 #endif
     return EndpointHandler{endpoint, EndpointHandlerFn::Packet(std::move(f))};
 }
@@ -73,10 +74,10 @@ Result<EndpointHandler> EndpointHandler::new_packet_handler_by_name(std::string_
 
 EndpointHandler EndpointHandler::new_packed_handler(DataEndpoint endpoint, PackedHandlerFn f) {
     // assert!: "reserved internal endpoint handlers must not be user-registered"
-    if (endpoint_is_router_internal(endpoint)) std::abort();
+    if (endpoint_is_router_internal(endpoint)) SEDSNET_PANIC("reserved internal endpoint handlers must not be user-registered");
 #if SEDSNET_FEATURE_STD
     // expect("endpoint handler endpoint registration failed")
-    if (config::ensure_endpoint_id(endpoint, false).is_err()) std::abort();
+    if (config::ensure_endpoint_id(endpoint, false).is_err()) SEDSNET_PANIC("endpoint handler endpoint registration failed");
 #endif
     return EndpointHandler{endpoint, EndpointHandlerFn::Packed(std::move(f))};
 }

@@ -1,6 +1,7 @@
 // Port of src/router/stats.rs: client, reliable and runtime statistics
 // export and queued-TX tracking.
 #include "router.hpp"
+#include "platform.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -462,7 +463,7 @@ std::optional<std::pair<TxWork, QueuedTxActivityGuard>> Router::track_queued_tx(
     const size_t total = active_queued_tx.load(std::memory_order_acquire);
     // All three callers check before removing queue ownership. Both
     // registration and release hold state, so this cannot race Drop.
-    if (total == SIZE_MAX) std::abort();  // "active queued TX overflow"
+    if (total == SIZE_MAX) SEDSNET_PANIC("active queued TX overflow");  // "active queued TX overflow"
     const size_t next = total + 1;
     std::optional<uint32_t> kind;
     if (work->queued.accepted_type != 0) {

@@ -1,5 +1,6 @@
 // Port of src/router/rx_item.rs.
 #include "router.hpp"
+#include "platform.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -32,7 +33,7 @@ Result<void> Router::rx_item(const RouterRxItem& item, bool called_from_queue) c
         (packed_frame.has_value() && packed_frame->is_ok()) ? &packed_frame->value() : nullptr;
     // `packed_frame.as_ref().expect("packed frame").as_ref().map_err(Clone::clone)`.
     auto packed_frame_result = [&]() -> Result<const wire_format::RoutingFrameInfo*> {
-        if (!packed_frame.has_value()) std::abort();  // expect("packed frame")
+        if (!packed_frame.has_value()) SEDSNET_PANIC("packed frame");  // expect("packed frame")
         if (packed_frame->is_err()) {
             return packed_frame->error();
         }
@@ -137,7 +138,7 @@ Result<void> Router::rx_item(const RouterRxItem& item, bool called_from_queue) c
                 sticky = row != st->reliable_rx.end() && row->second.control_mode == ControlRxMode::BoundReceipt;
             }
             if (!hop_reliable_enabled || sticky) {
-                if (!control_binding.has_value()) std::abort();  // expect("Schema side owner")
+                if (!control_binding.has_value()) SEDSNET_PANIC("Schema side owner");  // expect("Schema side owner")
                 return receive_bound_control(src, ty, bytes, called_from_queue, *control_binding);
             }
         }

@@ -9,6 +9,7 @@
 #include <new>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 
 #include "error.hpp"
@@ -19,10 +20,24 @@ namespace sedsnet::peer_record {
 template <class T>
 using PeerMap = std::map<std::string, std::unique_ptr<T>, std::less<>>;
 
+/// `size_of::<T>()` of the Rust type `T` stands for. Upstream charges the
+/// Rust layout (admission decisions are observable), so every record class
+/// boxed here declares it as `static constexpr size_t RUST_SIZE`; scalars
+/// (used by tests) have the same size in both languages.
+template <class T>
+constexpr size_t rust_size_of() {
+    if constexpr (std::is_scalar_v<T>) {
+        return sizeof(T);
+    } else {
+        static_assert(requires { T::RUST_SIZE; }, "peer records must declare their Rust size_of as RUST_SIZE");
+        return T::RUST_SIZE;
+    }
+}
+
 /// `allocation_bytes::<T>()`: pointee + `Box<T>` + four words of slack.
 template <class T>
 constexpr size_t allocation_bytes() {
-    return sizeof(T) + sizeof(void*) + 4 * sizeof(size_t);
+    return rust_size_of<T>() + sizeof(void*) + 4 * sizeof(size_t);
 }
 
 /// `try_string`: `String::try_reserve_exact`, so a refused allocation is
@@ -47,9 +62,7 @@ inline Result<std::string> try_string(std::string_view value) {
 /// `try_box_with`: admission-checked allocation.
 template <class T, class F>
 Result<std::unique_ptr<T>> try_box_with(F&& make) {
-    if constexpr (sizeof(T) != 0) {
-        SEDS_TRY(memory_admission::check(allocation_bytes<T>(), sizeof(T)));
-    }
+    SEDS_TRY(memory_admission::check(allocation_bytes<T>(), rust_size_of<T>()));
     // A null allocation is retryable pressure (upstream allocates T's layout
     // directly and checks for null).
     std::unique_ptr<T> out(new (std::nothrow) T(make()));

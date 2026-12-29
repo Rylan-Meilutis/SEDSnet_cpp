@@ -51,6 +51,12 @@ conventions on top of these rules: see docs/ROUTER_PORT.md.
 Library code never throws and never relies on RTTI (embedded targets build
 with `-fno-exceptions -fno-rtti`). No iostreams in library code.
 
+Panics go through `SEDSNET_PANIC(msg)` (src/platform.hpp), never
+`std::abort()`. Exported C functions are defined `extern "C" SEDSNET_EXPORT`
+so bare-metal whole-program LTO keeps them (see docs/EMBEDDED.md). Read and
+write wire integers with `read_le` / `write_le` (src/macros.hpp), never by
+copying host memory, so big-endian hosts produce the same bytes.
+
 ## Fidelity checklist
 
 - Integer widths and overflow: use fixed-width types; replicate
@@ -100,6 +106,9 @@ with `-fno-exceptions -fno-rtti`). No iostreams in library code.
 - Acceptance: upstream's own C programs in `c-system-test/` and
   `c-example-code/` (copied unmodified) must build and pass against this
   library, and `tests/interop/` runs live Rust <-> C++ peers.
+- Build-time generators: upstream's build.rs embedded catalog is
+  `scripts/gen_embedded_schema.py` (wired by `cmake/EmbeddedSchema.cmake`);
+  keep it in step with build.rs and check it with `tests/c-schema-dump/`.
 
 ## Building
 

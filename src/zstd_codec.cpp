@@ -7,9 +7,11 @@
 #include <zstd.h>
 
 #include <atomic>
-#include <vector>
+#include <memory>
+#include <new>
 
 #include "lock.hpp"
+#include "platform.hpp"
 #include "config/tuning.hpp"
 #include "routing_config.hpp"
 
@@ -27,9 +29,21 @@ constexpr bool one_shot_available() {
 }
 
 #if SEDSNET_FEATURE_ZSTD_WORKSPACE
+/// `Encoder` / `Decoder`: the context's `Vec<u64>` workspace.
 struct Context {
-    std::vector<uint64_t> words;
+    std::unique_ptr<uint64_t[]> words;
+    size_t len = 0;
 };
+
+/// `reserve`: `try_reserve_exact`, so a workspace that does not fit is an
+/// error, never an allocation-failure panic.
+Result<Context> reserve(size_t bytes) {
+    Context c;
+    c.len = bytes / 8;
+    c.words.reset(new (std::nothrow) uint64_t[c.len == 0 ? 1 : c.len]());
+    if (!c.words) return Err(TelemetryError::PacketTooLarge("zstd workspace does not fit"));
+    return c;
+}
 lock::RouterMutex<std::optional<Context>> ENCODER;
 lock::RouterMutex<std::optional<Context>> DECODER;
 std::atomic<bool> ENCODER_READY{false};
@@ -66,7 +80,7 @@ std::optional<std::optional<size_t>> compress_static(std::span<const uint8_t> in
     if (!ENCODER_READY.load(std::memory_order_acquire)) return std::nullopt;
     auto guard = ENCODER.lock();
     if (!guard->has_value()) return std::nullopt;
-    auto* cctx = reinterpret_cast<ZSTD_CCtx*>((*guard)->words.data());
+    auto* cctx = reinterpret_cast<ZSTD_CCtx*>((*guard)->words.get());
     return ok(ZSTD_compress2(cctx, out.data(), out.size(), input.data(), input.size()));
 }
 
@@ -74,7 +88,7 @@ std::optional<std::optional<size_t>> decompress_static(std::span<const uint8_t> 
     if (!DECODER_READY.load(std::memory_order_acquire)) return std::nullopt;
     auto guard = DECODER.lock();
     if (!guard->has_value()) return std::nullopt;
-    auto* dctx = reinterpret_cast<ZSTD_DCtx*>((*guard)->words.data());
+    auto* dctx = reinterpret_cast<ZSTD_DCtx*>((*guard)->words.get());
     return ok(ZSTD_decompressDCtx(dctx, out.data(), out.size(), input.data(), input.size()));
 }
 #endif
@@ -130,8 +144,8 @@ Result<ZstdWorkspaceSizes> init_zstd_workspace(const ZstdWorkspaceConfig& cfg) {
     SEDS_TRY_ASSIGN(ZstdWorkspaceSizes sizes, zstd_workspace_sizes(cfg));
     std::optional<Context> enc;
     if (cfg.encode) {
-        Context c{std::vector<uint64_t>(sizes.encoder_bytes / 8, 0)};
-        ZSTD_CCtx* cctx = ZSTD_initStaticCCtx(c.words.data(), sizes.encoder_bytes);
+        SEDS_TRY_ASSIGN(Context c, reserve(sizes.encoder_bytes));
+        ZSTD_CCtx* cctx = ZSTD_initStaticCCtx(c.words.get(), sizes.encoder_bytes);
         if (cctx == nullptr) return Err(TelemetryError::PacketTooLarge("zstd encoder workspace"));
         SEDS_TRY_ASSIGN(auto p, params(cfg));
         if (!ok(ZSTD_CCtx_setCParams(cctx, p))) return Err(TelemetryError::BadArg());
@@ -139,8 +153,8 @@ Result<ZstdWorkspaceSizes> init_zstd_workspace(const ZstdWorkspaceConfig& cfg) {
     }
     std::optional<Context> dec;
     if (cfg.decode) {
-        Context c{std::vector<uint64_t>(sizes.decoder_bytes / 8, 0)};
-        ZSTD_DCtx* dctx = ZSTD_initStaticDCtx(c.words.data(), sizes.decoder_bytes);
+        SEDS_TRY_ASSIGN(Context c, reserve(sizes.decoder_bytes));
+        ZSTD_DCtx* dctx = ZSTD_initStaticDCtx(c.words.get(), sizes.decoder_bytes);
         if (dctx == nullptr) return Err(TelemetryError::PacketTooLarge("zstd decoder workspace"));
         dec = std::move(c);
     }
@@ -166,14 +180,22 @@ ZstdWorkspaceSizes zstd_workspace_reserved() {
     ZstdWorkspaceSizes out;
     {
         auto d = DECODER.lock();
-        out.decoder_bytes = d->has_value() ? (*d)->words.size() * 8 : 0;
+        out.decoder_bytes = d->has_value() ? (*d)->len * 8 : 0;
     }
     {
         auto e = ENCODER.lock();
-        out.encoder_bytes = e->has_value() ? (*e)->words.size() * 8 : 0;
+        out.encoder_bytes = e->has_value() ? (*e)->len * 8 : 0;
     }
     return out;
 }
 #endif
 
 }  // namespace sedsnet::zstd_codec
+
+#if SEDSNET_FEATURE_ZSTD_LEAN
+// src/zstd_lean.c: `excluded()`, upstream's panic for a zstd state the lean
+// build cannot provide.
+extern "C" [[noreturn]] SEDSNET_EXPORT void sedsnet_zstd_lean_excluded(void) {
+    SEDSNET_PANIC("zstd long-distance matching/target block size excluded by zstd-lean");
+}
+#endif

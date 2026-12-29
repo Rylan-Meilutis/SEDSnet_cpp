@@ -18,6 +18,7 @@
 // batch first, so a type's frames keep their order. A router dropped with
 // batches pending drops them.
 #include "router.hpp"
+#include "platform.hpp"
 
 #if SEDSNET_FEATURE_BATCH_DELTA
 
@@ -111,7 +112,7 @@ bool batch_exempt_type(DataType ty) {
 /// Store a cached "not exempt" for `ty` under the current generation, as a
 /// stale entry 32768 schema changes old would look (test-only upstream).
 void cache_not_exempt_for_test(DataType ty) {
-    if (ty.value > UINT16_MAX) std::abort();  // "small test type id"
+    if (ty.value > UINT16_MAX) SEDSNET_PANIC("small test type id");  // "small test type id"
     const uint16_t id = static_cast<uint16_t>(ty.value);
     const uint32_t generation = config::schema_generation() & 0x7FFF;
     EXEMPT_CACHE[static_cast<size_t>(id) % 32].store((static_cast<uint32_t>(id) << 16) | (generation << 1),

@@ -1,5 +1,6 @@
 // Port of src/crc32.rs.
 #include "crc32.hpp"
+#include "platform.hpp"
 
 #include <array>
 #include <atomic>
@@ -90,4 +91,4 @@ Snapshot snapshot() { return Snapshot{t_calls, t_bytes}; }
 }  // namespace sedsnet::crc32
 
 /// C ABI for `set_crc32_fn`. NULL restores the software default.
-extern "C" void seds_set_crc32_fn(SedsCrc32Fn fn) { sedsnet::crc32::set_crc32_fn(fn); }
+extern "C" SEDSNET_EXPORT void seds_set_crc32_fn(SedsCrc32Fn fn) { sedsnet::crc32::set_crc32_fn(fn); }
