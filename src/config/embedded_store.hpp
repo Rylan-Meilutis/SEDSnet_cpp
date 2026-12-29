@@ -28,8 +28,9 @@ struct EmbeddedTypeNode {
 };
 
 /// Upstream `size_of::<EmbeddedEndpointNode>()` / `EmbeddedTypeNode`
-/// (48 / 80 bytes on 64-bit targets, 28 / 44 on 32-bit), measured from the
-/// Rust layout; used for schema budget accounting.
+/// (48 / 80 bytes on aarch64-apple-darwin, 28 / 44 on thumbv7em-none-eabihf,
+/// `--no-default-features --features embedded`; measured with rustc 1.99.1 on upstream 6b8f12a);
+/// used for schema budget accounting.
 inline constexpr size_t EMBEDDED_ENDPOINT_NODE_BYTES = sizeof(void*) == 8 ? 48 : 28;
 inline constexpr size_t EMBEDDED_TYPE_NODE_BYTES = sizeof(void*) == 8 ? 80 : 44;
 

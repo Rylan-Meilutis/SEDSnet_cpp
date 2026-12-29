@@ -290,8 +290,9 @@ struct TagLane {
     std::optional<ItemTag> hint;
 };
 
-/// `size_of::<TagLane>()` of the Rust layout (measured: 152 bytes on 64-bit
-/// targets, 104 on 32-bit ARM), used by the lane's admission probe.
+/// `size_of::<TagLane>()` of the Rust layout, used by the lane's admission
+/// probe: 152 on aarch64-apple-darwin, 104 on thumbv7em-none-eabihf
+/// (`embedded,fair-admission`) and arm-linux-androideabi (measured with rustc 1.99.1 on upstream 6b8f12a).
 inline constexpr size_t RUST_TAG_LANE_BYTES = sizeof(void*) == 8 ? 152 : 104;
 #endif  // SEDSNET_QUEUE_FAIR_LANES
 

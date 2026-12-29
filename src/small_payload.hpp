@@ -45,6 +45,71 @@ constexpr size_t largest_pow2_at_most(size_t max) {
 constexpr size_t round_up(size_t n, size_t align) { return (n + align - 1) / align * align; }
 }  // namespace small_payload_detail
 
+/// Rust layout sizes of upstream's payload enums, for the byte accounting
+/// that charges `size_of::<T>()` (queue costs, `Packet` size, retained
+/// reliable payloads). C++ layouts differ, and these sizes decide budget
+/// admission and eviction that peers observe, so they are computed from
+/// rustc's enum layout rules and checked against measurements: rustc 1.99.1
+/// on upstream 6b8f12a, thumbv7em-none-eabihf (`--no-default-features
+/// --features embedded`), arm-linux-androideabi (default features) and
+/// aarch64-apple-darwin (both), each with and without
+/// `compact-packet-store`, for `SmallPayload<K>` with K = 0..=79, 100, 127,
+/// 128, 129, 200, 254, 255, 256, 300 and `MAX_STACK_PAYLOAD` = 1, 2, 4, 8,
+/// 16, 32, 48, 64, 128, 200, 255, 300. Targets with 4-byte `u64` alignment
+/// (i686) differ and are not modelled.
+namespace rust_layout {
+inline constexpr size_t W = sizeof(void*);
+
+/// `size_of::<crate::packet_store::ParkedPayload>()` (the `Managed`
+/// variant): 32 / 40 bytes on 32-bit no_std / std, 64 / 80 on 64-bit.
+#if SEDSNET_FEATURE_STD
+inline constexpr size_t PARKED_PAYLOAD = 10 * W;
+#else
+inline constexpr size_t PARKED_PAYLOAD = 8 * W;
+#endif
+
+/// `size_of::<SmallPayload<K>>()` without `compact-packet-store`:
+/// `Inline { len: u8, buf: [u8; K] }` or `Heap(Arc<[u8]>)`. While the
+/// inline variant fits beside the `Arc`'s non-null pointer (K + 1 <= W)
+/// the enum is niche-filled to the `Arc`'s two words; otherwise it is
+/// tagged: tag + len + K bytes, at least tag + `Arc`.
+constexpr size_t small_payload_plain(size_t k) {
+    if (k + 1 <= W) return 2 * W;
+    const size_t inl = small_payload_detail::round_up(k + 2, W);
+    return inl > 3 * W ? inl : 3 * W;
+}
+/// Whether `SmallPayload<K>` (plain) has a free niche (its tag byte at
+/// offset 0): true for the tagged layout only.
+constexpr bool small_payload_plain_has_niche(size_t k) { return k + 1 > W; }
+
+/// `size_of::<SmallPayload<K>>()` with `compact-packet-store` (third
+/// variant `Managed(ParkedPayload)`). Measured: niche-filled into the
+/// `ParkedPayload` while K <= size - 6 (32-bit) / size - 10 (64-bit);
+/// beyond that, the larger of tag + `ParkedPayload` and K + 3 bytes,
+/// rounded to pointer alignment.
+constexpr size_t small_payload_managed(size_t k) {
+    const size_t niche_room = W == 8 ? 10 : 6;
+    if (k + niche_room <= PARKED_PAYLOAD) return PARKED_PAYLOAD;
+    const size_t tagged = W + PARKED_PAYLOAD;
+    const size_t inl = small_payload_detail::round_up(k + 3, W);
+    return inl > tagged ? inl : tagged;
+}
+
+/// `size_of::<StandardSmallPayload>()` without `compact-packet-store`: the
+/// macro's `enum { Inline1(SmallPayload<1>), .., InlineL(SmallPayload<L>),
+/// Heap(Arc<[u8]>) }` with L the largest power of two <= `n`. The largest
+/// variant's tag byte is a niche when every other variant fits at offset W
+/// inside it; otherwise the enum is tagged (W + the largest variant).
+constexpr size_t standard_small_payload_plain(size_t n) {
+    const size_t l = small_payload_detail::largest_pow2_at_most(n);
+    const size_t largest = small_payload_plain(l);
+    size_t other = 2 * W;  // Heap(Arc<[u8]>)
+    if (l >= 2 && small_payload_plain(l / 2) > other) other = small_payload_plain(l / 2);
+    if (small_payload_plain_has_niche(l) && W + other <= largest) return largest;
+    return W + largest;
+}
+}  // namespace rust_layout
+
 /// `SmallPayload<INLINE>`.
 template <size_t INLINE>
 class SmallPayload {
@@ -264,22 +329,10 @@ namespace config {
 /// = SmallPayload<STACK_PAYLOAD_SIZE>` with `compact-packet-store`).
 inline constexpr size_t STANDARD_INLINE_CAPACITY = STACK_PAYLOAD_SIZE;
 
-/// `size_of::<SmallPayload<STACK_PAYLOAD_SIZE>>()` with the `Managed`
-/// variant, measured from the Rust layouts: the inline variant (tag + len +
-/// N bytes) or the managed one (tag + `ParkedPayload`: a `StoredBytes` of
-/// four words plus a `RouterMutex<Option<PinnedBytes>>`, four words more and
-/// a std `Mutex` word on hosted builds). 80 / 72 / 68 bytes for N = 64 on
-/// 64-bit std / 64-bit no_std / 32-bit no_std.
-inline constexpr size_t STANDARD_MANAGED_VARIANT_BYTES =
-#if SEDSNET_FEATURE_STD
-    (sizeof(void*) == 8 ? 80 : 40);
-#else
-    (sizeof(void*) == 8 ? 72 : 36);
-#endif
-inline constexpr size_t STANDARD_SMALL_PAYLOAD_BYTES =
-    small_payload_detail::round_up(STANDARD_INLINE_CAPACITY + 2, sizeof(void*)) > STANDARD_MANAGED_VARIANT_BYTES
-        ? small_payload_detail::round_up(STANDARD_INLINE_CAPACITY + 2, sizeof(void*))
-        : STANDARD_MANAGED_VARIANT_BYTES;
+/// `size_of::<StandardSmallPayload>()` (= `SmallPayload<STACK_PAYLOAD_SIZE>`
+/// with the `Managed` variant): 80 / 72 / 68 bytes for the default 64 on
+/// 64-bit std / 64-bit no_std / 32-bit no_std (see `rust_layout`).
+inline constexpr size_t STANDARD_SMALL_PAYLOAD_BYTES = rust_layout::small_payload_managed(STACK_PAYLOAD_SIZE);
 
 /// `StandardSmallPayload` (= `SmallPayload<STACK_PAYLOAD_SIZE>`).
 using StandardSmallPayload = SmallPayload<STACK_PAYLOAD_SIZE>;
@@ -290,13 +343,9 @@ using StandardSmallPayload = SmallPayload<STACK_PAYLOAD_SIZE>;
 inline constexpr size_t STANDARD_INLINE_CAPACITY = small_payload_detail::largest_pow2_at_most(STACK_PAYLOAD_SIZE);
 
 /// `size_of::<StandardSmallPayload>()` upstream: 72 on 64-bit and 68 on
-/// 32-bit targets for the default `MAX_STACK_PAYLOAD` (64), measured from the
-/// Rust layout (the largest `SmallPayload<N>`: tag + len + N bytes, rounded
-/// to pointer alignment, never below tag + `Arc<[u8]>`).
-inline constexpr size_t STANDARD_SMALL_PAYLOAD_BYTES =
-    small_payload_detail::round_up(STANDARD_INLINE_CAPACITY + 2, sizeof(void*)) > 3 * sizeof(void*)
-        ? small_payload_detail::round_up(STANDARD_INLINE_CAPACITY + 2, sizeof(void*))
-        : 3 * sizeof(void*);
+/// 32-bit targets for the default `MAX_STACK_PAYLOAD` (64); see
+/// `rust_layout::standard_small_payload_plain` for other sizes.
+inline constexpr size_t STANDARD_SMALL_PAYLOAD_BYTES = rust_layout::standard_small_payload_plain(STACK_PAYLOAD_SIZE);
 
 /// `StandardSmallPayload`.
 class StandardSmallPayload {
