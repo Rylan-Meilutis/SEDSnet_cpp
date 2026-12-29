@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "routing_relay_support.hpp"
 #include "routing_support.hpp"
 
 namespace sedsnet::routing_test {
@@ -285,8 +286,30 @@ TEST(RoutingDiscoverySlowLinks, NewlyDiscoveredVariableOwnerGetsOnlyTheCachedLat
     EXPECT_EQ(count_packets_of_type(owner_seen.snapshot(), ty), 1u);
 }
 
-// Not ported: relay_slow_links_get_only_liveness_between_topology_changes
-// (the Relay role is not part of this port yet).
+TEST(RoutingDiscoverySlowLinks, RelaySlowLinksGetOnlyLivenessBetweenTopologyChanges) {
+    ManualClock clock;
+    clock.set(5'000);
+    PacketLog seen;
+    auto relay = new_relay(clock.boxed());
+    const RelaySideId side = relay->add_side_packet("LORA", seen.handler());
+
+    ASSERT_TRUE(relay->note_side_link_probe_sample(side, 250, 5'000).is_ok());
+    ASSERT_TRUE(relay->announce_discovery().is_ok());
+    ASSERT_TRUE(relay->process_tx_queue().is_ok());
+    EXPECT_TRUE(any_of_type(seen.snapshot(), DataType::DISCOVERY_SCHEMA));
+
+    seen.clear();
+    clock.set(5'000 + discovery::DISCOVERY_SLOW_LINK_PING_INTERVAL_MS);
+    auto polled = relay->poll_discovery();
+    ASSERT_TRUE(polled.is_ok());
+    EXPECT_TRUE(polled.value());
+    ASSERT_TRUE(relay->process_tx_queue().is_ok());
+
+    const auto pkts = seen.snapshot();
+    ASSERT_EQ(pkts.size(), 1u);
+    EXPECT_EQ(pkts[0].data_type(), DataType::DISCOVERY_ANNOUNCE);
+    EXPECT_TRUE(discovery::decode_discovery_announce(pkts[0]).value().empty());
+}
 
 #if SEDSNET_FEATURE_TIMESYNC
 TEST(RoutingDiscoverySlowLinks, TimesyncAnnouncesThrottleOnlyTheMeasuredSlowSide) {

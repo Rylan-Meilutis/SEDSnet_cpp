@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "routing_discovery_fixtures.hpp"
+#include "routing_relay_support.hpp"
 
 namespace sedsnet::routing_test {
 namespace {
@@ -232,25 +233,29 @@ TEST(RoutingDiscoveryOwnership, AddressSummaryDoesNotReplaceDetailedEndpointOwne
     EXPECT_EQ(groundstation->reachable_endpoints, std::vector<DataEndpoint>{endpoint});
 }
 
-// Upstream checks a Router and a Relay side by side. The Relay facade
-// (relay.rs) is not in the C++ port yet: only the Router half is ported.
 TEST(RoutingDiscoveryOwnership, MinimalDiscoveryPingPreservesOwnershipUntilExplicitWithdrawal) {
     ensure_topology_test_schema();
     const DataEndpoint endpoint = DataEndpoint::named("RADIO");
     auto router = Router::new_with_clock(RouterConfig{}, zero_clock());
     const RouterSideId side = router->add_side_packet("gs", [](const Packet&) -> Result<void> { return Ok(); });
+    auto relay = new_relay(zero_clock());
+    const RelaySideId relay_side = relay->add_side_packet("gs", [](const Packet&) -> Result<void> { return Ok(); });
     for (const std::vector<DataEndpoint>& endpoints : {std::vector<DataEndpoint>{endpoint}, std::vector<DataEndpoint>{}}) {
         const std::vector<TopologyBoardNode> boards = {board("GS", endpoints, {}, {})};
         const Packet topology = discovery::build_discovery_topology("GS", 1, boards).value();
         ASSERT_TRUE(router->rx_from_side(topology, side).is_ok());
+        ASSERT_TRUE(relay->rx_from_side(relay_side, topology).is_ok());
         const Packet ping = discovery::build_discovery_announce("GS", 2, {}).value();
         ASSERT_TRUE(router->rx_from_side(ping, side).is_ok());
-        const auto snapshot = router->export_topology();
-        const auto& routers = snapshot.routes.at(0).announcers.at(0).routers;
-        auto found = std::find_if(routers.begin(), routers.end(), [](const auto& b) { return b.sender_id == "GS"; });
-        ASSERT_NE(found, routers.end());
-        EXPECT_EQ(found->reachable_endpoints, endpoints)
-            << "empty keepalive must not erase ownership; explicit topology must still withdraw it";
+        ASSERT_TRUE(relay->rx_from_side(relay_side, ping).is_ok());
+        ASSERT_TRUE(relay->process_all_queues().is_ok());
+        for (const auto& snapshot : {router->export_topology(), relay->export_topology()}) {
+            const auto& routers = snapshot.routes.at(0).announcers.at(0).routers;
+            auto found = std::find_if(routers.begin(), routers.end(), [](const auto& b) { return b.sender_id == "GS"; });
+            ASSERT_NE(found, routers.end());
+            EXPECT_EQ(found->reachable_endpoints, endpoints)
+                << "empty keepalive must not erase ownership; explicit topology must still withdraw it";
+        }
     }
 }
 
