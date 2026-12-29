@@ -1,4 +1,4 @@
-// Port of the tests in src/type_stats.rs.
+// Port of upstream src/type_stats.rs (its #[cfg(test)] tests).
 #include <gtest/gtest.h>
 
 #include "type_stats.hpp"
@@ -9,7 +9,8 @@ namespace {
 uint64_t sat(uint64_t a, uint64_t b) { return b > UINT64_MAX - a ? UINT64_MAX : a + b; }
 }  // namespace
 
-TEST(TypeStats, DirectionalFullWidth) {
+TEST(TypeStats, DirectionalSizeAndFullWidth) {
+    EXPECT_LE(sizeof(TypeRuntimeStatsInner), 48u);
     TypeRuntimeStatsInner a;
     a.tx(UINT64_MAX, false, 0);
     a.tx(1, true, 0);

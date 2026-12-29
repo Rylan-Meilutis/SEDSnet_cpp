@@ -1,7 +1,7 @@
 // Port of the time sync unit tests: src/timesync/calendar_tests.rs,
 // src/timesync/slew_absolute_target_tests.rs (the clock tests; the
 // router-driven `remote_source_projection_survives_embedded_polling...`
-// waits for the router port), src/timesync/fast_path_equivalence_tests.rs
+// is in tests/router/timesync_slew_absolute_target_test.cpp), src/timesync/fast_path_equivalence_tests.rs
 // and tests/peer_clock_allocation.rs (allocation refusal through the
 // memory-admission probe, which is how the port's staged allocations fail).
 #include <gtest/gtest.h>
@@ -110,7 +110,7 @@ TEST(TimesyncCalendar, RoundtripsEraAndYearBoundaries) {
     EXPECT_EQ(NetworkTime::from_unix_ns(i128_from_u64(0))->year, 1970);
 }
 
-TEST(TimesyncCalendar, OutOfRangeTimestampsAreRejectedWithoutWraparound) {
+TEST(TimesyncCalendar, OutOfRangeCalendarTimestampsAreRejectedWithoutWraparound) {
     EXPECT_EQ(NetworkTime::from_unix_ns(i128_from_i64(-1)), std::nullopt);
     EXPECT_EQ(NetworkTime::from_unix_ns(i128_max()), std::nullopt);
     i128 last = *nt(INT32_MAX, 12, 31, 23, 59, 59, 999'999'999).as_unix_ns();

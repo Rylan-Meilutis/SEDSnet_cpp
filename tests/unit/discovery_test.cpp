@@ -183,15 +183,24 @@ TEST(DiscoveryBoundedDecode, UnknownManagedVariableIdsSurviveDiscoveryBeforeSche
     EXPECT_EQ(decode_managed_variable_request(request.value()).value(), unknown);
 }
 
-TEST(DiscoveryBoundedDecode, CorruptCountsAreRejectedWithoutReserving) {
+TEST(DiscoveryBoundedDecode, CorruptTimesyncCountIsRejectedWithoutReserving) {
     uint8_t max[4];
     write_le<uint32_t>(UINT32_MAX, max);
     EXPECT_TRUE(decode_discovery_timesync_sources_payload(max).is_err());
+}
+
+TEST(DiscoveryBoundedDecode, CorruptTopologyCountIsRejectedWithoutReserving) {
+    uint8_t max[4];
+    write_le<uint32_t>(UINT32_MAX, max);
     EXPECT_TRUE(decode_discovery_topology_payload(max).is_err());
+}
+
+TEST(DiscoveryBoundedDecode, CorruptSchemaCountsAreRejectedWithoutReserving) {
     std::vector<uint8_t> endpoints;
     push_le<uint32_t>(endpoints, 3);
     push_le<uint32_t>(endpoints, UINT32_MAX);
     EXPECT_TRUE(decode_discovery_schema_payload(endpoints).is_err());
+
     std::vector<uint8_t> types;
     push_le<uint32_t>(types, 3);
     push_le<uint32_t>(types, 0);
