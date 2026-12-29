@@ -8,6 +8,7 @@
 #include <tuple>
 
 #include "../unit/side_transport_test_support.hpp"
+#include "routing_relay_support.hpp"
 #include "routing_schema_support.hpp"
 #include "side_transport/tx_progress.hpp"
 
@@ -530,9 +531,7 @@ TEST(RoutingScopedSchemaRecovery, Finite192ByteSharedMediumCompletesMissingCatal
 
 TEST(RoutingScopedSchemaRecovery, ExcludedRouterAndRelayStillForwardScopedRequestToDownstreamTarget) {
     ensure_common_test_schema();
-    // Not ported: the `relay_role = true` iteration (crate::relay::Relay is
-    // ported after the router). The router iteration is.
-    for (bool relay_role : {false}) {
+    for (bool relay_role : {false, true}) {
         Node downstream = capture_node("DOWNSTREAM", shared_time(1000));
         ASSERT_TRUE(downstream.router->set_address_assignment(router::AddressAssignmentMode::Static(0x2222)).is_ok());
         FrameLog captured;
@@ -540,7 +539,14 @@ TEST(RoutingScopedSchemaRecovery, ExcludedRouterAndRelayStillForwardScopedReques
         auto request = discovery::build_scoped_discovery_schema_request("RECOVERER", 1000, scope);
         ASSERT_TRUE(request.is_ok());
         auto wire = wire_format::pack_packet(request.value());
-        {
+        if (relay_role) {
+            auto transit = new_relay_with_config(RelayConfig::make().with_sender("TRANSIT"), fixed_clock(1000));
+            const RelaySideId source =
+                transit->add_side_packed("upstream", [](std::span<const uint8_t>) -> Result<void> { return Ok(); });
+            transit->add_side_packed("downstream", captured.handler());
+            ASSERT_TRUE(transit->rx_packed_from_side(source, wire).is_ok());
+            ASSERT_TRUE(transit->drain_queues_with_timeout(0).is_ok());
+        } else {
             auto transit = Router::new_with_clock(sender_config("TRANSIT"), fixed_clock(1000));
             const RouterSideId source =
                 transit->add_side_packed("upstream", [](std::span<const uint8_t>) -> Result<void> { return Ok(); });

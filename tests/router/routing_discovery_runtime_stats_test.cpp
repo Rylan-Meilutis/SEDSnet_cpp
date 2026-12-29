@@ -7,6 +7,7 @@
 #include <mutex>
 #include <vector>
 
+#include "routing_relay_support.hpp"
 #include "routing_support.hpp"
 
 namespace sedsnet::routing_test {
@@ -180,9 +181,101 @@ TEST(RoutingDiscoveryRuntimeStats, RouterExportsRuntimeStatsWithRouteAndTypeDeta
     EXPECT_EQ(side_b_gps, 0u);
 }
 
-// Not ported: relay_exports_runtime_stats_with_route_and_bandwidth_details
-// (the Relay role is not part of this port yet; it is ported after the
-// router).
+TEST(RoutingDiscoveryRuntimeStats, RelayExportsRuntimeStatsWithRouteAndBandwidthDetails) {
+    ensure_topology_test_schema();
+
+    ManualClock clock;
+    auto relay = new_relay(clock.boxed());
+    const RelaySideId side_a = relay->add_side_packet("A", [clock](const Packet&) -> Result<void> {
+        clock.advance(1);
+        return Ok();
+    });
+    const RelaySideId side_b = relay->add_side_packet("B", [clock](const Packet&) -> Result<void> {
+        clock.advance(4);
+        return Ok();
+    });
+    const RelaySideId side_c = relay->add_side_packet("C", [](const Packet&) -> Result<void> { return Ok(); });
+
+    const DataEndpoint radio = DataEndpoint::named("RADIO");
+    const DataType gps = DataType::named("GPS_DATA");
+    ASSERT_TRUE(relay->rx_from_side(side_a, announce("REMOTE_A", 0, {radio})).is_ok());
+    ASSERT_TRUE(relay->rx_from_side(side_b, announce("REMOTE_B", 1, {radio})).is_ok());
+    ASSERT_TRUE(relay->process_rx_queue().is_ok());
+
+    ASSERT_TRUE(relay->set_source_route_mode(side_c, RouteSelectionMode::Weighted).is_ok());
+    ASSERT_TRUE(relay->set_route(side_c, side_b, false).is_ok());
+    ASSERT_TRUE(relay->set_route_weight(side_c, side_a, 2).is_ok());
+    ASSERT_TRUE(relay->set_route_weight(side_c, side_b, 1).is_ok());
+    ASSERT_TRUE(relay->set_route_priority(side_c, side_a, 4).is_ok());
+    ASSERT_TRUE(relay->set_typed_route(side_c, gps, side_a, true).is_ok());
+    ASSERT_TRUE(relay->set_typed_route(side_c, gps, side_b, false).is_ok());
+
+    for (uint64_t seq = 0; seq < 6; ++seq) {
+        const float s = static_cast<float>(seq);
+        ASSERT_TRUE(relay->rx_from_side(side_c, f32_packet(gps, {s, s + 1.0f, s + 2.0f}, {radio}, seq)).is_ok());
+    }
+    const auto queued = relay->export_runtime_stats();
+    EXPECT_EQ(queued.queues.rx_len, 6u);
+    EXPECT_GT(queued.queues.rx_bytes, 0u);
+    ASSERT_TRUE(relay->process_all_queues().is_ok());
+
+    const auto stats = relay->export_runtime_stats();
+    {
+        auto it = std::find_if(stats.route_modes.begin(), stats.route_modes.end(),
+                               [&](const auto& mode) { return mode.src_side_id == std::optional<size_t>(side_c); });
+        ASSERT_NE(it, stats.route_modes.end());
+        EXPECT_EQ(it->selection_mode, std::optional<RouteSelectionMode>(RouteSelectionMode::Weighted));
+    }
+    const std::optional<size_t> src_c = side_c;
+    EXPECT_TRUE(std::any_of(stats.route_overrides.begin(), stats.route_overrides.end(), [&](const auto& route) {
+        return route.src_side_id == src_c && route.dst_side_id == side_b && !route.enabled;
+    }));
+    EXPECT_TRUE(std::any_of(stats.route_weights.begin(), stats.route_weights.end(), [&](const auto& weight) {
+        return weight.src_side_id == src_c && weight.dst_side_id == side_a && weight.weight == 2;
+    }));
+    EXPECT_TRUE(std::any_of(stats.route_priorities.begin(), stats.route_priorities.end(), [&](const auto& priority) {
+        return priority.src_side_id == src_c && priority.dst_side_id == side_a && priority.priority == 4;
+    }));
+    EXPECT_TRUE(std::any_of(stats.typed_route_overrides.begin(), stats.typed_route_overrides.end(),
+                            [&](const auto& route) {
+                                return route.src_side_id == src_c && route.data_type == gps &&
+                                       route.dst_side_id == side_a && route.enabled;
+                            }));
+    EXPECT_TRUE(std::any_of(stats.typed_route_overrides.begin(), stats.typed_route_overrides.end(),
+                            [&](const auto& route) {
+                                return route.src_side_id == src_c && route.data_type == gps &&
+                                       route.dst_side_id == side_b && !route.enabled;
+                            }));
+    EXPECT_EQ(stats.queues.rx_len, 0u);
+    EXPECT_EQ(stats.queues.tx_len, 0u);
+    EXPECT_EQ(stats.total_handler_failures, 0u);
+    EXPECT_EQ(stats.total_handler_retries, 0u);
+
+    const auto& ingress_stats = side_stats(stats, side_c);
+    EXPECT_EQ(ingress_stats.rx_packets, 6u);
+    EXPECT_EQ(ingress_stats.relayed_rx_packets, 6u);
+    EXPECT_LE(stats.reliable.reliable_return_route_count, static_cast<size_t>(ingress_stats.rx_packets));
+    const auto& ingress_type = type_stats(ingress_stats, gps);
+    EXPECT_EQ(ingress_type.rx_packets, 6u);
+    EXPECT_EQ(ingress_type.relayed_rx_packets, 6u);
+    const auto& egress_a = side_stats(stats, side_a);
+    const auto& egress_b = side_stats(stats, side_b);
+    EXPECT_GT(egress_a.tx_packets, egress_b.tx_packets);
+    EXPECT_GT(egress_a.adaptive.estimated_capacity_bps, 0u);
+    EXPECT_GT(egress_a.adaptive.current_usage_bps, 0u);
+    EXPECT_GE(egress_a.adaptive.peak_usage_bps, egress_a.adaptive.current_usage_bps);
+    EXPECT_EQ(egress_a.adaptive.effective_weight, std::max<uint64_t>(egress_a.adaptive.available_headroom_bps, 1));
+    EXPECT_GT(egress_a.adaptive.last_observed_ms, 0u);
+    uint64_t egress_b_gps = 0;
+    for (const auto& item : egress_b.data_types) {
+        if (item.data_type == gps) {
+            egress_b_gps = item.tx_packets;
+            break;
+        }
+    }
+    EXPECT_EQ(egress_b_gps, 0u);
+    EXPECT_GE(stats.discovery.route_count, 2u);
+}
 
 TEST(RoutingDiscoveryRuntimeStats, RouterRuntimeStatsTrackIngressLocalHandlerFailuresAndRelayedRx) {
     ensure_topology_test_schema();
@@ -216,7 +309,59 @@ TEST(RoutingDiscoveryRuntimeStats, RouterRuntimeStatsTrackIngressLocalHandlerFai
     EXPECT_EQ(gps_stats.handler_failures, 1u);
 }
 
-// Not ported: relay_runtime_stats_track_tx_failures_and_retries (the Relay
-// role is not part of this port yet).
+TEST(RoutingDiscoveryRuntimeStats, RelayRuntimeStatsTrackTxFailuresAndRetries) {
+    ensure_topology_test_schema();
+
+    auto relay = new_relay(zero_clock());
+    const RelaySideId side_a = relay->add_side_packet(
+        "A", [](const Packet&) -> Result<void> { return Err(TelemetryError::Io("side tx failed hard")); });
+    const RelaySideId side_b = relay->add_side_packet("B", [](const Packet&) -> Result<void> { return Ok(); });
+    const RelaySideId side_c = relay->add_side_packet("C", [](const Packet&) -> Result<void> { return Ok(); });
+
+    const DataEndpoint radio = DataEndpoint::named("RADIO");
+    const DataType gps = DataType::named("GPS_DATA");
+    ASSERT_TRUE(relay->rx_from_side(side_a, announce("REMOTE_A", 0, {radio})).is_ok());
+    ASSERT_TRUE(relay->process_rx_queue().is_ok());
+
+    ASSERT_TRUE(relay->set_source_route_mode(side_c, RouteSelectionMode::Failover).is_ok());
+    ASSERT_TRUE(relay->set_route(side_c, side_b, false).is_ok());
+    ASSERT_TRUE(relay->set_route_priority(side_c, side_a, 0).is_ok());
+
+    ASSERT_TRUE(relay->rx_from_side(side_c, f32_packet(gps, {9.0f, 8.0f, 7.0f}, {radio}, 42)).is_ok());
+    const Result<void> processed = relay->process_all_queues();
+    ASSERT_TRUE(processed.is_err());
+    EXPECT_TRUE(processed.error().is(TelemetryError::Kind::Io, "side tx failed hard"));
+
+    const auto stats = relay->export_runtime_stats();
+    const auto& failing_side = side_stats(stats, side_a);
+    const auto& ingress = side_stats(stats, side_c);
+    uint64_t gps_failures = 0;
+    uint64_t gps_tx_retries = 0;
+    for (const auto& item : failing_side.data_types) {
+        if (item.data_type == gps) {
+            gps_failures = item.handler_failures;
+            gps_tx_retries = item.tx_retries;
+            break;
+        }
+    }
+
+    const std::optional<size_t> src_c = side_c;
+    EXPECT_EQ(stats.total_handler_failures, 1u);
+    EXPECT_EQ(stats.total_handler_retries, 1u);
+    EXPECT_TRUE(std::any_of(stats.route_overrides.begin(), stats.route_overrides.end(), [&](const auto& route) {
+        return route.src_side_id == src_c && route.dst_side_id == side_b && !route.enabled;
+    }));
+    EXPECT_TRUE(std::any_of(stats.route_priorities.begin(), stats.route_priorities.end(), [&](const auto& priority) {
+        return priority.src_side_id == src_c && priority.dst_side_id == side_a && priority.priority == 0;
+    }));
+    EXPECT_EQ(ingress.rx_packets, 1u);
+    EXPECT_EQ(ingress.relayed_rx_packets, 1u);
+    EXPECT_EQ(failing_side.tx_packets, 0u);
+    EXPECT_EQ(failing_side.tx_handler_failures, 1u);
+    EXPECT_EQ(failing_side.tx_retries, 1u);
+    EXPECT_EQ(failing_side.total_handler_retries, 1u);
+    EXPECT_EQ(gps_failures, 0u);
+    EXPECT_EQ(gps_tx_retries, 0u);
+}
 
 }  // namespace sedsnet::routing_test
