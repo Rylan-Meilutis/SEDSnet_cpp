@@ -2,6 +2,7 @@
 // receiver progress must not request a redundant active catalog. The capture
 // fixture (src/tests/fixtures/schema-progress-20261027.json upstream) is
 // copied unmodified to tests/router/data/.
+#include <cstdio>
 #include <cstdlib>
 
 #include "../unit/side_transport_test_support.hpp"
@@ -80,8 +81,6 @@ std::vector<Frame> fixture_frames() {
     return frames;
 }
 
-// Upstream re-runs this test in a child process for a fresh registry; here
-// it runs in-process.
 void captured_same_peer_progress_body() {
     Receiver r = receiver();
     const auto frames = fixture_frames();
@@ -122,7 +121,19 @@ void captured_same_peer_progress_body() {
 }
 
 TEST(RoutingSchemaReceiveProgress, CapturedSamePeerProgressDefersRedundantSchemaRequestUntilComplete) {
-    captured_same_peer_progress_body();
+    // Upstream re-runs this test in a child process (SEDS_SCHEMA_PROGRESS_CAPTURE_CHILD)
+    // so the captured catalog merges into a fresh registry, untouched by the
+    // schema other tests in the binary registered; gtest's "threadsafe"
+    // death-test style re-executes the binary for just this test.
+    GTEST_FLAG_SET(death_test_style, "threadsafe");
+    EXPECT_EXIT(
+        {
+            captured_same_peer_progress_body();
+            std::fflush(stdout);
+            std::fflush(stderr);
+            std::_Exit(::testing::Test::HasFailure() ? 1 : 0);
+        },
+        ::testing::ExitedWithCode(0), "");
 }
 
 TEST(RoutingSchemaReceiveProgress, DuplicatesStallAndExpiryResumeTheOriginalDueRecovery) {
