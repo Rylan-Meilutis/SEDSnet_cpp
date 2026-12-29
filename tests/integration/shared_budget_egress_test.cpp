@@ -20,46 +20,16 @@
 #include <vector>
 
 #include "config.hpp"
-#include "crc32.hpp"
 #include "discovery.hpp"
 #include "packet.hpp"
 #include "relay.hpp"
 #include "router.hpp"
+#include "side_chunk.hpp"
 #include "wire_format.hpp"
 
 // `#![cfg(feature = "std")]` upstream.
 #if SEDSNET_FEATURE_STD
 
-// Mirrors upstream tests/support/side_chunk.rs (only what this file uses):
-// side-transport chunk frames (kind 0x61),
-// `0x61 | transfer u16 LE | ULEB128 position | bytes | CRC32 LE`, where
-// position = total * (total - 1) / 2 + index.
-namespace shared_budget_egress_side_chunk {
-
-/// A chunk frame; `transfer` is truncated to its 16-bit wire form.
-static std::vector<uint8_t> chunk_frame(uint32_t transfer, uint16_t index, uint16_t total,
-                                        std::span<const uint8_t> payload) {
-    std::vector<uint8_t> out{0x61};
-    const auto t = static_cast<uint16_t>(transfer);
-    out.push_back(static_cast<uint8_t>(t & 0xff));
-    out.push_back(static_cast<uint8_t>(t >> 8));
-    uint64_t position = uint64_t{total} * (uint64_t{total} - 1) / 2 + uint64_t{index};
-    for (;;) {
-        const auto byte = static_cast<uint8_t>(position & 0x7f);
-        position >>= 7;
-        if (position == 0) {
-            out.push_back(byte);
-            break;
-        }
-        out.push_back(byte | 0x80);
-    }
-    out.insert(out.end(), payload.begin(), payload.end());
-    const uint32_t crc = sedsnet::crc32::crc32_software(out);
-    for (int i = 0; i < 4; ++i) out.push_back(static_cast<uint8_t>(crc >> (8 * i)));
-    return out;
-}
-
-}  // namespace shared_budget_egress_side_chunk
 
 namespace sedsnet::shared_budget_egress_test {
 namespace {
@@ -150,7 +120,7 @@ std::vector<std::span<const uint8_t>> chunks(const std::vector<uint8_t>& raw, si
 }
 
 std::vector<uint8_t> fragment(uint32_t id, size_t index, const std::vector<std::span<const uint8_t>>& parts) {
-    return shared_budget_egress_side_chunk::chunk_frame(id, static_cast<uint16_t>(index),
+    return ::side_chunk::chunk_frame(id, static_cast<uint16_t>(index),
                                                         static_cast<uint16_t>(parts.size()), parts[index]);
 }
 
