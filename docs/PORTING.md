@@ -65,8 +65,37 @@ with `-fno-exceptions -fno-rtti`). No iostreams in library code.
 
 ## Tests
 
-- Port upstream unit tests for each module into `tests/unit/<module>_test.cpp`
-  (GoogleTest), prioritising anything that checks bytes, limits or errors.
+- Every upstream test has a C++ counterpart or a recorded reason why not;
+  `docs/TEST_PARITY.md` is the map. Where a port goes:
+  - `tests/unit/<module>_test.cpp`: `#[cfg(test)]` tests that need neither
+    the Router nor test-only hooks. Links the shipped library and builds in
+    every configuration.
+  - `tests/router/`, `tests/capi/`: Router/Relay and C API tests (host
+    builds). They link `sedsnet_testhooks`, a library build with
+    `SEDSNET_TEST_HOOKS=1`, which compiles upstream's `#[cfg(test)]` items;
+    add a hook there, behind `#if SEDSNET_TEST_HOOKS`, when a ported test
+    needs one.
+  - `tests/integration/<name>_test.cpp`: upstream's `tests/*.rs` and
+    `tests/rust-system-test/**`, public API only, against the shipped
+    library, in every configuration (one executable;
+    `telemetry_lock_hooks.cpp` supplies the no-std lock hooks once,
+    `process_support.hpp` re-executes the binary for upstream's child
+    process tests).
+  - `tests/alloc/<name>_test.cpp` or `tests/alloc/<name>/`: an integration
+    test crate with a `#[global_allocator]`, as its own executable that
+    replaces `operator new`/`delete` to count, track or refuse what the
+    upstream allocator does (`tests/alloc/alloc_support.hpp`). Keep
+    upstream's exact counts: an allocation C++ makes where Rust does not is
+    a library bug.
+  - Name each test after its upstream fn in CamelCase, start each file
+    with `// Port of upstream <path>`, turn `#[ignore]` into `DISABLED_`,
+    gate on the same `SEDSNET_FEATURE_*` as upstream, and record a test
+    that cannot be ported as `// Not ported: <fn> -- <reason>`. The parity
+    table is generated from those names and comments.
+  - ctest runs every test in its own process, as upstream's per-crate
+    processes and child-process tests isolate theirs; a few tests depend
+    on process-wide state (the schema registry, timestamp nonces) and only
+    pass that way.
 - Golden data: `tests/fixtures/cross_binding_vectors.txt` (from upstream).
 - Acceptance: upstream's own C programs in `c-system-test/` and
   `c-example-code/` (copied unmodified) must build and pass against this
