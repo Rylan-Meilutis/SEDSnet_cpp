@@ -1,7 +1,8 @@
 // Port of src/router/state_fairness.rs: `RouterInner` codec queue owners,
 // replay markers and fair bulk-victim selection. (Upstream's `#[cfg(test)]`
-// cross-checks of the kept bulk summaries and its `fair_tag_test_switch`
-// are test-only and not part of the library.)
+// cross-checks of the kept bulk summaries are test-only and not part of the
+// library; its `fair_tag_test_switch` is honoured in SEDSNET_TEST_HOOKS
+// builds.)
 #include "router.hpp"
 
 #include "admission_fairness.hpp"
@@ -254,6 +255,9 @@ bool RouterInner::tag_fair_queues(bool allocate) {
 admission_fairness::Loads RouterInner::bulk_loads(uint8_t priority) { return bulk_loads_with(priority, true); }
 
 admission_fairness::Loads RouterInner::bulk_loads_with(uint8_t priority, bool allocate) {
+#if SEDSNET_TEST_HOOKS && SEDSNET_FEATURE_STD
+    if (fair_tag_test_switch::disabled()) return bulk_loads_untagged(priority);
+#endif
     if (!tag_fair_queues(allocate)) return bulk_loads_untagged(priority);
     admission_fairness::Loads loads;
     const auto [rx_front, rx_back] = received_queue.tags();
@@ -276,6 +280,12 @@ std::pair<std::optional<uint32_t>, std::optional<QueueSummaries>> RouterInner::b
 }
 
 std::optional<QueueSummaries> RouterInner::bulk_loads_scan(uint8_t priority, admission_fairness::Loads& loads) {
+#if SEDSNET_TEST_HOOKS && SEDSNET_FEATURE_STD
+    if (fair_tag_test_switch::disabled()) {
+        bulk_loads_untagged_into(priority, loads);
+        return std::nullopt;
+    }
+#endif
     if (!tag_fair_queues(true)) {
         bulk_loads_untagged_into(priority, loads);
         return std::nullopt;
@@ -361,6 +371,9 @@ std::optional<std::pair<RouterQueueKind, size_t>> RouterInner::bulk_victim(uint3
 
 std::optional<std::pair<RouterQueueKind, size_t>> RouterInner::bulk_victim_with(
     uint32_t owner, uint8_t priority, std::optional<uint32_t> incoming_stream, bool allocate) {
+#if SEDSNET_TEST_HOOKS && SEDSNET_FEATURE_STD
+    if (fair_tag_test_switch::disabled()) return bulk_victim_untagged(owner, priority, incoming_stream);
+#endif
     if (!tag_fair_queues(allocate)) return bulk_victim_untagged(owner, priority, incoming_stream);
     return bulk_victim_tagged(owner, priority, incoming_stream);
 }
