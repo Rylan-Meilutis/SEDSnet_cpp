@@ -19,11 +19,9 @@
 #include "router.hpp"
 #include "wire_format.hpp"
 
-// The no_std library delegates synchronization to the platform. This test is
-// single-threaded, so no-op host shims are sufficient to execute that path.
-// (Weak, so another test file of this executable may provide its own.)
-extern "C" __attribute__((weak)) void telemetry_lock(void) {}
-extern "C" __attribute__((weak)) void telemetry_unlock(void) {}
+// Upstream's no-op telemetry_lock/telemetry_unlock shims (the no_std
+// library delegates synchronization to the platform) are in
+// telemetry_lock_hooks.cpp, shared by the whole integration executable.
 
 namespace sedsnet::embedded_memory_behavior_test {
 namespace {
