@@ -22,6 +22,14 @@ bool sedsnet_alloc_test::on_alloc(std::size_t, std::size_t) {
 }
 void sedsnet_alloc_test::on_dealloc(std::size_t, std::size_t) {}
 
+#if !SEDSNET_FEATURE_STD
+// Upstream's file has no feature gate. An embedded (no_std) build of it
+// needs the application's lock hooks, which a firmware provides; these are
+// the no-op hooks upstream's single-threaded no_std tests define.
+extern "C" void telemetry_lock(void) {}
+extern "C" void telemetry_unlock(void) {}
+#endif
+
 namespace {
 
 using namespace sedsnet;

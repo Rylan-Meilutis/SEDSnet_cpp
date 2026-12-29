@@ -75,9 +75,9 @@ TEST(CompactPacketNoAlloc, FixedCodecAndChunkScratchNeverAllocateAfterStartup) {
     ASSERT_TRUE(required.is_ok());
     COUNT = 0;
     bool rejected = BoundedPacketCodec::make(128, required.value().total_bytes - 1).is_err();
-    size_t count = take_count();
+    size_t rejection_count = take_count();
     EXPECT_TRUE(rejected);
-    EXPECT_EQ(count, 0u) << "budget rejection must happen before allocation";
+    EXPECT_EQ(rejection_count, 0u) << "budget rejection must happen before allocation";
     auto made_codec = BoundedPacketCodec::make(128, required.value().total_bytes);
     ASSERT_TRUE(made_codec.is_ok());
     auto codec = std::move(made_codec).value();
