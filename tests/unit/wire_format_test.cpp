@@ -7,8 +7,10 @@
 // - src/tests/zstd_frame_golden.rs
 // - src/tests/compression_memory_tests.rs
 //
-// Not ported: src/tests/crc_once.rs (every test drives a Router bridge), and
-// `canonical_managed_cost_reads_metadata_without_pin_or_arena_change`
+// src/tests/crc_once.rs drives a Router bridge, so it lives with the router
+// suites: tests/router/rx_crc_once_test.cpp.
+//
+// Not ported: `canonical_managed_cost_reads_metadata_without_pin_or_arena_change`
 // (compact-packet-store feature, not built by default).
 #include <gtest/gtest.h>
 #include <zstd.h>
