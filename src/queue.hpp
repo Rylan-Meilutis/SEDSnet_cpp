@@ -27,6 +27,7 @@
 #pragma once
 
 #include <algorithm>
+#include "platform.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -484,7 +485,7 @@ public:
     }
     TagRuns tags() const {
         // "tag_items succeeded"
-        if (!lane_) std::abort();
+        if (!lane_) SEDSNET_PANIC("tag_items succeeded");
         return lane_->tags.as_slices();
     }
 #endif
@@ -527,9 +528,9 @@ private:
 
 template <class T>
 BoundedDeque<T> BoundedDeque<T>::make(size_t max_bytes, size_t starting_bytes, double grow_mult) {
-    if (starting_bytes > max_bytes) std::abort();  // "starting_bytes must be less than max_bytes"
-    if (max_bytes == 0) std::abort();              // "max_bytes must be greater than 0"
-    if (grow_mult < 1.0) std::abort();             // "grow_mult must be at least 1.0"
+    if (starting_bytes > max_bytes) SEDSNET_PANIC("starting_bytes must be less than max_bytes");  // "starting_bytes must be less than max_bytes"
+    if (max_bytes == 0) SEDSNET_PANIC("max_bytes must be greater than 0");              // "max_bytes must be greater than 0"
+    if (grow_mult < 1.0) SEDSNET_PANIC("grow_mult must be at least 1.0");             // "grow_mult must be at least 1.0"
     const size_t min_cost = RustSizeOf<T>::value > 0 ? RustSizeOf<T>::value : 1;
     const size_t max_elems = std::max<size_t>(max_bytes / min_cost, 1);
     const size_t starting_elems = starting_bytes / min_cost;

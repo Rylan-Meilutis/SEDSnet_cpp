@@ -307,8 +307,11 @@ Test-only upstream files get no .cpp: `router/hop_timeout_causal_tests.rs`,
 
 ### Other rules
 
-- Panics (`assert!`, `expect`, `unreachable!`) abort, with the upstream
-  message in a comment. `debug_assert!` is omitted.
+- Panics (`assert!`, `expect`, `unreachable!`) call `SEDSNET_PANIC("<upstream
+  message>")` (src/platform.hpp): on bare metal that reports through
+  `telemetry_panic_hook` and halts, as upstream's panic handler does; hosted
+  builds print the message and abort. Never call `std::abort()` directly.
+  `debug_assert!` is omitted.
 - Feature gates: `#[cfg(feature = "x-y")]` -> `#if SEDSNET_FEATURE_X_Y`;
   `cfg(sedsnet_fec_rx)` -> `SEDSNET_FEC_RX` and `cfg(sedsnet_fec_xor)` ->
   `SEDSNET_FEC_XOR` (both from fec.hpp). Module gates are in the table.

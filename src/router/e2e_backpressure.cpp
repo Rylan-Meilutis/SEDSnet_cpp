@@ -1,6 +1,7 @@
 // Port of src/router/e2e_backpressure.rs: stable ownership for
 // publisher-side E2E retries through side backpressure.
 #include <cstdlib>
+#include "platform.hpp"
 
 #include "router.hpp"
 
@@ -102,7 +103,7 @@ Result<void> Router::prepare_e2e_child_for_send(TxClaim claim, size_t side, Rout
     std::optional<size_t> index = st->claim_index(claim.token);
     if (!index) return Err(TelemetryError::Io("side tx busy"));
     const TxQueued* old = st->transmit_queue.get(*index);
-    if (old == nullptr) std::abort();  // expect("claimed child")
+    if (old == nullptr) SEDSNET_PANIC("claimed child");  // expect("claimed child")
     size_t old_cost = old->byte_cost();
     TxQueued replacement = *old;
     auto* retained = replacement.item.as_to_side();
@@ -116,7 +117,7 @@ Result<void> Router::prepare_e2e_child_for_send(TxClaim claim, size_t side, Rout
         return Err(TelemetryError::Io("memory pressure"));
     }
     const auto* prepared_side = replacement.item.as_to_side();
-    if (prepared_side == nullptr) std::abort();  // unreachable!()
+    if (prepared_side == nullptr) SEDSNET_PANIC("internal error: entered unreachable code");  // unreachable!()
     RouterItem prepared = prepared_side->data;
     SEDS_TRY(st->transmit_queue.update_admitted(*index, cost, [&](TxQueued& owner) { owner = std::move(replacement); }));
     data = std::move(prepared);

@@ -1,6 +1,7 @@
 // Port of src/config/embedded_query.rs: no_std registry lookups, export and
 // snapshot merge.
 #include "config/embedded_store.hpp"
+#include "platform.hpp"
 
 #if !SEDSNET_FEATURE_STD
 
@@ -24,7 +25,7 @@ SchemaMergeReport merge_schema_snapshot(const RuntimeSchemaSnapshot& snapshot) {
     for (const auto& def : snapshot.endpoints) owned.endpoints.push_back(own_embedded_endpoint(def));
     for (const auto& def : snapshot.types) owned.types.push_back(own_embedded_type(def));
     auto r = merge_owned_schema_snapshot_with_budget(std::move(owned), SIZE_MAX);
-    if (r.is_err()) std::abort();  // "unbounded embedded schema merge"
+    if (r.is_err()) SEDSNET_PANIC("unbounded embedded schema merge");  // "unbounded embedded schema merge"
     return r.value();
 }
 

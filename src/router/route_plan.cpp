@@ -1,6 +1,7 @@
 // Port of src/router/route_plan.rs: route plan cache, discovery route tables
 // and remote side planning.
 #include "router.hpp"
+#include "platform.hpp"
 
 #include <algorithm>
 
@@ -249,13 +250,13 @@ void Router::verify_cached_route_plan(const RouterItem& data, std::optional<Rout
     route_plan_test_counter::note_verified();
     bool pure = true;
     auto plan = remote_side_plan_uncached(data, exclude, select_routes, pure);
-    if (plan.is_err()) std::abort();  // "cached route plan has a full plan"
+    if (plan.is_err()) SEDSNET_PANIC("cached route plan has a full plan");  // "cached route plan has a full plan"
     const std::vector<RouterSideId>& sides = plan.value().target;
-    if (!pure) std::abort();  // "cached route plan required a selection step"
+    if (!pure) SEDSNET_PANIC("cached route plan required a selection step");  // "cached route plan required a selection step"
     std::optional<RouterSideId> first;
     if (!sides.empty()) first = sides.front();
-    if (first != cached) std::abort();  // "cached route plan differs from the full plan"
-    if (sides.size() > 1) std::abort();  // "cached route plan lost a side"
+    if (first != cached) SEDSNET_PANIC("cached route plan differs from the full plan");  // "cached route plan differs from the full plan"
+    if (sides.size() > 1) SEDSNET_PANIC("cached route plan lost a side");  // "cached route plan lost a side"
 }
 #endif
 

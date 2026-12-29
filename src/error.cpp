@@ -1,5 +1,6 @@
 // Port of src/error.rs.
 #include "error.hpp"
+#include "platform.hpp"
 
 #include "diag_text.hpp"
 
@@ -72,8 +73,12 @@ bool operator==(const TelemetryError& a, const TelemetryError& b) {
     using K = TelemetryError::Kind;
     switch (a.kind_) {
         case K::GenericError:
+#if SEDSNET_FEATURE_STD
             if (a.generic_.has_value() != b.generic_.has_value()) return false;
             return !a.generic_.has_value() || *a.generic_ == *b.generic_;
+#else
+            return true;
+#endif
         case K::SizeMismatch:
         case K::TypeMismatch:
             return a.expected_ == b.expected_ && a.got_ == b.got_;
@@ -90,3 +95,11 @@ bool operator==(const TelemetryError& a, const TelemetryError& b) {
 }
 
 }  // namespace sedsnet
+
+namespace sedsnet::result_detail {
+// Rust's `unwrap` / `unwrap_err` on the wrong variant panics.
+void bad_access(bool want_ok) noexcept {
+    if (want_ok) SEDSNET_PANIC("called `Result::unwrap()` on an `Err` value");
+    SEDSNET_PANIC("called `Result::unwrap_err()` on an `Ok` value");
+}
+}  // namespace sedsnet::result_detail

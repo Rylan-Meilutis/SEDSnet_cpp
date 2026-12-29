@@ -1,6 +1,7 @@
 // Port of src/c_api/schema.rs: runtime schema registration and
 // endpoint/data type queries.
 #include "../c_api.hpp"
+#include "platform.hpp"
 
 #include "../binding_options.hpp"
 
@@ -61,25 +62,25 @@ SedsEndpointInfo endpoint_info(const config::OwnedEndpointDefinition& def) {
 
 }  // namespace
 
-extern "C" int32_t seds_dtype_expected_size(uint32_t ty_u32) {
+extern "C" SEDSNET_EXPORT int32_t seds_dtype_expected_size(uint32_t ty_u32) {
     auto ty = dtype_from_u32(ty_u32);
     if (ty.is_err()) return status_from_err(TelemetryError::InvalidType());
     if (auto sz = binding_options::fixed_payload_size_if_static(ty.value())) return static_cast<int32_t>(*sz);
     return 0;
 }
 
-extern "C" bool seds_endpoint_exists(uint32_t endpoint) { return config::endpoint_exists(DataEndpoint(endpoint)); }
+extern "C" SEDSNET_EXPORT bool seds_endpoint_exists(uint32_t endpoint) { return config::endpoint_exists(DataEndpoint(endpoint)); }
 
-extern "C" bool seds_dtype_exists(uint32_t ty) { return config::data_type_exists(DataType(ty)); }
+extern "C" SEDSNET_EXPORT bool seds_dtype_exists(uint32_t ty) { return config::data_type_exists(DataType(ty)); }
 
 /// Sets a type's signed scheduling class: < 0 urgent, >= 0 ordinary schema
 /// order. Returns false when the urgent table is full.
-extern "C" bool seds_dtype_set_scheduling_class(uint32_t ty, int8_t cls) {
+extern "C" SEDSNET_EXPORT bool seds_dtype_set_scheduling_class(uint32_t ty, int8_t cls) {
     return set_type_scheduling_class(DataType(ty), cls);
 }
 
 /// Derive an order-independent identity without requiring local registration.
-extern "C" SedsResult seds_endpoint_identity(const char* name, size_t name_len, uint32_t* out) {
+extern "C" SEDSNET_EXPORT SedsResult seds_endpoint_identity(const char* name, size_t name_len, uint32_t* out) {
     if (name == nullptr || name_len == 0 || out == nullptr) return as_seds_result(status_from_err(TelemetryError::BadArg()));
     auto n = utf8_arg(name, name_len);
     if (!n) return as_seds_result(status_from_err(TelemetryError::InvalidUtf8()));
@@ -87,7 +88,7 @@ extern "C" SedsResult seds_endpoint_identity(const char* name, size_t name_len, 
     return as_seds_result(0);
 }
 
-extern "C" SedsResult seds_dtype_identity(const char* name, size_t name_len, uint32_t* out) {
+extern "C" SEDSNET_EXPORT SedsResult seds_dtype_identity(const char* name, size_t name_len, uint32_t* out) {
     if (name == nullptr || name_len == 0 || out == nullptr) return as_seds_result(status_from_err(TelemetryError::BadArg()));
     auto n = utf8_arg(name, name_len);
     if (!n) return as_seds_result(status_from_err(TelemetryError::InvalidUtf8()));
@@ -95,7 +96,7 @@ extern "C" SedsResult seds_dtype_identity(const char* name, size_t name_len, uin
     return as_seds_result(0);
 }
 
-extern "C" SedsResult seds_endpoint_register(uint32_t endpoint, const char* name, size_t name_len, bool link_local_only) {
+extern "C" SEDSNET_EXPORT SedsResult seds_endpoint_register(uint32_t endpoint, const char* name, size_t name_len, bool link_local_only) {
     if (name == nullptr) return as_seds_result(status_from_err(TelemetryError::BadArg()));
     auto n = utf8_arg(name, name_len);
     if (!n) return as_seds_result(status_from_err(TelemetryError::Unpack("endpoint name")));
@@ -103,7 +104,7 @@ extern "C" SedsResult seds_endpoint_register(uint32_t endpoint, const char* name
     return as_seds_result(r.is_ok() ? 0 : status_from_err(r.error()));
 }
 
-extern "C" SedsResult seds_endpoint_register_ex(uint32_t endpoint, const char* name, size_t name_len,
+extern "C" SEDSNET_EXPORT SedsResult seds_endpoint_register_ex(uint32_t endpoint, const char* name, size_t name_len,
                                              const char* description, size_t description_len,
                                              bool link_local_only) {
     if (name == nullptr || (description == nullptr && description_len != 0)) {
@@ -121,7 +122,7 @@ extern "C" SedsResult seds_endpoint_register_ex(uint32_t endpoint, const char* n
     return as_seds_result(r.is_ok() ? 0 : status_from_err(r.error()));
 }
 
-extern "C" SedsResult seds_dtype_register_ex(uint32_t ty, const char* name, size_t name_len, const char* description,
+extern "C" SEDSNET_EXPORT SedsResult seds_dtype_register_ex(uint32_t ty, const char* name, size_t name_len, const char* description,
                                           size_t description_len, bool is_static, size_t element_count,
                                           uint8_t message_data_type, uint8_t message_class, uint8_t reliable,
                                           uint8_t priority, const uint32_t* endpoints, size_t num_endpoints) {
@@ -155,7 +156,7 @@ extern "C" SedsResult seds_dtype_register_ex(uint32_t ty, const char* name, size
     return as_seds_result(r.is_ok() ? 0 : status_from_err(r.error()));
 }
 
-extern "C" SedsResult seds_dtype_register(uint32_t ty, const char* name, size_t name_len, bool is_static,
+extern "C" SEDSNET_EXPORT SedsResult seds_dtype_register(uint32_t ty, const char* name, size_t name_len, bool is_static,
                                        size_t element_count, uint8_t message_data_type, uint8_t message_class,
                                        uint8_t reliable, uint8_t priority, const uint32_t* endpoints,
                                        size_t num_endpoints) {
@@ -163,18 +164,18 @@ extern "C" SedsResult seds_dtype_register(uint32_t ty, const char* name, size_t 
                                   message_class, reliable, priority, endpoints, num_endpoints));
 }
 
-extern "C" SedsResult seds_dtype_set_e2e_encryption_policy(uint32_t ty, uint8_t policy) {
+extern "C" SEDSNET_EXPORT SedsResult seds_dtype_set_e2e_encryption_policy(uint32_t ty, uint8_t policy) {
     auto p = config::e2e_encryption_policy_from_code(policy);
     if (!p) return as_seds_result(status_from_err(TelemetryError::BadArg()));
     return as_seds_result(ok_or_status(config::set_data_type_e2e_encryption_policy(DataType(ty), *p)));
 }
 
-extern "C" SedsResult seds_schema_register_json_bytes(const uint8_t* json, size_t json_len) {
+extern "C" SEDSNET_EXPORT SedsResult seds_schema_register_json_bytes(const uint8_t* json, size_t json_len) {
     if (json == nullptr) return as_seds_result(status_from_err(TelemetryError::BadArg()));
     return as_seds_result(ok_or_status(config::register_schema_json_bytes(byte_span(json, json_len))));
 }
 
-extern "C" SedsResult seds_schema_register_json_file(const char* path, size_t path_len) {
+extern "C" SEDSNET_EXPORT SedsResult seds_schema_register_json_file(const char* path, size_t path_len) {
     if (path == nullptr) return as_seds_result(status_from_err(TelemetryError::BadArg()));
     auto p = utf8_arg(path, path_len);
     if (!p) return as_seds_result(status_from_err(TelemetryError::Unpack("schema json path")));
@@ -185,7 +186,7 @@ extern "C" SedsResult seds_schema_register_json_file(const char* path, size_t pa
 #endif
 }
 
-extern "C" SedsResult seds_endpoint_get_info(uint32_t endpoint, SedsEndpointInfo* out) {
+extern "C" SEDSNET_EXPORT SedsResult seds_endpoint_get_info(uint32_t endpoint, SedsEndpointInfo* out) {
     if (out == nullptr) return as_seds_result(status_from_err(TelemetryError::BadArg()));
     auto def = config::endpoint_definition(DataEndpoint(endpoint));
     if (!def) {
@@ -196,7 +197,7 @@ extern "C" SedsResult seds_endpoint_get_info(uint32_t endpoint, SedsEndpointInfo
     return as_seds_result(status_from_result_code(SedsResultCode::SedsOk));
 }
 
-extern "C" SedsResult seds_endpoint_get_info_by_name(const char* name, size_t name_len, SedsEndpointInfo* out) {
+extern "C" SEDSNET_EXPORT SedsResult seds_endpoint_get_info_by_name(const char* name, size_t name_len, SedsEndpointInfo* out) {
     if (name == nullptr || out == nullptr) return as_seds_result(status_from_err(TelemetryError::BadArg()));
     auto n = utf8_arg(name, name_len);
     if (!n) return as_seds_result(status_from_err(TelemetryError::Unpack("endpoint name")));
@@ -209,7 +210,7 @@ extern "C" SedsResult seds_endpoint_get_info_by_name(const char* name, size_t na
     return as_seds_result(status_from_result_code(SedsResultCode::SedsOk));
 }
 
-extern "C" SedsResult seds_dtype_get_info(uint32_t ty, uint32_t* endpoints_out, size_t endpoints_cap,
+extern "C" SEDSNET_EXPORT SedsResult seds_dtype_get_info(uint32_t ty, uint32_t* endpoints_out, size_t endpoints_cap,
                                        SedsDataTypeInfo* out) {
     if (out == nullptr) return as_seds_result(status_from_err(TelemetryError::BadArg()));
     auto meta = config::try_get_message_meta(DataType(ty));
@@ -248,7 +249,7 @@ extern "C" SedsResult seds_dtype_get_info(uint32_t ty, uint32_t* endpoints_out, 
     return as_seds_result(status_from_result_code(SedsResultCode::SedsOk));
 }
 
-extern "C" SedsResult seds_dtype_get_info_by_name(const char* name, size_t name_len, uint32_t* endpoints_out,
+extern "C" SEDSNET_EXPORT SedsResult seds_dtype_get_info_by_name(const char* name, size_t name_len, uint32_t* endpoints_out,
                                                size_t endpoints_cap, SedsDataTypeInfo* out) {
     if (name == nullptr || out == nullptr) return as_seds_result(status_from_err(TelemetryError::BadArg()));
     auto n = utf8_arg(name, name_len);
@@ -261,12 +262,12 @@ extern "C" SedsResult seds_dtype_get_info_by_name(const char* name, size_t name_
     return as_seds_result(seds_dtype_get_info(ty->as_u32(), endpoints_out, endpoints_cap, out));
 }
 
-extern "C" SedsResult seds_endpoint_remove(uint32_t endpoint) {
+extern "C" SEDSNET_EXPORT SedsResult seds_endpoint_remove(uint32_t endpoint) {
     auto r = config::remove_endpoint(DataEndpoint(endpoint));
     return as_seds_result(r.is_ok() ? 0 : status_from_err(r.error()));
 }
 
-extern "C" SedsResult seds_endpoint_remove_by_name(const char* name, size_t name_len) {
+extern "C" SEDSNET_EXPORT SedsResult seds_endpoint_remove_by_name(const char* name, size_t name_len) {
     if (name == nullptr) return as_seds_result(status_from_err(TelemetryError::BadArg()));
     auto n = utf8_arg(name, name_len);
     if (!n) return as_seds_result(status_from_err(TelemetryError::Unpack("endpoint name")));
@@ -274,12 +275,12 @@ extern "C" SedsResult seds_endpoint_remove_by_name(const char* name, size_t name
     return as_seds_result(r.is_ok() ? 0 : status_from_err(r.error()));
 }
 
-extern "C" SedsResult seds_dtype_remove(uint32_t ty) {
+extern "C" SEDSNET_EXPORT SedsResult seds_dtype_remove(uint32_t ty) {
     auto r = config::remove_data_type(DataType(ty));
     return as_seds_result(r.is_ok() ? 0 : status_from_err(r.error()));
 }
 
-extern "C" SedsResult seds_dtype_remove_by_name(const char* name, size_t name_len) {
+extern "C" SEDSNET_EXPORT SedsResult seds_dtype_remove_by_name(const char* name, size_t name_len) {
     if (name == nullptr) return as_seds_result(status_from_err(TelemetryError::BadArg()));
     auto n = utf8_arg(name, name_len);
     if (!n) return as_seds_result(status_from_err(TelemetryError::Unpack("data type name")));

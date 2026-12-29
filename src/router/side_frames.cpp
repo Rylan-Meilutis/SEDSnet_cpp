@@ -1,6 +1,7 @@
 // Port of src/router/side_frames.rs: resumable side frames, payload codec
 // notes and side transport frame encoding.
 #include "router.hpp"
+#include "platform.hpp"
 
 #include "memory_admission.hpp"
 #include "wire_format.hpp"
@@ -396,7 +397,7 @@ Result<side_transport::SideTransportFrames> Router::encode_side_transport_frames
             }
             if (!used) break;
             // "fewer templates than ids"
-            if (candidate == UINT32_MAX) std::abort();
+            if (candidate == UINT32_MAX) SEDSNET_PANIC("fewer templates than ids");
         }
         template_id = candidate;
         auto gen_it = side_state.tx_template_gens.try_emplace(template_id, UINT8_MAX).first;

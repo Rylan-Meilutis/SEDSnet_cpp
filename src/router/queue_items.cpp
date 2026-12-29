@@ -2,6 +2,7 @@
 // replay markers, the per-pass busy-side record and the queued-TX activity
 // guard. (`impl ByteCost for u64` is queue.hpp's built-in `uint64_t` cost.)
 #include <bit>
+#include "platform.hpp"
 #include <cstdlib>
 
 #include "router.hpp"
@@ -92,13 +93,13 @@ QueuedTxActivityGuard::~QueuedTxActivityGuard() {
     auto state = router->state.lock();
     if (key) {
         auto& slot = state->active_queued_types[static_cast<size_t>(key->slot - 1)];
-        if (slot.first != key->kind) std::abort();  // "active queued type guard changed owner"
-        if (slot.second == 0) std::abort();         // "active queued type underflow"
+        if (slot.first != key->kind) SEDSNET_PANIC("active queued type guard changed owner");  // "active queued type guard changed owner"
+        if (slot.second == 0) SEDSNET_PANIC("active queued type underflow");         // "active queued type underflow"
         slot.second -= 1;
         if (slot.second == 0) slot.first = 0;
     }
     const size_t total = router->active_queued_tx.load(std::memory_order_acquire);
-    if (total == 0) std::abort();  // "active queued TX underflow"
+    if (total == 0) SEDSNET_PANIC("active queued TX underflow");  // "active queued TX underflow"
     router->active_queued_tx.store(total - 1, std::memory_order_release);
 }
 #endif

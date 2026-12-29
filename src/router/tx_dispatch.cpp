@@ -1,6 +1,7 @@
 // Port of src/router/tx_dispatch.rs: TX queue items, ordered retries,
 // claims and queued-item dispatch.
 #include "router.hpp"
+#include "platform.hpp"
 
 #include "../config.hpp"
 #include "message_meta.hpp"
@@ -160,7 +161,7 @@ Result<void> Router::dispatch_queued_item_with_origin(TxWork work, bool called_f
         const TxClaim claim = *work.claim;
         if (claim.side_retry) {
             // "child parent"
-            if (!parent) std::abort();
+            if (!parent) SEDSNET_PANIC("child parent");
             SEDS_TRY(finish_e2e_child_claim(claim, *parent, context, result.is_ok()));
             if (child_unwind) child_unwind->armed = false;
             finish_dispatch_turn(owed_turn, context);
@@ -176,7 +177,7 @@ Result<void> Router::dispatch_queued_item_with_origin(TxWork work, bool called_f
             }
             const TxQueued* original = (*st)->transmit_queue.get(*index);
             // "claimed owner"
-            if (original == nullptr) std::abort();
+            if (original == nullptr) SEDSNET_PANIC("claimed owner");
             if (!original->ignore_local) {
                 if (const auto* broadcast = original->item.as_broadcast()) {
                     const uint64_t id = get_hash(broadcast->data);
@@ -195,7 +196,7 @@ Result<void> Router::dispatch_queued_item_with_origin(TxWork work, bool called_f
         if (const auto index = inner.claim_index(claim.token)) {
             const TxQueued* row = inner.transmit_queue.get(*index);
             // "claimed owner"
-            if (row == nullptr) std::abort();
+            if (row == nullptr) SEDSNET_PANIC("claimed owner");
             const uint32_t ty = row->accepted_type;
             if (context.is_terminal() && claim.ordered) {
                 inner.cancel_accepted_type(ty);
@@ -335,7 +336,7 @@ Result<void> Router::replace_claim_payload(TxClaim claim, RouterItem data) const
     if (!index) return Ok();
     const TxQueued* original = st->transmit_queue.get(*index);
     // "claimed owner"
-    if (original == nullptr) std::abort();
+    if (original == nullptr) SEDSNET_PANIC("claimed owner");
     const size_t old_cost = original->byte_cost();
     const size_t new_cost = sat_add(sat_sub(old_cost, original->item.byte_cost()), payload_cost);
     const uint8_t priority = original->priority;

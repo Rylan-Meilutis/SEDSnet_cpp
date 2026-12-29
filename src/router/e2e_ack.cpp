@@ -1,6 +1,7 @@
 // Port of src/router/e2e_ack.rs: ordered successors and end-to-end reliable
 // ACK/retransmit queueing.
 #include <algorithm>
+#include "platform.hpp"
 #include <cinttypes>
 #include <cstdio>
 #include <limits>
@@ -193,7 +194,7 @@ Result<void> Router::queue_admitted_end_to_end_ack(uint64_t packet_id, std::stri
         auto st = state.lock();
         SEDS_TRY(guard.check_locked(st.get()));
         auto route = st->reliable_return_routes.find(packet_id);
-        if (route == st->reliable_return_routes.end()) std::abort();  // expect("checked lease")
+        if (route == st->reliable_return_routes.end()) SEDSNET_PANIC("checked lease");  // expect("checked lease")
         RouterSideId dst = route->second.side;
         // Receive-only observers accept local state without originating a
         // receipt. A real mid-RX revocation still fails the lease check.
@@ -215,7 +216,7 @@ Result<void> Router::queue_admitted_end_to_end_ack(uint64_t packet_id, std::stri
         auto st = state.lock();
         SEDS_TRY(guard.check_locked(st.get()));
         auto route = st->reliable_return_routes.find(packet_id);
-        if (route == st->reliable_return_routes.end()) std::abort();  // expect("checked lease")
+        if (route == st->reliable_return_routes.end()) SEDSNET_PANIC("checked lease");  // expect("checked lease")
         RouterSideId dst = route->second.side;
         {
             SEDS_TRY_ASSIGN(const RouterSide* dst_side, side_ref(st.get(), dst));
@@ -253,7 +254,7 @@ Result<void> Router::queue_admitted_end_to_end_ack(uint64_t packet_id, std::stri
         // Admission and completion have one state-locked linearization point.
         {
             auto r = st->reliable_return_routes.find(packet_id);
-            if (r == st->reliable_return_routes.end()) std::abort();  // expect("checked lease")
+            if (r == st->reliable_return_routes.end()) SEDSNET_PANIC("checked lease");  // expect("checked lease")
             r->second.delivery_completed = true;
         }
         // Preserve the immediate-RX API's eager receipt without dispatching an

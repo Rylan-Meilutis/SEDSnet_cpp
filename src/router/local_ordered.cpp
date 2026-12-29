@@ -3,6 +3,7 @@
 // slot becomes the first child, not a parent. IDs/UTC stay in immutable
 // data; grouping/claim matching never parses payload.
 #include <cstdlib>
+#include "platform.hpp"
 #include <limits>
 
 #include "memory_admission.hpp"
@@ -88,10 +89,10 @@ std::optional<uint64_t> RouterInner::local_side_anchor(const TxQueued& row) {
 void RouterInner::anchor_local_ordered_group(uint32_t ty, uint64_t first) {
     for (size_t index = 0; index < transmit_queue.len(); ++index) {
         const TxQueued* row = transmit_queue.get(index);
-        if (row == nullptr) std::abort();  // unwrap
+        if (row == nullptr) SEDSNET_PANIC("called `Option::unwrap()` on a `None` value");  // unwrap
         if (row->accepted_type != ty || !local_ordered_side(*row)) continue;
         if (std::optional<uint64_t> anchor = local_side_anchor(*row)) {
-            if (*anchor != first) std::abort();  // assert_eq!(.., "one immutable group anchor")
+            if (*anchor != first) SEDSNET_PANIC("one immutable group anchor");  // assert_eq!(.., "one immutable group anchor")
             continue;
         }
         transmit_queue.update_metadata(index, [&](TxQueued& r) {
@@ -107,7 +108,7 @@ void RouterInner::anchor_local_ordered_group(uint32_t ty, uint64_t first) {
                     r.retry_after_ms = first;
                     break;
                 default:
-                    std::abort();  // unreachable!("checked unanchored local sibling")
+                    SEDSNET_PANIC("checked unanchored local sibling");  // unreachable!("checked unanchored local sibling")
             }
         });
     }
@@ -249,7 +250,7 @@ Result<void> Router::dispatch_direct_local_ordered(RouterItem data, bool ignore_
             st->ordered_claim_seq = token;
             st->tx_policy_flags |= 1;
             std::optional<size_t> index = st->claim_index(token);
-            if (!index) std::abort();  // expect("new claimed original")
+            if (!index) SEDSNET_PANIC("new claimed original");  // expect("new claimed original")
             TxWork w;
             w.queued = *st->transmit_queue.get(*index);
             w.claim = TxClaim{token, true, false};
@@ -324,7 +325,7 @@ Result<std::optional<std::vector<std::pair<RouterTxItem, TxClaim>>>> Router::adm
     std::optional<size_t> index = st->claim_index(claim.token);
     if (!index) return std::optional<Work>();
     const TxQueued* original = st->transmit_queue.get(*index);
-    if (original == nullptr) std::abort();  // unwrap
+    if (original == nullptr) SEDSNET_PANIC("called `Option::unwrap()` on a `None` value");  // unwrap
     if (original->delivery_state != QueuedDelivery::ClaimedOrdered || original->item.as_broadcast() == nullptr) {
         return Err(TelemetryError::BadArg());
     }
@@ -333,7 +334,7 @@ Result<std::optional<std::vector<std::pair<RouterTxItem, TxClaim>>>> Router::adm
     size_t old_cost = original->byte_cost();
     for (const TxQueued& row : st->transmit_queue.iter()) {
         // assert!(.., "one active local group per type")
-        if (row.accepted_type == ty && RouterInner::local_ordered_side(row)) std::abort();
+        if (row.accepted_type == ty && RouterInner::local_ordered_side(row)) SEDSNET_PANIC("one active local group per type");
     }
     for (RouterSideId side : sides) {
         SEDS_TRY(side_ref(st.get(), side));
@@ -397,7 +398,7 @@ Result<std::optional<std::vector<std::pair<RouterTxItem, TxClaim>>>> Router::adm
 Result<void> Router::dispatch_local_ordered_group(RouterItem data, std::span<const RouterSideId> sides,
                                                   DispatchContext& context, bool called_from_queue) const {
     if (sides.empty()) return Ok();
-    if (!context.claim) std::abort();  // expect("checked original claim")
+    if (!context.claim) SEDSNET_PANIC("checked original claim");  // expect("checked original claim")
     TxClaim claim = *context.claim;
     auto admitted = admit_local_ordered_group(data, sides, claim, context.since);
     if (admitted.is_ok()) {
@@ -459,7 +460,7 @@ Result<void> Router::expire_local_ordered_claim(DataType ty, uint64_t since, TxC
 
 Result<void> Router::send_local_ordered_side(RouterSideId side, RouterItem data, DispatchContext& context,
                                              bool called_from_queue) const {
-    if (!context.claim) std::abort();  // expect("checked local side claim")
+    if (!context.claim) SEDSNET_PANIC("checked local side claim");  // expect("checked local side claim")
     TxClaim claim = *context.claim;
     SEDS_TRY_ASSIGN(DataType ty, item_data_type(data));
     // The current local-group anchor of this claim: None when the claim is
@@ -507,14 +508,14 @@ Result<void> Router::send_local_ordered_side(RouterSideId side, RouterItem data,
 #endif
             size_t cost = side_row_cost(row);
             const auto* prepared_side = row.item.as_to_side();
-            if (prepared_side == nullptr) std::abort();  // unreachable!()
+            if (prepared_side == nullptr) SEDSNET_PANIC("internal error: entered unreachable code");  // unreachable!()
             RouterItem prepared = prepared_side->data;
             auto st = state.lock();
             reservation->release_locked(st.get());
             std::optional<size_t> index = st->claim_index(claim.token);
             if (!index) return Err(local_ordered_retired());
             const TxQueued* old = st->transmit_queue.get(*index);
-            if (old == nullptr) std::abort();  // unwrap
+            if (old == nullptr) SEDSNET_PANIC("called `Option::unwrap()` on a `None` value");  // unwrap
             if (!RouterInner::local_ordered_side(*old) || old->accepted_type != row.accepted_type) {
                 return Err(TelemetryError::BadArg());
             }
@@ -578,7 +579,7 @@ Result<void> Router::finish_local_ordered_claim(TxClaim claim, const DispatchCon
     std::optional<size_t> index = st->claim_index(claim.token);
     if (!index) return result_and(std::move(result), Err(local_ordered_retired()));
     const TxQueued* row = st->transmit_queue.get(*index);
-    if (row == nullptr) std::abort();  // unwrap
+    if (row == nullptr) SEDSNET_PANIC("called `Option::unwrap()` on a `None` value");  // unwrap
     if (!RouterInner::local_ordered_side(*row)) return result_and(std::move(result), Err(local_ordered_retired()));
     uint32_t ty = row->accepted_type;
     std::optional<uint64_t> anchor = RouterInner::local_side_anchor(*row);

@@ -55,6 +55,12 @@ The suites:
 
 Embedded builds use `-DSEDSNET_EMBEDDED_BUILD=ON` (detected automatically for
 arm-none-eabi toolchains). The library builds without exceptions or RTTI.
+Bare-metal builds (for example with `cmake/arm-none-eabi-cortex-m4f.cmake`)
+take the board hooks upstream's embedded build takes (`telemetryMalloc`,
+`telemetryFree`, `telemetry_panic_hook`, `telemetry_lock`, `telemetry_unlock`,
+`seds_error_msg`), are size-optimised and LTO-prelinked by default, and
+`scripts/check_embedded.sh` cross-builds, link-checks and size-compares them
+against upstream's Rust staticlib. See `docs/EMBEDDED.md`.
 
 ## Use from CMake
 
@@ -86,6 +92,8 @@ the port:
 
 - `docs/PORTING.md`: translation rules (layout, type mapping, fidelity).
 - `docs/ROUTER_PORT.md`: the router's file map and conventions.
+- `docs/EMBEDDED.md`: bare-metal integration (board hooks, toolchain file,
+  options) and the flash/RAM comparison with upstream.
 
 ## License
 

@@ -1,6 +1,7 @@
 // Port of src/router/p2p_api.rs: address book, P2P port/stream API and
 // address assignment.
 #include <cstdlib>
+#include "platform.hpp"
 
 #include "router.hpp"
 
@@ -9,7 +10,7 @@ namespace sedsnet::router {
 namespace {
 
 LocalServicesState& services_of(RouterInner& st) {
-    if (!st.local_services) std::abort();  // expect("local services enabled")
+    if (!st.local_services) SEDSNET_PANIC("local services enabled");  // expect("local services enabled")
     return *st.local_services;
 }
 

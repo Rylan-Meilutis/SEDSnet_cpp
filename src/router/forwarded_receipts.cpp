@@ -1,6 +1,7 @@
 // Port of src/router/forwarded_receipts.rs: forwarded receipt replay and
 // end-to-end satisfied-side filtering.
 #include <algorithm>
+#include "platform.hpp"
 #include <cinttypes>
 #include <cstdio>
 #include <set>
@@ -78,7 +79,7 @@ Result<void> Router::replay_forwarded_receipts(const RouterItem& data, RouterSid
         }
         uint64_t now = clock->now_ms();
         auto& cache_ptr = st->forwarded_receipts.get_mut();
-        if (!cache_ptr) std::abort();  // expect("checked cache")
+        if (!cache_ptr) SEDSNET_PANIC("checked cache");  // expect("checked cache")
         ForwardedReceiptCache& cache = *cache_ptr;
         std::pair<uint64_t, uint8_t> last_count{0, 0};
         auto replay = cache.replays.find(packet_id);
@@ -194,7 +195,7 @@ void Router::reconcile_forwarded_receipts_locked(RouterInner& st) const {
         }
     }
     auto& cache_ptr = st.forwarded_receipts.get_mut();
-    if (!cache_ptr) std::abort();  // expect("checked cache")
+    if (!cache_ptr) SEDSNET_PANIC("checked cache");  // expect("checked cache")
     ForwardedReceiptCache& cache = *cache_ptr;
     for (auto it = cache.destinations.begin(); it != cache.destinations.end();) {
         std::set<uint64_t>& acked = it->second;

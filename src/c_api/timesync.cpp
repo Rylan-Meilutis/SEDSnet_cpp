@@ -1,6 +1,7 @@
 // Port of src/c_api/timesync.rs: network time, time synchronization
 // configuration and local time sources (feature `timesync`).
 #include <algorithm>
+#include "platform.hpp"
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -49,7 +50,7 @@ std::span<const uint8_t> byte_span(const uint8_t* bytes, size_t len) {
 
 }  // namespace
 
-extern "C" SedsResult seds_router_get_network_time_ms(SedsRouter* r, uint64_t* out_ms) {
+extern "C" SEDSNET_EXPORT SedsResult seds_router_get_network_time_ms(SedsRouter* r, uint64_t* out_ms) {
     if (r == nullptr || out_ms == nullptr) {
         return bad_arg();
     }
@@ -61,7 +62,7 @@ extern "C" SedsResult seds_router_get_network_time_ms(SedsRouter* r, uint64_t* o
     return as_result(SEDS_OK_CODE);
 }
 
-extern "C" SedsResult seds_router_get_network_time(SedsRouter* r, SedsNetworkTime* out) {
+extern "C" SEDSNET_EXPORT SedsResult seds_router_get_network_time(SedsRouter* r, SedsNetworkTime* out) {
     if (r == nullptr || out == nullptr) {
         return bad_arg();
     }
@@ -73,7 +74,7 @@ extern "C" SedsResult seds_router_get_network_time(SedsRouter* r, SedsNetworkTim
     return as_result(SEDS_OK_CODE);
 }
 
-extern "C" SedsResult seds_router_configure_timesync(SedsRouter* r, bool enabled, uint32_t role, uint64_t priority,
+extern "C" SEDSNET_EXPORT SedsResult seds_router_configure_timesync(SedsRouter* r, bool enabled, uint32_t role, uint64_t priority,
                                                      uint64_t source_timeout_ms, uint64_t announce_interval_ms,
                                                      uint64_t request_interval_ms) {
     if (r == nullptr) {
@@ -112,7 +113,7 @@ extern "C" SedsResult seds_router_configure_timesync(SedsRouter* r, bool enabled
 }
 
 /// Current network time in Unix microseconds (time sync builds).
-extern "C" SedsResult seds_router_get_network_time_us(SedsRouter* r, uint64_t* out_us) {
+extern "C" SEDSNET_EXPORT SedsResult seds_router_get_network_time_us(SedsRouter* r, uint64_t* out_us) {
     if (r == nullptr || out_us == nullptr) {
         return bad_arg();
     }
@@ -126,7 +127,7 @@ extern "C" SedsResult seds_router_get_network_time_us(SedsRouter* r, uint64_t* o
 }
 
 /// Reads this node's time sync quality.
-extern "C" SedsResult seds_router_get_timesync_status(SedsRouter* r, SedsTimeSyncStatus* out) {
+extern "C" SEDSNET_EXPORT SedsResult seds_router_get_timesync_status(SedsRouter* r, SedsTimeSyncStatus* out) {
     if (r == nullptr || out == nullptr) {
         return bad_arg();
     }
@@ -163,7 +164,7 @@ extern "C" SedsResult seds_router_get_timesync_status(SedsRouter* r, SedsTimeSyn
 
 /// Sets the step policy without resetting time sync state. 0 keeps the
 /// current value of either.
-extern "C" SedsResult seds_router_set_timesync_step_policy(SedsRouter* r, uint64_t step_threshold_ms,
+extern "C" SEDSNET_EXPORT SedsResult seds_router_set_timesync_step_policy(SedsRouter* r, uint64_t step_threshold_ms,
                                                            uint32_t reference_slew_ppm) {
     if (r == nullptr) {
         return bad_arg();
@@ -183,7 +184,7 @@ extern "C" SedsResult seds_router_set_timesync_step_policy(SedsRouter* r, uint64
 }
 
 /// Allows or inhibits steps of this node's clock by local sources.
-extern "C" SedsResult seds_router_set_timesync_steps_allowed(SedsRouter* r, bool allowed) {
+extern "C" SEDSNET_EXPORT SedsResult seds_router_set_timesync_steps_allowed(SedsRouter* r, bool allowed) {
     if (r == nullptr) {
         return bad_arg();
     }
@@ -192,7 +193,7 @@ extern "C" SedsResult seds_router_set_timesync_steps_allowed(SedsRouter* r, bool
 }
 
 /// Current network time (Unix ms) and its time-base epoch, read together.
-extern "C" SedsResult seds_router_get_network_time_ms_with_epoch(SedsRouter* r, uint64_t* out_ms, uint16_t* out_epoch) {
+extern "C" SEDSNET_EXPORT SedsResult seds_router_get_network_time_ms_with_epoch(SedsRouter* r, uint64_t* out_ms, uint16_t* out_epoch) {
     if (r == nullptr || out_ms == nullptr || out_epoch == nullptr) {
         return bad_arg();
     }
@@ -208,7 +209,7 @@ extern "C" SedsResult seds_router_get_network_time_ms_with_epoch(SedsRouter* r, 
 /// Age of a `(time_epoch, timestamp_ms)` stamp against this node's network
 /// time. `out_kind`: 0 age valid, 1 newer epoch, 2 older epoch (stale), 3 no
 /// network time.
-extern "C" SedsResult seds_router_network_stamp_age_ms(SedsRouter* r, uint16_t time_epoch, uint64_t timestamp_ms,
+extern "C" SEDSNET_EXPORT SedsResult seds_router_network_stamp_age_ms(SedsRouter* r, uint16_t time_epoch, uint64_t timestamp_ms,
                                                        uint8_t* out_kind, int64_t* out_age_ms) {
     using Kind = sedsnet::timesync::NetworkStampAge::Kind;
     if (r == nullptr || out_kind == nullptr || out_age_ms == nullptr) {
@@ -242,7 +243,7 @@ extern "C" SedsResult seds_router_network_stamp_age_ms(SedsRouter* r, uint16_t t
 
 /// Command-validity window check: `*out_fresh` is 1 when the stamp is at
 /// most `max_age_ms` old and at most `max_ahead_ms` in the future.
-extern "C" SedsResult seds_router_network_stamp_fresh(SedsRouter* r, uint16_t time_epoch, uint64_t timestamp_ms,
+extern "C" SEDSNET_EXPORT SedsResult seds_router_network_stamp_fresh(SedsRouter* r, uint16_t time_epoch, uint64_t timestamp_ms,
                                                       uint64_t max_age_ms, uint64_t max_ahead_ms, bool* out_fresh) {
     if (r == nullptr || out_fresh == nullptr) {
         return bad_arg();
@@ -254,7 +255,7 @@ extern "C" SedsResult seds_router_network_stamp_fresh(SedsRouter* r, uint16_t ti
 /// Raises this node's network time-base epoch to at least `min_epoch`
 /// without changing its clock. `out_epoch` (may be NULL) receives the epoch
 /// after the call.
-extern "C" SedsResult seds_router_raise_time_epoch(SedsRouter* r, uint16_t min_epoch, uint16_t* out_epoch) {
+extern "C" SEDSNET_EXPORT SedsResult seds_router_raise_time_epoch(SedsRouter* r, uint16_t min_epoch, uint16_t* out_epoch) {
     if (r == nullptr) {
         return bad_arg();
     }
@@ -267,7 +268,7 @@ extern "C" SedsResult seds_router_raise_time_epoch(SedsRouter* r, uint16_t min_e
 
 /// Reports that the transport finished sending `bytes` at `sent_us` on the
 /// router's clock (microseconds).
-extern "C" SedsResult seds_router_note_frame_sent(SedsRouter* r, uint32_t side_id, const uint8_t* bytes, size_t len,
+extern "C" SEDSNET_EXPORT SedsResult seds_router_note_frame_sent(SedsRouter* r, uint32_t side_id, const uint8_t* bytes, size_t len,
                                                   uint64_t sent_us) {
     if (r == nullptr || (len > 0 && bytes == nullptr)) {
         return bad_arg();
@@ -279,7 +280,7 @@ extern "C" SedsResult seds_router_note_frame_sent(SedsRouter* r, uint32_t side_i
 
 /// `seds_router_receive_packed_from_side` with the receive instant captured
 /// by the transport (router clock, microseconds).
-extern "C" SedsResult seds_router_receive_packed_from_side_at(SedsRouter* r, uint32_t side_id, const uint8_t* bytes,
+extern "C" SEDSNET_EXPORT SedsResult seds_router_receive_packed_from_side_at(SedsRouter* r, uint32_t side_id, const uint8_t* bytes,
                                                               size_t len, uint64_t rx_us) {
     if (r == nullptr || (len > 0 && bytes == nullptr)) {
         return bad_arg();
@@ -289,7 +290,7 @@ extern "C" SedsResult seds_router_receive_packed_from_side_at(SedsRouter* r, uin
 }
 
 /// Describes a side's path for time sync.
-extern "C" SedsResult seds_router_set_side_timesync_path(SedsRouter* r, uint32_t side_id, uint32_t byte_ns,
+extern "C" SEDSNET_EXPORT SedsResult seds_router_set_side_timesync_path(SedsRouter* r, uint32_t side_id, uint32_t byte_ns,
                                                          int32_t fixed_asymmetry_ns) {
     if (r == nullptr) {
         return bad_arg();
@@ -299,7 +300,7 @@ extern "C" SedsResult seds_router_set_side_timesync_path(SedsRouter* r, uint32_t
 }
 
 /// Describes a side's physical minimum one-way delay between the stamps.
-extern "C" SedsResult seds_router_set_side_timesync_min_delay(SedsRouter* r, uint32_t side_id,
+extern "C" SEDSNET_EXPORT SedsResult seds_router_set_side_timesync_min_delay(SedsRouter* r, uint32_t side_id,
                                                               uint32_t min_one_way_ns) {
     if (r == nullptr) {
         return bad_arg();
@@ -309,7 +310,7 @@ extern "C" SedsResult seds_router_set_side_timesync_min_delay(SedsRouter* r, uin
 }
 
 /// Describes how far each end's time sync stamp on a side may be off, ns.
-extern "C" SedsResult seds_router_set_side_timesync_stamp_uncertainty(SedsRouter* r, uint32_t side_id,
+extern "C" SEDSNET_EXPORT SedsResult seds_router_set_side_timesync_stamp_uncertainty(SedsRouter* r, uint32_t side_id,
                                                                       uint32_t stamp_ns) {
     if (r == nullptr) {
         return bad_arg();
@@ -320,7 +321,7 @@ extern "C" SedsResult seds_router_set_side_timesync_stamp_uncertainty(SedsRouter
 
 /// Reports this node's absolute-time reference to its time source.
 /// `valid == false` stops reporting.
-extern "C" SedsResult seds_router_set_utc_reference_offset(SedsRouter* r, bool valid, int64_t offset_us,
+extern "C" SEDSNET_EXPORT SedsResult seds_router_set_utc_reference_offset(SedsRouter* r, bool valid, int64_t offset_us,
                                                            uint32_t error_us) {
     if (r == nullptr) {
         return bad_arg();
@@ -342,7 +343,7 @@ extern "C" SedsResult seds_router_set_utc_reference_offset(SedsRouter* r, bool v
     return as_result(SEDS_OK_CODE);
 }
 
-extern "C" SedsResult seds_router_set_local_network_time(SedsRouter* r, bool has_year, int32_t year, bool has_month,
+extern "C" SEDSNET_EXPORT SedsResult seds_router_set_local_network_time(SedsRouter* r, bool has_year, int32_t year, bool has_month,
                                                          uint8_t month, bool has_day, uint8_t day, bool has_hour,
                                                          uint8_t hour, bool has_minute, uint8_t minute,
                                                          bool has_second, uint8_t second, bool has_nanosecond,
@@ -361,7 +362,7 @@ extern "C" SedsResult seds_router_set_local_network_time(SedsRouter* r, bool has
     return set_local(r, t);
 }
 
-extern "C" SedsResult seds_router_set_local_network_date(SedsRouter* r, int32_t year, uint8_t month, uint8_t day) {
+extern "C" SEDSNET_EXPORT SedsResult seds_router_set_local_network_date(SedsRouter* r, int32_t year, uint8_t month, uint8_t day) {
     if (r == nullptr) {
         return bad_arg();
     }
@@ -372,7 +373,7 @@ extern "C" SedsResult seds_router_set_local_network_date(SedsRouter* r, int32_t 
     return set_local(r, t);
 }
 
-extern "C" SedsResult seds_router_set_local_network_time_hm(SedsRouter* r, uint8_t hour, uint8_t minute) {
+extern "C" SEDSNET_EXPORT SedsResult seds_router_set_local_network_time_hm(SedsRouter* r, uint8_t hour, uint8_t minute) {
     if (r == nullptr) {
         return bad_arg();
     }
@@ -382,7 +383,7 @@ extern "C" SedsResult seds_router_set_local_network_time_hm(SedsRouter* r, uint8
     return set_local(r, t);
 }
 
-extern "C" SedsResult seds_router_set_local_network_time_hms(SedsRouter* r, uint8_t hour, uint8_t minute,
+extern "C" SEDSNET_EXPORT SedsResult seds_router_set_local_network_time_hms(SedsRouter* r, uint8_t hour, uint8_t minute,
                                                              uint8_t second) {
     if (r == nullptr) {
         return bad_arg();
@@ -394,7 +395,7 @@ extern "C" SedsResult seds_router_set_local_network_time_hms(SedsRouter* r, uint
     return set_local(r, t);
 }
 
-extern "C" SedsResult seds_router_set_local_network_time_hms_millis(SedsRouter* r, uint8_t hour, uint8_t minute,
+extern "C" SEDSNET_EXPORT SedsResult seds_router_set_local_network_time_hms_millis(SedsRouter* r, uint8_t hour, uint8_t minute,
                                                                     uint8_t second, uint16_t millisecond) {
     if (r == nullptr) {
         return bad_arg();
@@ -407,7 +408,7 @@ extern "C" SedsResult seds_router_set_local_network_time_hms_millis(SedsRouter* 
     return set_local(r, t);
 }
 
-extern "C" SedsResult seds_router_set_local_network_time_hms_nanos(SedsRouter* r, uint8_t hour, uint8_t minute,
+extern "C" SEDSNET_EXPORT SedsResult seds_router_set_local_network_time_hms_nanos(SedsRouter* r, uint8_t hour, uint8_t minute,
                                                                    uint8_t second, uint32_t nanosecond) {
     if (r == nullptr) {
         return bad_arg();
@@ -420,7 +421,7 @@ extern "C" SedsResult seds_router_set_local_network_time_hms_nanos(SedsRouter* r
     return set_local(r, t);
 }
 
-extern "C" SedsResult seds_router_set_local_network_datetime(SedsRouter* r, int32_t year, uint8_t month, uint8_t day,
+extern "C" SEDSNET_EXPORT SedsResult seds_router_set_local_network_datetime(SedsRouter* r, int32_t year, uint8_t month, uint8_t day,
                                                              uint8_t hour, uint8_t minute, uint8_t second) {
     if (r == nullptr) {
         return bad_arg();
@@ -435,7 +436,7 @@ extern "C" SedsResult seds_router_set_local_network_datetime(SedsRouter* r, int3
     return set_local(r, t);
 }
 
-extern "C" SedsResult seds_router_set_local_network_datetime_millis(SedsRouter* r, int32_t year, uint8_t month,
+extern "C" SEDSNET_EXPORT SedsResult seds_router_set_local_network_datetime_millis(SedsRouter* r, int32_t year, uint8_t month,
                                                                     uint8_t day, uint8_t hour, uint8_t minute,
                                                                     uint8_t second, uint16_t millisecond) {
     if (r == nullptr) {
@@ -452,7 +453,7 @@ extern "C" SedsResult seds_router_set_local_network_datetime_millis(SedsRouter* 
     return set_local(r, t);
 }
 
-extern "C" SedsResult seds_router_set_local_network_datetime_nanos(SedsRouter* r, int32_t year, uint8_t month,
+extern "C" SEDSNET_EXPORT SedsResult seds_router_set_local_network_datetime_nanos(SedsRouter* r, int32_t year, uint8_t month,
                                                                    uint8_t day, uint8_t hour, uint8_t minute,
                                                                    uint8_t second, uint32_t nanosecond) {
     if (r == nullptr) {
