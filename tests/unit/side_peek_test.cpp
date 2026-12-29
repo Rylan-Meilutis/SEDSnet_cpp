@@ -1,7 +1,8 @@
 // Tests for src/side_peek.rs. Upstream's only test
-// (src/tests/side_peek.rs) drives a Router's small-packet side; until the
-// router is ported, this file builds the same frame shapes (canonical,
-// FULL, COMPACT and chunked) with the side-transport codec directly. The
+// (src/tests/side_peek.rs) drives a Router's small-packet side and is ported
+// in tests/router/sidefx_side_peek_test.cpp; this file additionally builds
+// the same frame shapes (canonical, FULL, COMPACT and chunked) with the
+// side-transport codec directly. The
 // golden comparison with upstream is SideBundleGolden.PeekerClassifiesLikeUpstream.
 #include <gtest/gtest.h>
 

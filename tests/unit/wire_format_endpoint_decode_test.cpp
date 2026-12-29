@@ -1,10 +1,5 @@
 // Port of upstream src/wire_format/endpoint_decode_tests.rs and
 // src/wire_format/bootstrap_compression_tests.rs.
-//
-// Not ported here (layers outside packet/wire_format):
-// - time_epoch_round_trips_in_the_header: the compact-bundle block
-//   (`wire_bundle::pack_bundle`) and the side-transport check
-//   (`side_transport::extract_side_header_template`); the rest is ported.
 #include <gtest/gtest.h>
 
 #include <cstdint>
@@ -16,8 +11,12 @@
 #include "macros.hpp"
 #include "message_meta.hpp"
 #include "packet.hpp"
+#include "side_transport/template.hpp"
 #include "test_support.hpp"
 #include "wire_format.hpp"
+#if SEDSNET_FEATURE_COMPACT_BUNDLE
+#include "wire_bundle.hpp"
+#endif
 
 namespace {
 
@@ -82,7 +81,31 @@ TEST(WireFormatEndpointDecode, TimeEpochRoundTripsInTheHeader) {
     EXPECT_EQ(back.packet_id(), frozen.packet_id());
     EXPECT_EQ(packet_id_from_wire(bytes).value(), frozen.packet_id());
 
-    // (compact-bundle and side-transport checks: not ported, see header.)
+    // Compact bundles rebuild the canonical frames byte for byte.
+    SharedSlice<uint8_t> a = pack_packet(plain.with_time_epoch(3));
+    SharedSlice<uint8_t> d = pack_packet(plain.with_time_epoch(200));
+#if SEDSNET_FEATURE_COMPACT_BUNDLE
+    {
+        SharedSlice<uint8_t> b = pack_packet(frozen);
+        SharedSlice<uint8_t> c0 = pack_packet(plain);
+        const std::span<const uint8_t> abc[] = {a.span(), b.span(), c0.span()};
+        auto bundle = wire_bundle::pack_bundle(abc).value();
+        auto frames = wire_bundle::unpack_bundle_frames(bundle).value();
+        EXPECT_EQ(frames, (std::vector<std::vector<uint8_t>>{a.to_vec(), b.to_vec(), c0.to_vec()}));
+        // Consecutive epoch-only contracts (the second one elided), a
+        // two-byte epoch, and a full contract between them.
+        SharedSlice<uint8_t> a2 = pack_packet(plain.with_time_epoch(3).with_nonce(78));
+        const std::span<const uint8_t> mixed[] = {a.span(), a2.span(), d.span(), b.span(), a.span()};
+        bundle = wire_bundle::pack_bundle(mixed).value();
+        frames = wire_bundle::unpack_bundle_frames(bundle).value();
+        EXPECT_EQ(frames,
+                  (std::vector<std::vector<uint8_t>>{a.to_vec(), a2.to_vec(), d.to_vec(), b.to_vec(), a.to_vec()}));
+    }
+#endif
+    // The side transport reads past an epoch-only contract.
+    for (const auto* frame : {&a, &d}) {
+        EXPECT_TRUE(side_transport::extract_side_header_template(frame->span()).is_ok());
+    }
 
     // The epoch follows the type and source: one byte below epoch 128.
     SharedSlice<uint8_t> c = pack_packet(plain);

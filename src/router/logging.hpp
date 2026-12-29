@@ -26,6 +26,23 @@ struct LeBytes {
     static constexpr size_t WIDTH = le_width_v<T>;
 };
 
+#if SEDSNET_TEST_HOOKS
+/// Test-only `LeBytes` impls of upstream src/tests/queued_schema_identity_tests.rs
+/// (`BadWidth`: `WIDTH = 0`; `HugeWidth`: `WIDTH = usize::MAX`). Their
+/// `write_le` is `unreachable!()`; `log_raw_with_origin` is instantiated
+/// for them in router/logging.cpp.
+struct TestLeBytesBadWidth {};
+struct TestLeBytesHugeWidth {};
+template <>
+struct LeBytes<TestLeBytesBadWidth> {
+    static constexpr size_t WIDTH = 0;
+};
+template <>
+struct LeBytes<TestLeBytesHugeWidth> {
+    static constexpr size_t WIDTH = SIZE_MAX;
+};
+#endif
+
 /// `encode_slice_le` (`pub(crate)`).
 template <class T>
 sedsnet::SharedSlice<uint8_t> encode_slice_le(std::span<const T> data);

@@ -238,7 +238,7 @@ public:
     Result<void> notify_address_change(AddressChange change) const;
     discovery::AddressAdvertisement local_address_advertisement(std::vector<DataEndpoint> reachable_endpoints, std::vector<DataType> reachable_network_variables, std::vector<std::string> reachable_timesync_sources, discovery::LinkCapabilities link_capabilities, uint8_t state) const;
     static Result<PreparedAddressRecords> prepare_address_record(const RouterInner& st, const discovery::AddressAdvertisement& ad, uint64_t now_ms);
-#if (SEDSNET_FEATURE_TIMESYNC && SEDSNET_TEST)
+#if (SEDSNET_FEATURE_TIMESYNC && SEDSNET_TEST_HOOKS)
     Result<bool> ingest_address_advertisement(discovery::AddressAdvertisement ad) const;
 #endif
     Result<bool> ingest_prepared_address(discovery::AddressAdvertisement ad, PreparedAddressRecords prepared) const;
@@ -890,6 +890,16 @@ public:
     void handle_reliable_partial_ack(RouterSideId side, DataType ty, uint32_t seq) const;
     Result<void> queue_reliable_retransmit(RouterSideId side, DataType ty, uint32_t seq, bool called_from_queue) const;
     Result<void> send_reliable_raw_to_admitted_side(const SideTxAdmission& admission, SharedBytes bytes, bool relayed, bool& admitted) const;
+#if SEDSNET_TEST_HOOKS
+    /// `#[cfg(test)] send_queued_to_side`.
+    std::pair<Result<void>, std::optional<payload_codec::QueueReservation<RouterInner>>> send_queued_to_side(RouterSideId side, RouterItem& data, bool relayed) const;
+    /// `#[cfg(test)] send_reliable_to_side`.
+    Result<void> send_reliable_to_side(RouterSideId side, RouterItem data, bool relayed) const;
+    /// `#[cfg(test)] send_reliable_to_side_with_progress`.
+    Result<void> send_reliable_to_side_with_progress(RouterSideId side, RouterItem data, bool relayed, bool& admitted) const;
+    /// `#[cfg(test)] send_reliable_to_side_with_service`.
+    Result<void> send_reliable_to_side_with_service(RouterSideId side, RouterItem data, bool relayed, bool& admitted, EgressService service) const;
+#endif
     std::pair<Result<void>, std::optional<payload_codec::QueueReservation<RouterInner>>> send_queued_to_side_with_progress(RouterSideId side, RouterItem& data, bool relayed, bool& admitted) const;
     std::pair<Result<void>, std::optional<payload_codec::QueueReservation<RouterInner>>> send_queued_to_side_with_service(RouterSideId side, RouterItem& data, bool relayed, bool& admitted, EgressService service) const;
     Result<void> send_reliable_to_admitted_side_with_service(const SideTxAdmission& admission, RouterItem data, bool relayed, bool& admitted, EgressService service) const;

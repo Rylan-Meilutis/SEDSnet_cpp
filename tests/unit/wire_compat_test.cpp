@@ -1,6 +1,9 @@
-// Wire-level parts of upstream tests/relay_wire_compatibility.rs and
-// tests/wire_overhead_report.rs. The Relay/Router/bundle/side-transport
-// halves of those files are not ported here (see the comments per test).
+// Wire-level checks derived from upstream tests/relay_wire_compatibility.rs
+// and tests/wire_overhead_report.rs: byte-exact goldens of the same frames.
+// The faithful ports of those files are
+// tests/router/p2p_relay_wire_compatibility_test.cpp
+// (`public_relay_preserves_legacy_wire_and_canonical_identity`) and
+// tests/integration/wire_overhead_report_test.cpp (`wire_overhead_table`).
 // tests/decoded_payload_memory.rs and tests/packet_packing_memory.rs are
 // ported whole, with their counting allocators, in tests/alloc/.
 #include <gtest/gtest.h>
@@ -28,7 +31,8 @@ using sedsnet::test::unhex;
 // The unique canonical packets of tests/fixtures/relay-wire-c324.json
 // (SEDSnet 10 canonical frames re-encoded from the c324 capture). Upstream
 // feeds recorded relay transmissions through a Relay and checks that the
-// sink re-packs exactly these bytes; here the wire-level half: each frame
+// sink re-packs exactly these bytes (ported in
+// tests/router/p2p_relay_wire_compatibility_test.cpp); here: each frame
 // decodes, keeps its recorded packet id / timestamp / source, and re-packs
 // to the identical bytes.
 struct RelayCanonical {
@@ -96,8 +100,8 @@ TEST(RelayWireCompatibility, LegacyCanonicalFramesKeepBytesAndIdentity) {
 // --- tests/wire_overhead_report.rs (canonical frames) ---------------------
 //
 // `canonical_rows()`, with the exact frames upstream 11.0.0 produces (from
-// a scratch run of the same construction). The whole upstream test,
-// including its templated-link, discovery and bundle rows, is ported in
+// a scratch run of the same construction). The whole report, with the
+// templated-link, discovery and compact-bundle rows, is ported in
 // tests/integration/wire_overhead_report_test.cpp.
 constexpr uint64_t NOW_MS = 1'795'000'000'000ull;
 

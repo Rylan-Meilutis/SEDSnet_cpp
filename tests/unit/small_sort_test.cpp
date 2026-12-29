@@ -1,8 +1,11 @@
-// Port of the tests in src/small_sort.rs.
+// Port of upstream src/small_sort.rs (tests and string_heap_equivalence).
 #include <gtest/gtest.h>
 
 #include <algorithm>
 #include <string>
+#include <string_view>
+#include <tuple>
+#include <vector>
 
 #include "small_sort.hpp"
 
@@ -48,15 +51,67 @@ TEST(SmallSort, EmbeddedSortMatchesStandardForRoutingLists) {
     }
 }
 
-TEST(SmallSort, StringHeapSortMatchesValues) {
-    const char* words[] = {"", "a", "aa", "A", "é", "λ", "z", "same"};
+// Upstream mod string_heap_equivalence.
+namespace {
+
+std::vector<std::string> string_samples(size_t length) {
+    const std::string_view words[] = {"", "a", "aa", "A", "\xc3\xa9", "\xce\xbb", std::string_view("a\0b", 3), "z", "same"};
+    constexpr size_t kWords = sizeof(words) / sizeof(words[0]);
+    std::vector<std::string> out;
+    for (size_t index = 0; index < length; ++index) {
+        std::string_view word = words[(index * 7 + length) % kWords];
+        std::string value;
+        value.reserve(word.size() + (index % 2 == 0 ? 4096 : 0));
+        value.append(word);
+        out.push_back(std::move(value));
+    }
+    return out;
+}
+
+// `(s.as_ptr(), s.len(), s.capacity())`. A short std::string keeps its bytes
+// inside the object (SSO), so its buffer address moves with the object and
+// is not an allocation; it is recorded as address 0.
+std::vector<std::tuple<uintptr_t, size_t, size_t>> string_allocations(const std::vector<std::string>& values) {
+    std::vector<std::tuple<uintptr_t, size_t, size_t>> out;
+    for (const auto& s : values) {
+        auto data = reinterpret_cast<uintptr_t>(s.data());
+        auto object = reinterpret_cast<uintptr_t>(&s);
+        bool inline_buffer = data >= object && data < object + sizeof(std::string);
+        out.emplace_back(inline_buffer ? 0 : data, s.size(), s.capacity());
+    }
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
+}  // namespace
+
+TEST(SmallSort, StringHeapSortLargeTiesEmptyUnicodeAndCapacitiesMatchValues) {
     for (size_t length : {0, 1, 2, 3, 7, 8, 16, 64, 255, 1024}) {
-        std::vector<std::string> values;
-        for (size_t index = 0; index < length; ++index) values.push_back(words[(index * 7 + length) % 8]);
-        values.push_back(std::string("a\0b", 3));
+        auto values = string_samples(length);
         auto expected = values;
         std::sort(expected.begin(), expected.end());
+        auto allocations = string_allocations(values);
         small_sort::heap_sort(std::span<std::string>(values));
+        EXPECT_EQ(values, expected);
+        EXPECT_EQ(string_allocations(values), allocations)
+            << "sort moves owners without duplicating/dropping allocations";
+        values.erase(std::unique(values.begin(), values.end()), values.end());
+        expected.erase(std::unique(expected.begin(), expected.end()), expected.end());
+        EXPECT_EQ(values, expected);
+        // Equal-value allocation choice is intentionally not asserted.
+    }
+}
+
+TEST(SmallSort, BorrowedStringHeapSortMatchesLexicalDedupValues) {
+    for (size_t length : {0, 1, 2, 7, 16, 255, 1024}) {
+        auto owners = string_samples(length);
+        std::vector<std::string_view> values(owners.begin(), owners.end());
+        auto expected = values;
+        std::sort(expected.begin(), expected.end());
+        small_sort::heap_sort(std::span<std::string_view>(values));
+        EXPECT_EQ(values, expected);
+        values.erase(std::unique(values.begin(), values.end()), values.end());
+        expected.erase(std::unique(expected.begin(), expected.end()), expected.end());
         EXPECT_EQ(values, expected);
     }
 }

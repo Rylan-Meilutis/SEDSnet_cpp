@@ -1,7 +1,7 @@
 // Router lifecycle, identity and side backpressure through the C ABI
 // (src/c_api/router.rs, sides.rs). Ports of upstream
 // src/c_api/tests/config.rs (router parts),
-// src/tests/c_api_sender_identity_match.rs and the router half of
+// src/tests/c_api_sender_identity_match.rs and
 // src/c_api/tests.rs `c_side_backpressure_retains_*`.
 #include <gtest/gtest.h>
 
@@ -37,9 +37,9 @@ TEST(CApiRouter, RejectsReservedTimesyncEndpointHandler) {
 }
 #endif
 
-// Router half of `c_abi_router_and_relay_accept_runtime_memory_limits`. The
-// memory-layout JSON checks need seds_router_export_memory_layout (stats
-// group); here the accepted / rejected configs and the configured budget.
+// Not an upstream test: E2E-mode and NULL-default checks of the memory
+// constructors beyond `c_abi_router_and_relay_accept_runtime_memory_limits`
+// (router_relay_combined_test.cpp).
 TEST(CApiRouter, AcceptsRuntimeMemoryLimits) {
     SedsRuntimeMemoryConfig memory{4096, 8, 512, 2.0};
     SedsRouter* router = seds_router_new_with_memory(nullptr, nullptr, nullptr, 0, 2, 0, &memory);
@@ -127,7 +127,7 @@ SedsResult busy_packet(const SedsPacketView*, void* user) { return busy_packed(n
 
 uint64_t atomic_clock(void* user) { return static_cast<std::atomic<uint64_t>*>(user)->load(); }
 
-TEST(CApiRouter, SideBackpressureRetainsRouterPacketUntilTransportAccepts) {
+TEST(CApiRouter, CSideBackpressureRetainsRouterPacketUntilTransportAccepts) {
     test::ensure_common_test_schema();
     std::atomic<uint64_t> now{0};
     for (int kind = 0; kind < 3; ++kind) {

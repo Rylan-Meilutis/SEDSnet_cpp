@@ -1,17 +1,13 @@
 // Wire-format unit tests ported from upstream:
 // - src/wire_format/envelope/envelope_memo_tests.rs
-// - src/packet/accounting_cost_equivalence.rs (the non-compact-packet-store
-//   test; byte costs and identities checked against values printed by
-//   upstream for the same packets)
+// - src/packet/accounting_cost_equivalence.rs (byte costs and identities
+//   also checked against values printed by upstream for the same packets)
 // - src/crc32.rs `frames_built_and_verified_through_the_hook_interoperate_with_software`
 // - src/tests/zstd_frame_golden.rs
 // - src/tests/compression_memory_tests.rs
 //
 // src/tests/crc_once.rs drives a Router bridge, so it lives with the router
 // suites: tests/router/rx_crc_once_test.cpp.
-//
-// Not ported: `canonical_managed_cost_reads_metadata_without_pin_or_arena_change`
-// (compact-packet-store feature, not built by default).
 #include <gtest/gtest.h>
 #include <zstd.h>
 
@@ -24,6 +20,7 @@
 #include "crc32.hpp"
 #include "message_meta.hpp"
 #include "packet.hpp"
+#include "packet_store.hpp"
 #include "test_support.hpp"
 #include "wire_format.hpp"
 #include "zstd_codec.hpp"
@@ -147,6 +144,32 @@ TEST(PacketAccounting, CanonicalPacketCostPreservesActualInlineHeapFormulaAndWir
         EXPECT_EQ(vec(pack_packet(p)), vec(wire));
     }
 }
+
+#if SEDSNET_FEATURE_COMPACT_PACKET_STORE
+// Upstream assigns `p.payload = Managed(ParkedPayload::new(store.store(&bytes)))`
+// to the private field; here the packet parks its payload in the same kind
+// of store (the default store, which is what `park_for_queue` uses), which
+// leaves the packet in that state.
+TEST(PacketAccounting, CanonicalManagedCostReadsMetadataWithoutPinOrArenaChange) {
+    std::vector<uint8_t> bytes(257, 0x6b);
+    Packet p = cost_packet(bytes);
+    auto identity = std::make_pair(p.packet_id(), p.timestamp());
+    SharedSlice<uint8_t> wire = pack_packet(p);
+    auto store = packet_store::PacketStore::make(4096, 16, 16).value();
+    packet_store::set_default_store(store);
+    ASSERT_TRUE(p.park_for_queue());
+    packet_store::set_default_store(nullptr);
+    auto before = store->stats();
+    EXPECT_EQ(before.pinned_bytes, 0u);
+    size_t expected =
+        packet::PACKET_STRUCT_BYTES + p.sender().size() + p.endpoints().size() * sizeof(DataEndpoint) + bytes.size();
+    EXPECT_EQ(p.queue_byte_cost_saturated(), expected);
+    EXPECT_EQ(p.byte_cost(), expected);
+    EXPECT_EQ(store->stats(), before) << "cost must not pin/decode/allocate payload views";
+    EXPECT_EQ(std::make_pair(p.packet_id(), p.timestamp()), identity);
+    EXPECT_EQ(vec(pack_packet(p)), vec(wire));
+}
+#endif
 
 // Values printed by upstream (64-bit host, default MAX_STACK_PAYLOAD = 64).
 TEST(PacketAccounting, CostsIdsAndFramePrefixesMatchUpstream) {

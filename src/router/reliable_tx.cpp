@@ -220,6 +220,31 @@ Result<void> Router::send_reliable_raw_to_admitted_side(const SideTxAdmission& a
     return Err(std::move(err));
 }
 
+#if SEDSNET_TEST_HOOKS
+std::pair<Result<void>, std::optional<payload_codec::QueueReservation<RouterInner>>>
+Router::send_queued_to_side(RouterSideId side, RouterItem& data, bool relayed) const {
+    bool admitted = false;
+    return send_queued_to_side_with_progress(side, data, relayed, admitted);
+}
+
+Result<void> Router::send_reliable_to_side(RouterSideId side, RouterItem data, bool relayed) const {
+    bool admitted = false;
+    return send_reliable_to_side_with_progress(side, std::move(data), relayed, admitted);
+}
+
+Result<void> Router::send_reliable_to_side_with_progress(RouterSideId side, RouterItem data, bool relayed,
+                                                         bool& admitted) const {
+    return send_reliable_to_side_with_service(side, std::move(data), relayed, admitted, EgressService{});
+}
+
+Result<void> Router::send_reliable_to_side_with_service(RouterSideId side, RouterItem data, bool relayed,
+                                                        bool& admitted, EgressService service) const {
+    auto admission = admit_side_tx(side);
+    if (admission.is_err()) return Err(std::move(admission).error());
+    return send_reliable_to_admitted_side_with_service(admission.value(), std::move(data), relayed, admitted, service);
+}
+#endif
+
 std::pair<Result<void>, std::optional<payload_codec::QueueReservation<RouterInner>>>
 Router::send_queued_to_side_with_progress(RouterSideId side, RouterItem& data, bool relayed, bool& admitted) const {
     return send_queued_to_side_with_service(side, data, relayed, admitted, EgressService{});

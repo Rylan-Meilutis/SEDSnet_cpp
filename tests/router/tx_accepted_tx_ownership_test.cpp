@@ -3,6 +3,7 @@
 #include "tx_support.hpp"
 
 #include <array>
+#include <stdexcept>
 #include <thread>
 
 #include "discovery.hpp"
@@ -81,9 +82,32 @@ TEST(TxAcceptedTxOwnership, TransmitOnlyRetryStaysVisibleDuringCallback) { retry
 
 TEST(TxAcceptedTxOwnership, CombinedWorkerRetryStaysVisibleDuringCallback) { retry_gap(true); }
 
-// Not ported: dispatch_unwind_releases_host_activity_counter panics inside the
-// side callback and catches the unwind; the C++ library is built without
-// exceptions (a panic aborts), so there is no unwind to observe.
+#if defined(__cpp_exceptions)
+// Upstream panics inside the side callback and catches the unwind with
+// `catch_unwind`; here the callback throws and the test catches the
+// exception (the host library is built with exceptions, so the unwind runs
+// the router's scope guards exactly like Rust's drop glue).
+TEST(TxAcceptedTxOwnership, DispatchUnwindReleasesHostActivityCounter) {
+    const DataType ty = schema("TX_OWNER_UNWIND").first;
+    auto router = Router::new_with_clock(RouterConfig::make({}), fn_clock([] { return uint64_t{0}; }));
+    router->add_side_packed("panic_side", [ty](std::span<const uint8_t> wire) -> Result<void> {
+        if (frame_has_type(wire, ty)) throw std::runtime_error("intentional transport panic");
+        return Ok();
+    });
+    ASSERT_TRUE(log_one(*router, ty, 1).is_ok());
+    bool unwound = false;
+    try {
+        auto result = router->dispatch_tx_queue_with_timeout(0);
+        if (result.is_err()) throw std::runtime_error("called `Result::unwrap()` on an `Err` value");
+    } catch (...) {
+        unwound = true;
+    }
+    EXPECT_TRUE(unwound);
+    EXPECT_EQ(router->active_queued_tx.load(std::memory_order_acquire), 0u);
+    // The original remains owned: clearing the activity count must not erase it.
+    EXPECT_TRUE(router->has_pending_reliable_tx_type(ty));
+}
+#endif
 
 TEST(TxAcceptedTxOwnership, UnrelatedTypedQueueDoesNotBlockAndPackedUnknownFailsClosed) {
     const auto [ty, ep] = schema("TX_OWNER_TARGET");
